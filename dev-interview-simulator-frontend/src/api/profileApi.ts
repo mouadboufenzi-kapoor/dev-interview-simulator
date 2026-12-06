@@ -19,6 +19,10 @@ export interface ProfileLevel {
   level: DifficultyLevel;
 }
 
+export interface ProfileIntro {
+  seen: boolean;
+}
+
 export const profileApi = {
   getProfiles: async (): Promise<Profile[]> => {
     const response = await apiClient.get<Profile[]>('/profiles');
@@ -35,5 +39,12 @@ export const profileApi = {
   getProfileLevels: async (): Promise<ProfileLevel[]> => {
     const response = await apiClient.get<ProfileLevel[]>('/user/profile-levels');
     return response.data;
+  },
+  getProfileIntro: async (): Promise<ProfileIntro> => {
+    const response = await apiClient.get<ProfileIntro>('/user/profile-intro');
+    return response.data;
+  },
+  markProfileIntroSeen: async (): Promise<void> => {
+    await apiClient.post('/user/profile-intro/seen');
   },
 };

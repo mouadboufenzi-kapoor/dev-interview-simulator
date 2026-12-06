@@ -37,6 +37,21 @@ public class UserProfileService {
         return profileService.toResponse(profile);
     }
 
+    @Transactional(readOnly = true)
+    public boolean isProfileIntroSeen() {
+        return currentAuthenticatedUser().isProfileIntroSeen();
+    }
+
+    @Transactional
+    public void markProfileIntroSeen() {
+        User user = currentAuthenticatedUser();
+        if (user.isProfileIntroSeen()) {
+            return;
+        }
+        user.setProfileIntroSeen(true);
+        userRepository.save(user);
+    }
+
     @Transactional
     public ProfileResponse updateActiveProfile(Long profileId) {
         User user = currentAuthenticatedUser();

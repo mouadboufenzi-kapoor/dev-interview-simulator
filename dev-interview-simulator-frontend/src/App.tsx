@@ -31,6 +31,7 @@ import { Navbar } from './components/common/Navbar';
 import { Footer } from './components/common/Footer';
 import { AlertCircle, X } from 'lucide-react';
 import { UserDashboard } from './components/UserDashboard';
+import { ProfileIntroModal } from './components/ProfileIntroModal';
 import { UserAccessModal, type AuthUser } from './components/UserAccessModal';
 import { AdminDashboard } from './components/AdminDashboard';
 import { SettingsScreen } from './components/SettingsScreen';
@@ -102,6 +103,8 @@ export default function App() {
   const [profilesReady, setProfilesReady] = useState(false);
   const [profileSelectionMode, setProfileSelectionMode] = useState(false);
   const [dashboardRefreshKey, setDashboardRefreshKey] = useState(0);
+  const [showProfileIntro, setShowProfileIntro] = useState(false);
+  const introFetchedFor = useRef<number | null>(null);
   const profileEntryHandled = useRef(false);
   // Garde anti double-clic sur « Réviser » : évite deux démarrages simultanés.
   const reviseInFlight = useRef(false);
@@ -230,6 +233,18 @@ export default function App() {
       isMounted = false;
     };
   }, [authReady, user, openProfileSelection]);
+
+  useEffect(() => {
+    if (!user || screen !== 'DASHBOARD' || user.id === undefined) return;
+    if (profiles.filter((profile) => profile.available).length < 2) return;
+    if (introFetchedFor.current === user.id) return;
+    introFetchedFor.current = user.id;
+    profileApi.getProfileIntro()
+      .then((intro) => {
+        if (!intro.seen) setShowProfileIntro(true);
+      })
+      .catch(() => {});
+  }, [user, screen, profiles]);
 
   useEffect(() => {
     if (!user) {
@@ -545,16 +560,36 @@ export default function App() {
         setError('Impossible d\'activer ce profil. Veuillez réessayer.');
         return false;
       }
+      trackEvent('profile_selected', {
+        metadata: { profileId: profile.id, profileCode: profile.code, source: 'carousel' },
+      });
       return true;
     }
     writeStoredProfileCode(profile.code);
     setActiveProfile(profile);
+    trackEvent('profile_selected', {
+      metadata: { profileId: profile.id ?? null, profileCode: profile.code, source: 'carousel' },
+    });
     return true;
   };
 
   const handleSwitchProfile = async (profileId: number): Promise<boolean> => {
     const updated = await activateProfile(profileId);
-    return updated !== null;
+    if (!updated) return false;
+    trackEvent('profile_selected', {
+      metadata: {
+        profileId,
+        profileCode: profiles.find((profile) => profile.id === profileId)?.code ?? null,
+        source: 'switcher',
+      },
+    });
+    return true;
+  };
+
+  const closeProfileIntro = () => {
+    setShowProfileIntro(false);
+    if (user?.id === undefined) return;
+    profileApi.markProfileIntroSeen().catch(() => {});
   };
 
   const handleOpenResult = async (simulationId: number) => {
@@ -752,6 +787,11 @@ export default function App() {
           }}
         />
       )}
+
+      <ProfileIntroModal
+        open={showProfileIntro && screen === 'DASHBOARD'}
+        onClose={closeProfileIntro}
+      />
 
       {/* Discreet Editorial Footer */}
       <Footer />
