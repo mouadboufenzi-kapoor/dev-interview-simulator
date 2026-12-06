@@ -4,6 +4,7 @@ import com.interview.simulator.user.dto.UserLevelResponse;
 import com.interview.simulator.user.service.UserLevelService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -17,7 +18,7 @@ public class UserLevelController {
     }
 
     @GetMapping
-    public UserLevelResponse getLevel() {
-        return userLevelService.getCurrentProgress();
+    public UserLevelResponse getLevel(@RequestParam(required = false) Long profileId) {
+        return userLevelService.getCurrentProgress(profileId);
     }
 }

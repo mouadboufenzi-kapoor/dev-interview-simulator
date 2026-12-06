@@ -666,7 +666,7 @@ public class SimulationService {
             level = "JUNIOR";
         }
 
-        updateUserLevel(simulation.getUser());
+        updateUserLevel(simulation.getUser(), simulation.getProfile());
 
         int totalQuestions = simulation.getSimulationChallenges().size();
 
@@ -854,6 +854,7 @@ public class SimulationService {
                 ));
 
         int claimed = 0;
+        Set<Profile> claimedProfiles = new LinkedHashSet<>();
         for (String token : request.tokens()) {
             Simulation simulation = simulationRepository
                     .findByGuestAccessTokenHash(hashGuestAccessToken(token))
@@ -864,22 +865,32 @@ public class SimulationService {
             }
             simulation.setUser(user);
             simulation.setGuestAccessTokenHash(null);
+            Profile profile = simulationProfile(simulation);
+            if (profile != null) {
+                claimedProfiles.add(profile);
+            }
             claimed++;
         }
-        updateUserLevel(user);
+        claimedProfiles.forEach(profile -> updateUserLevel(user, profile));
         return new ClaimSimulationsResponse(claimed);
     }
 
     /** Recalcul « au mieux » du niveau : jamais d'échec de la fin de simulation ni du rattachement. */
-    private void updateUserLevel(User user) {
-        if (user == null || UserResolver.GUEST_USERNAME.equals(user.getUsername())) {
+    private void updateUserLevel(User user, Profile profile) {
+        if (user == null || UserResolver.GUEST_USERNAME.equals(user.getUsername()) || profile == null) {
             return;
         }
         try {
-            userLevelService.updateStoredLevel(user);
+            userLevelService.updateStoredLevel(user, profile);
         } catch (RuntimeException exception) {
             LOGGER.warn("Mise à jour du niveau impossible pour l'utilisateur {}.", user.getId(), exception);
         }
+    }
+
+    private Profile simulationProfile(Simulation simulation) {
+        return simulation.getProfile() != null
+                ? simulation.getProfile()
+                : profileRepository.findByCode(AuthService.DEFAULT_PROFILE_CODE).orElse(null);
     }
 
     @Transactional

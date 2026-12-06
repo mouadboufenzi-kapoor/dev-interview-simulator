@@ -71,12 +71,14 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
         JOIN challenges c ON c.id = sc.challenge_id
         JOIN simulations s ON s.id = sc.simulation_id
         WHERE s.user_id = :userId AND s.status = 'COMPLETED' AND c.difficulty = :difficulty
+          AND s.profile_id = :profileId
         ORDER BY a.answered_at DESC
         LIMIT :limit
         """, nativeQuery = true)
     List<Boolean> findRecentAnswerCorrectness(@Param("userId") Long userId,
                                               @Param("difficulty") String difficulty,
-                                              @Param("limit") int limit);
+                                              @Param("limit") int limit,
+                                              @Param("profileId") Long profileId);
 
     @Query(value = """
         SELECT s.difficulty, COUNT(a.id), COUNT(CASE WHEN a.is_correct THEN 1 END)
