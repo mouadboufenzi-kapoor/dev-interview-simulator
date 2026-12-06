@@ -30,6 +30,12 @@ public class Profile {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(name = "display_order", nullable = false)
+    private int displayOrder;
+
+    @Column(nullable = false)
+    private boolean announced;
+
     /**
      * Types de challenges autorisés pour ce profil.
      * Vide = aucun type restreint (tous les types sont autorisés, comportement historique).
@@ -58,6 +64,10 @@ public class Profile {
     public void setDescription(String description) { this.description = description; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
+    public int getDisplayOrder() { return displayOrder; }
+    public void setDisplayOrder(int displayOrder) { this.displayOrder = displayOrder; }
+    public boolean isAnnounced() { return announced; }
+    public void setAnnounced(boolean announced) { this.announced = announced; }
     public Set<ChallengeType> getAllowedTypes() { return allowedTypes; }
     public void setAllowedTypes(Set<ChallengeType> allowedTypes) { this.allowedTypes = allowedTypes; }
 
