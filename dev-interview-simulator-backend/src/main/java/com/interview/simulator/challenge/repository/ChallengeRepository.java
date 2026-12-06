@@ -56,6 +56,13 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
     long countByType(ChallengeType type);
 
     @Query("""
+        SELECT p.id, c.status, COUNT(DISTINCT c.id)
+        FROM Challenge c JOIN c.profiles p
+        GROUP BY p.id, c.status
+    """)
+    List<Object[]> countByProfileAndStatus();
+
+    @Query("""
         SELECT p.id, p.code, p.name, c.difficulty, COUNT(DISTINCT c.id)
         FROM Challenge c JOIN c.profiles p
         WHERE c.active = true AND c.status = :status AND p.active = true

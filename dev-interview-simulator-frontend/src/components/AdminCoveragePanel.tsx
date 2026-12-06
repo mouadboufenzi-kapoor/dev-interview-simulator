@@ -11,7 +11,6 @@ const PAGE_SIZE = 10;
 type Dimension = 'CATEGORY' | 'SKILL';
 type SortOrder = 'asc' | 'desc';
 const SUMMARY_DIFFICULTY_ORDER: DifficultyLevel[] = ['ADVANCED', 'INTERMEDIATE', 'JUNIOR'];
-const SUMMARY_PROFILE_CODE = 'DEVELOPER';
 
 const rowKey = (cell: CoverageCell) =>
   `${cell.profileId}:${cell.difficulty}:${cell.type}:${cell.taxonomyId}`;
@@ -22,6 +21,7 @@ export const AdminCoveragePanel = () => {
   const [summary, setSummary] = useState<CoverageSummaryRow[] | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [profileId, setProfileId] = useState('');
+  const [summaryProfileId, setSummaryProfileId] = useState<number | null>(null);
   const [difficulty, setDifficulty] = useState<DifficultyLevel | ''>('');
   const [type, setType] = useState<ChallengeType | ''>('');
   const [dimension, setDimension] = useState<Dimension>('CATEGORY');
@@ -45,7 +45,13 @@ export const AdminCoveragePanel = () => {
 
   useEffect(() => {
     coverageApi.getOptions()
-      .then(setOptions)
+      .then(result => {
+        setOptions(result);
+        setSummaryProfileId(current => current ?? (
+          result.profiles.find(profile => profile.code === 'DEVELOPER')?.id
+          ?? result.profiles[0]?.id
+          ?? null));
+      })
       .catch(() => setOptionsError('Impossible de charger les options de filtre.'));
   }, []);
 
@@ -58,14 +64,13 @@ export const AdminCoveragePanel = () => {
   const detailsActive = profileId !== '' || difficulty !== '' || type !== '';
   const summaryProfileRows = useMemo(() => {
     const rows = summary ?? [];
-    const developerRows = rows.filter(row => row.profileCode === SUMMARY_PROFILE_CODE);
-    const scoped = developerRows.length > 0 ? developerRows : rows;
-    const profileIdToShow = scoped[0]?.profileId;
-    return scoped
-      .filter(row => row.profileId === profileIdToShow)
+    const scoped = summaryProfileId === null
+      ? rows
+      : rows.filter(row => row.profileId === summaryProfileId);
+    return [...scoped]
       .sort((a, b) =>
         SUMMARY_DIFFICULTY_ORDER.indexOf(a.difficulty) - SUMMARY_DIFFICULTY_ORDER.indexOf(b.difficulty));
-  }, [summary]);
+  }, [summary, summaryProfileId]);
   const summaryTotal = summaryProfileRows.reduce((total, row) => total + row.contentCount, 0);
 
   const selectedProfile = options?.profiles.find(profile => String(profile.id) === profileId);
@@ -190,9 +195,23 @@ export const AdminCoveragePanel = () => {
   return (
     <div className="space-y-4">
       <div className={panel}>
-        <div className="px-6 py-4 border-b border-border-subtle">
-          <h3 className="font-serif font-bold text-lg text-navy-900">Vue globale par niveau</h3>
-          <p className="text-xs text-ink-secondary">Contenus validés, toutes catégories, compétences et types confondus.</p>
+        <div className="flex flex-wrap items-start justify-between gap-3 px-6 py-4 border-b border-border-subtle">
+          <div>
+            <h3 className="font-serif font-bold text-lg text-navy-900">Vue globale par niveau</h3>
+            <p className="text-xs text-ink-secondary">Contenus validés, toutes catégories, compétences et types confondus.</p>
+          </div>
+          {(options?.profiles.length ?? 0) > 1 && (
+            <select
+              aria-label="Profil de la synthèse"
+              value={summaryProfileId ?? ''}
+              onChange={event => setSummaryProfileId(Number(event.target.value))}
+              className={filterSelect}
+            >
+              {(options?.profiles ?? []).map(profile => (
+                <option key={profile.id} value={profile.id}>{profile.name}</option>
+              ))}
+            </select>
+          )}
         </div>
         {summaryError ? (
           <div className={`${emptyState} text-danger`} role="alert">{summaryError}</div>

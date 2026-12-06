@@ -184,6 +184,48 @@ export const AdminStatsPanel = ({ onOpenUsers }: Props) => {
           </table>
         </div>
       </div>
+
+      <div className={panel}>
+        <div className="px-6 py-4 border-b border-border-subtle">
+          <h3 className="font-serif font-bold text-lg text-navy-900">Par profil</h3>
+          <p className="text-xs text-ink-secondary">
+            Un contenu rattaché à plusieurs profils est compté dans chacun.
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className={tableHead}>
+              <tr>
+                <th className="px-6 py-3 font-medium">Profil</th>
+                <th className="px-6 py-3 font-medium text-right">Contenus</th>
+                <th className="px-6 py-3 font-medium text-right">Brouillons</th>
+                <th className="px-6 py-3 font-medium text-right">Validés</th>
+                <th className="px-6 py-3 font-medium text-right">Simulations</th>
+                <th className="px-6 py-3 font-medium text-right">Terminées</th>
+                <th className="px-6 py-3 font-medium text-right">Mini-tests</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border-subtle">
+              {stats.byProfile.map(row => (
+                <tr key={row.profileId} className="hover:bg-surface-elevated transition">
+                  <td className="px-6 py-4 font-medium text-ink">{row.profileName}</td>
+                  <td className="px-6 py-4 text-right font-mono font-semibold text-navy-900">{nf.format(row.totalChallenges)}</td>
+                  <td className="px-6 py-4 text-right text-ink-secondary">{nf.format(row.challengesDraft)}</td>
+                  <td className="px-6 py-4 text-right text-ink-secondary">{nf.format(row.challengesValidated)}</td>
+                  <td className="px-6 py-4 text-right text-ink-secondary">{nf.format(row.totalSimulations)}</td>
+                  <td className="px-6 py-4 text-right text-ink-secondary">{nf.format(row.completedSimulations)}</td>
+                  <td className="px-6 py-4 text-right text-ink-secondary">{nf.format(row.placementSimulations)}</td>
+                </tr>
+              ))}
+              {stats.byProfile.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-6 py-4 text-ink-muted">Aucun profil à afficher.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 };

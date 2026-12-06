@@ -161,6 +161,22 @@ export interface AdminStats {
   placementSimulations: number;
   placementCompleted: number;
   guestPlacementSimulations: number;
+  byProfile: AdminProfileStats[];
+}
+
+export interface AdminProfileStats {
+  profileId: number;
+  profileCode: string;
+  profileName: string;
+  totalChallenges: number;
+  challengesDraft: number;
+  challengesValidated: number;
+  challengesArchived: number;
+  totalSimulations: number;
+  completedSimulations: number;
+  inProgressSimulations: number;
+  abandonedSimulations: number;
+  placementSimulations: number;
 }
 
 export interface AdminUser {

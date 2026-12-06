@@ -30,6 +30,15 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
     @Query("SELECT COUNT(DISTINCT s.user.id) FROM Simulation s WHERE s.user.username <> :guestUsername")
     long countDistinctRegisteredUsersWithSimulations(@Param("guestUsername") String guestUsername);
 
+    @Query("""
+        SELECT s.profile.id, s.status, COUNT(s.id),
+               SUM(CASE WHEN s.placement = true THEN 1 ELSE 0 END)
+        FROM Simulation s
+        WHERE s.profile IS NOT NULL
+        GROUP BY s.profile.id, s.status
+    """)
+    List<Object[]> countByProfileAndStatus();
+
     @Query(value = """
         SELECT COUNT(s.id), COUNT(CASE WHEN s.status = 'COMPLETED' THEN 1 END)
         FROM simulations s
