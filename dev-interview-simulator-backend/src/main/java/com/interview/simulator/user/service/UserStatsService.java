@@ -1,5 +1,6 @@
 package com.interview.simulator.user.service;
 
+import com.interview.simulator.profile.service.ProfileService;
 import com.interview.simulator.simulation.repository.SimulationRepository;
 import com.interview.simulator.user.dto.UserStatsResponse;
 import com.interview.simulator.user.entity.User;
@@ -22,33 +23,41 @@ public class UserStatsService {
 
     private final UserResolver userResolver;
     private final SimulationRepository simulationRepository;
+    private final ProfileService profileService;
 
-    public UserStatsService(UserResolver userResolver, SimulationRepository simulationRepository) {
+    public UserStatsService(
+            UserResolver userResolver,
+            SimulationRepository simulationRepository,
+            ProfileService profileService) {
         this.userResolver = userResolver;
         this.simulationRepository = simulationRepository;
+        this.profileService = profileService;
     }
 
     @Transactional(readOnly = true)
-    public UserStatsResponse getStats(int page, int size) {
+    public UserStatsResponse getStats(int page, int size, Long profileId) {
         User user = userResolver.currentOrNull().orElse(null);
         if (user == null) {
             return emptyStats(size);
         }
 
         Long userId = user.getId();
-        Object[] simulationCounts = unwrapRow(simulationRepository.findUserSimulationCounts(userId));
-        Object[] answerCounts = unwrapRow(simulationRepository.findUserAnswerCounts(userId));
+        Long resolvedProfileId = profileService.resolveDashboardProfile(profileId, user).getId();
+        Object[] simulationCounts = unwrapRow(
+                simulationRepository.findUserSimulationCounts(userId, resolvedProfileId));
+        Object[] answerCounts = unwrapRow(
+                simulationRepository.findUserAnswerCounts(userId, resolvedProfileId));
         long totalSimulations = number(simulationCounts[0]);
         long completedSimulations = number(simulationCounts[1]);
         long totalAnswers = number(answerCounts[0]);
         long correctAnswers = number(answerCounts[1]);
 
         List<UserStatsResponse.StatEntry> categories = toStatEntries(
-                unwrapRows(simulationRepository.findUserCategoryStats(userId)));
+                unwrapRows(simulationRepository.findUserCategoryStats(userId, resolvedProfileId)));
         List<UserStatsResponse.StatEntry> skills = toStatEntries(
-                unwrapRows(simulationRepository.findUserSkillStats(userId)));
+                unwrapRows(simulationRepository.findUserSkillStats(userId, resolvedProfileId)));
         List<UserStatsResponse.TypeStat> byType = unwrapRows(
-                simulationRepository.findUserTypeStats(userId)).stream()
+                simulationRepository.findUserTypeStats(userId, resolvedProfileId)).stream()
                 .map(row -> new UserStatsResponse.TypeStat(
                         (String) row[0], (int) number(row[1]), (int) number(row[2]),
                         rate(number(row[2]), number(row[1]))))
@@ -56,7 +65,7 @@ public class UserStatsService {
                         first.successRate(), first.answered(), second.successRate(), second.answered()))
                 .toList();
         List<UserStatsResponse.DifficultyStat> byDifficulty = unwrapRows(
-                simulationRepository.findUserDifficultyStats(userId)).stream()
+                simulationRepository.findUserDifficultyStats(userId, resolvedProfileId)).stream()
                 .map(row -> new UserStatsResponse.DifficultyStat(
                         (String) row[0], (int) number(row[1]), (int) number(row[2]),
                         rate(number(row[2]), number(row[1]))))
@@ -66,7 +75,7 @@ public class UserStatsService {
         Double previousRate = null;
         String trend = null;
         List<Object[]> recentCompleted = unwrapRows(
-                simulationRepository.findRecentCompletedSimulationRates(userId));
+                simulationRepository.findRecentCompletedSimulationRates(userId, resolvedProfileId));
         if (recentCompleted.size() > RECENT_WINDOW) {
             recentRate = averageRate(recentCompleted.subList(0, RECENT_WINDOW));
             previousRate = averageRate(recentCompleted.subList(RECENT_WINDOW, 2 * RECENT_WINDOW));
@@ -76,12 +85,13 @@ public class UserStatsService {
             }
         }
 
-        Object[] rateSummary = unwrapRow(simulationRepository.findCompletedSimulationRateSummary(userId));
+        Object[] rateSummary = unwrapRow(
+                simulationRepository.findCompletedSimulationRateSummary(userId, resolvedProfileId));
         Double averageSuccessRate = rateSummary[0] == null ? null : round(number(rateSummary[0]));
         Double bestSuccessRate = rateSummary[1] == null ? null : round(number(rateSummary[1]));
 
         Page<Object[]> simulations = simulationRepository.findRecentSimulationsByUserId(
-                userId, PageRequest.of(Math.max(page, 0), size));
+                userId, resolvedProfileId, PageRequest.of(Math.max(page, 0), size));
         List<UserStatsResponse.RecentSimulation> recentSimulations = simulations.getContent().stream()
                 .map(this::unwrapRow)
                 .map(this::toRecentSimulation)

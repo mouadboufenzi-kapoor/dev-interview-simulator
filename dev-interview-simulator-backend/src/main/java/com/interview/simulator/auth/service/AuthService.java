@@ -5,6 +5,7 @@ import com.interview.simulator.auth.dto.LoginRequest;
 import com.interview.simulator.auth.dto.RegisterRequest;
 import com.interview.simulator.profile.entity.Profile;
 import com.interview.simulator.profile.repository.ProfileRepository;
+import com.interview.simulator.profile.service.ProfileService;
 import com.interview.simulator.user.entity.User;
 import com.interview.simulator.user.entity.UserRole;
 import com.interview.simulator.user.repository.UserRepository;
@@ -30,6 +31,7 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
     private final ProfileRepository profileRepository;
+    private final ProfileService profileService;
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
 
     public AuthService(UserRepository userRepository,
@@ -37,12 +39,14 @@ public class AuthService {
             AuthenticationManager authenticationManager,
             JwtService jwtService,
             ProfileRepository profileRepository,
+            ProfileService profileService,
             GoogleIdTokenVerifier googleIdTokenVerifier) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
         this.profileRepository = profileRepository;
+        this.profileService = profileService;
         this.googleIdTokenVerifier = googleIdTokenVerifier;
     }
 
@@ -81,6 +85,9 @@ public class AuthService {
                         HttpStatus.UNAUTHORIZED,
                         "Utilisateur introuvable."
                 ));
+        if (applyActiveProfileFallback(user)) {
+            userRepository.save(user);
+        }
         return toResponse(user, false);
     }
 
@@ -103,7 +110,11 @@ public class AuthService {
         // 1. Deja connecte par Google auparavant.
         java.util.Optional<User> bySub = userRepository.findByGoogleSub(google.sub());
         if (bySub.isPresent()) {
-            return toResponse(bySub.get(), false);
+            User existing = bySub.get();
+            if (applyActiveProfileFallback(existing)) {
+                userRepository.save(existing);
+            }
+            return toResponse(existing, false);
         }
 
         // 2. Email deja en base -> compte classique : on lie le compte Google.
@@ -114,6 +125,7 @@ public class AuthService {
             if (google.picture() != null && !google.picture().isBlank()) {
                 linked.setPictureUrl(google.picture());
             }
+            applyActiveProfileFallback(linked);
             userRepository.save(linked);
             return toResponse(linked, false);
         }
@@ -151,6 +163,15 @@ public class AuthService {
             suffix++;
         }
         return candidate;
+    }
+
+    private boolean applyActiveProfileFallback(User user) {
+        Profile resolved = profileService.resolveLoginProfile(user);
+        if (resolved != null && !resolved.equals(user.getActiveProfile())) {
+            user.setActiveProfile(resolved);
+            return true;
+        }
+        return false;
     }
 
     private AuthResponse toResponse(User user, boolean newUser) {

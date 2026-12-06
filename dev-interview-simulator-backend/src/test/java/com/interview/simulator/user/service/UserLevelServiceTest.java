@@ -3,7 +3,7 @@ package com.interview.simulator.user.service;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.profile.entity.Profile;
-import com.interview.simulator.profile.repository.ProfileRepository;
+import com.interview.simulator.profile.service.ProfileService;
 import com.interview.simulator.simulation.repository.SimulationRepository;
 import com.interview.simulator.user.dto.UserLevelResponse;
 import com.interview.simulator.user.entity.User;
@@ -43,7 +43,7 @@ class UserLevelServiceTest {
     @Mock private SimulationRepository simulationRepository;
     @Mock private UserRepository userRepository;
     @Mock private UserLevelRepository userLevelRepository;
-    @Mock private ProfileRepository profileRepository;
+    @Mock private ProfileService profileService;
     @Mock private UserResolver userResolver;
 
     @InjectMocks private UserLevelService userLevelService;
@@ -132,8 +132,8 @@ class UserLevelServiceTest {
         User user = mock(User.class);
         when(user.getId()).thenReturn(8L);
         when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
-        when(profileRepository.findByCode("DEVELOPER"))
-                .thenReturn(Optional.of(profile(1L, "DEVELOPER")));
+        when(profileService.resolveDashboardProfile(null, user))
+                .thenReturn(profile(1L, "DEVELOPER"));
         when(userLevelRepository.findById(new UserLevelId(8L, 1L)))
                 .thenReturn(Optional.of(userLevel(8L, 1L, DifficultyLevel.JUNIOR)));
 
@@ -163,8 +163,8 @@ class UserLevelServiceTest {
         Profile developer = profile(1L, "DEVELOPER");
         Profile data = profile(2L, "DATA");
         when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
-        when(profileRepository.findById(1L)).thenReturn(Optional.of(developer));
-        when(profileRepository.findById(2L)).thenReturn(Optional.of(data));
+        when(profileService.resolveDashboardProfile(1L, user)).thenReturn(developer);
+        when(profileService.resolveDashboardProfile(2L, user)).thenReturn(data);
         when(userLevelRepository.findById(new UserLevelId(8L, 1L)))
                 .thenReturn(Optional.of(userLevel(8L, 1L, DifficultyLevel.ADVANCED)));
         when(userLevelRepository.findById(new UserLevelId(8L, 2L)))
@@ -233,8 +233,8 @@ class UserLevelServiceTest {
         User user = mock(User.class);
         when(user.getId()).thenReturn(8L);
         when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
-        when(profileRepository.findByCode("DEVELOPER"))
-                .thenReturn(Optional.of(profile(1L, "DEVELOPER")));
+        when(profileService.resolveDashboardProfile(null, user))
+                .thenReturn(profile(1L, "DEVELOPER"));
 
         UserLevelResponse response = userLevelService.getCurrentProgress(null);
 
@@ -267,8 +267,8 @@ class UserLevelServiceTest {
         User user = mock(User.class);
         when(user.getId()).thenReturn(8L);
         when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
-        when(profileRepository.findByCode("DEVELOPER"))
-                .thenReturn(Optional.of(profile(1L, "DEVELOPER")));
+        when(profileService.resolveDashboardProfile(null, user))
+                .thenReturn(profile(1L, "DEVELOPER"));
         when(userLevelRepository.findById(new UserLevelId(8L, 1L)))
                 .thenReturn(Optional.of(userLevel(8L, 1L, DifficultyLevel.INTERMEDIATE)));
 
@@ -276,8 +276,7 @@ class UserLevelServiceTest {
 
         assertEquals("INTERMEDIATE", response.currentLevel());
         assertEquals("ADVANCED", response.nextLevel());
-        verify(profileRepository).findByCode("DEVELOPER");
-        verify(profileRepository, never()).findById(any());
+        verify(profileService).resolveDashboardProfile(null, user);
     }
 
     // ---- helpers ----

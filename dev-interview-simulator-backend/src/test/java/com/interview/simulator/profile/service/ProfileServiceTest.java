@@ -4,6 +4,7 @@ import com.interview.simulator.category.entity.Category;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
 import com.interview.simulator.challenge.repository.ChallengeRepository;
+import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.exception.ResourceNotFoundException;
 import com.interview.simulator.profile.dto.ProfileResponse;
 import com.interview.simulator.profile.dto.ProfileTopicsResponse;
@@ -13,6 +14,8 @@ import com.interview.simulator.profile.entity.ProfilePlacementPositionId;
 import com.interview.simulator.profile.repository.ProfilePlacementPositionRepository;
 import com.interview.simulator.profile.repository.ProfileRepository;
 import com.interview.simulator.skill.entity.Skill;
+import com.interview.simulator.user.entity.User;
+import org.springframework.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -178,6 +181,77 @@ class ProfileServiceTest {
 
         assertEquals(1, responses.size());
         assertFalse(responses.get(0).available());
+    }
+
+    @Test
+    void selectableProfileUnknownIsNotFound() {
+        ProfileService service = service(false);
+        when(profileRepository.findById(9L)).thenReturn(Optional.empty());
+
+        ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class,
+                () -> service.requireSelectableProfile(9L));
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
+        verifyNoInteractions(challengeRepository);
+    }
+
+    @Test
+    void selectableProfileRefusesInactiveProfile() {
+        ProfileService service = service(false);
+        when(profileRepository.findById(1L)).thenReturn(Optional.of(
+                profile(1L, "DEVELOPER", "Développeur", 0, false, false)));
+
+        ApiException exception = assertThrows(ApiException.class,
+                () -> service.requireSelectableProfile(1L));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+        verifyNoInteractions(challengeRepository);
+    }
+
+    @Test
+    void multiProfileFlagOffRefusesAnotherProfile() {
+        ProfileService service = service(false);
+        when(profileRepository.findById(2L)).thenReturn(Optional.of(
+                profile(2L, "DATA", "Data", 0, false, true)));
+
+        ApiException exception = assertThrows(ApiException.class,
+                () -> service.requireSelectableProfile(2L));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+        verifyNoInteractions(challengeRepository);
+    }
+
+    @Test
+    void multiProfileFlagOffAcceptsDeveloper() {
+        ProfileService service = service(false);
+        when(profileRepository.findById(1L)).thenReturn(Optional.of(
+                profile(1L, "DEVELOPER", "Développeur", 0, false, true)));
+
+        assertEquals("DEVELOPER", service.requireSelectableProfile(1L).getCode());
+        verifyNoInteractions(challengeRepository);
+    }
+
+    @Test
+    void dashboardWithoutActiveProfileFallsBackToDeveloper() {
+        ProfileService service = service(false);
+        when(profileRepository.findByCode("DEVELOPER")).thenReturn(Optional.of(
+                profile(1L, "DEVELOPER", "Développeur", 0, false, true)));
+
+        Profile resolved = service.resolveDashboardProfile(
+                null, new User("tester", "tester@example.com"));
+
+        assertEquals(1L, resolved.getId());
+    }
+
+    @Test
+    void loginFallsBackToDeveloperWhenActiveProfileIsInactive() {
+        ProfileService service = service(false);
+        User user = new User("tester", "tester@example.com");
+        user.setActiveProfile(profile(2L, "DATA", "Data", 0, false, false));
+        when(profileRepository.findByCode("DEVELOPER")).thenReturn(Optional.of(
+                profile(1L, "DEVELOPER", "Développeur", 0, false, true)));
+
+        assertEquals("DEVELOPER", service.resolveLoginProfile(user).getCode());
     }
 
     private ProfileService service(boolean multiEnabled) {

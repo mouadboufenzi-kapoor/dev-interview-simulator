@@ -4,6 +4,7 @@ import com.interview.simulator.auth.service.AuthService;
 import com.interview.simulator.category.dto.CategoryResponse;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
 import com.interview.simulator.challenge.repository.ChallengeRepository;
+import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.exception.ResourceNotFoundException;
 import com.interview.simulator.profile.dto.ProfileResponse;
 import com.interview.simulator.profile.dto.ProfileTopicsResponse;
@@ -12,7 +13,9 @@ import com.interview.simulator.profile.entity.ProfilePlacementPosition;
 import com.interview.simulator.profile.repository.ProfilePlacementPositionRepository;
 import com.interview.simulator.profile.repository.ProfileRepository;
 import com.interview.simulator.skill.dto.SkillResponse;
+import com.interview.simulator.user.entity.User;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -81,6 +84,56 @@ public class ProfileService {
                         skill.getId(), skill.getName(), skill.getDescription()))
                 .toList();
         return new ProfileTopicsResponse(profile.getId(), categories, skills);
+    }
+
+    @Transactional(readOnly = true)
+    public Profile requireSelectableProfile(Long profileId) {
+        Profile profile = profileRepository.findById(profileId)
+                .orElseThrow(() -> new ResourceNotFoundException("Profil non trouvé."));
+        if (!profile.isActive() || !isSelectable(profile)) {
+            throw new ApiException(HttpStatus.CONFLICT, "Ce profil n'est pas disponible.");
+        }
+        return profile;
+    }
+
+    @Transactional(readOnly = true)
+    public Profile resolveDashboardProfile(Long profileId, User user) {
+        if (profileId != null) {
+            return profileRepository.findById(profileId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Profil non trouvé."));
+        }
+        Profile active = user.getActiveProfile();
+        if (active != null && active.isActive() && isSelectable(active)) {
+            return active;
+        }
+        return profileRepository.findByCode(AuthService.DEFAULT_PROFILE_CODE)
+                .orElseThrow(() -> new ResourceNotFoundException("Profil non trouvé."));
+    }
+
+    @Transactional(readOnly = true)
+    public Profile resolveLoginProfile(User user) {
+        Profile active = user.getActiveProfile();
+        if (active != null && active.isActive() && isSelectable(active)) {
+            return active;
+        }
+        return profileRepository.findByCode(AuthService.DEFAULT_PROFILE_CODE)
+                .filter(Profile::isActive)
+                .orElse(null);
+    }
+
+    public ProfileResponse toResponse(Profile profile) {
+        return toResponse(profile, true);
+    }
+
+    private boolean isSelectable(Profile profile) {
+        if (AuthService.DEFAULT_PROFILE_CODE.equals(profile.getCode())) {
+            return true;
+        }
+        if (!multiEnabled) {
+            return false;
+        }
+        return isAvailable(profile, profilePlacementPositionRepository
+                .findByIdProfileIdOrderByIdDisplayOrderAsc(profile.getId()));
     }
 
     private Profile resolveTopicsProfile(Long profileId) {

@@ -3,9 +3,8 @@ package com.interview.simulator.user.service;
 import com.interview.simulator.auth.service.AuthService;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
 import com.interview.simulator.exception.ApiException;
-import com.interview.simulator.exception.ResourceNotFoundException;
 import com.interview.simulator.profile.entity.Profile;
-import com.interview.simulator.profile.repository.ProfileRepository;
+import com.interview.simulator.profile.service.ProfileService;
 import com.interview.simulator.simulation.repository.SimulationRepository;
 import com.interview.simulator.user.dto.UserLevelResponse;
 import com.interview.simulator.user.entity.User;
@@ -43,18 +42,18 @@ public class UserLevelService {
     private final SimulationRepository simulationRepository;
     private final UserRepository userRepository;
     private final UserLevelRepository userLevelRepository;
-    private final ProfileRepository profileRepository;
+    private final ProfileService profileService;
     private final UserResolver userResolver;
 
     public UserLevelService(SimulationRepository simulationRepository,
                             UserRepository userRepository,
                             UserLevelRepository userLevelRepository,
-                            ProfileRepository profileRepository,
+                            ProfileService profileService,
                             UserResolver userResolver) {
         this.simulationRepository = simulationRepository;
         this.userRepository = userRepository;
         this.userLevelRepository = userLevelRepository;
-        this.profileRepository = profileRepository;
+        this.profileService = profileService;
         this.userResolver = userResolver;
     }
 
@@ -88,7 +87,8 @@ public class UserLevelService {
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.UNAUTHORIZED,
                         "Authentification requise pour consulter ton niveau."));
-        LevelProgress progress = describeProgress(user, resolveProfile(profileId));
+        LevelProgress progress = describeProgress(
+                user, profileService.resolveDashboardProfile(profileId, user));
         return new UserLevelResponse(
                 progress.currentLevel().name(),
                 progress.nextLevel() != null ? progress.nextLevel().name() : null,
@@ -131,15 +131,6 @@ public class UserLevelService {
         } catch (RuntimeException exception) {
             LOGGER.warn("Mise à jour du niveau impossible pour l'utilisateur {}.", user.getId(), exception);
         }
-    }
-
-    private Profile resolveProfile(Long profileId) {
-        if (profileId != null) {
-            return profileRepository.findById(profileId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Profil non trouvé."));
-        }
-        return profileRepository.findByCode(AuthService.DEFAULT_PROFILE_CODE)
-                .orElseThrow(() -> new ResourceNotFoundException("Profil non trouvé."));
     }
 
     /** Un niveau est validé avec une fenêtre pleine et au moins 75 % de réussite. */
