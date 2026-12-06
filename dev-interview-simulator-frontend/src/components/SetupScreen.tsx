@@ -10,6 +10,8 @@ import { simulationApi } from '../api/simulationApi';
 import { trackEvent } from '../api/events';
 import { SetupProfileStep } from './SetupProfileStep';
 import { SetupConfigStep } from './SetupConfigStep';
+import type { Profile } from '../api/profileApi';
+import type { ActiveProfile } from '../api/activeProfile';
 
 interface Props {
   onStart: (request: StartSimulationRequest) => void;
@@ -22,6 +24,9 @@ interface Props {
   initialDifficulty?: DifficultyLevel;
   accountDifficulty?: DifficultyLevel;
   activeProfileId?: number;
+  activeProfileCode?: string;
+  profiles: Profile[];
+  onSelectProfile: (profile: ActiveProfile) => void | Promise<void>;
   profilesReady: boolean;
   onBack: () => void;
   isGuest: boolean;
@@ -36,6 +41,9 @@ export const SetupScreen = ({
   initialDifficulty,
   accountDifficulty,
   activeProfileId,
+  activeProfileCode,
+  profiles,
+  onSelectProfile,
   profilesReady,
   onBack,
   isGuest,
@@ -174,9 +182,13 @@ export const SetupScreen = ({
         key="profiles"
         isGuest={isGuest}
         onLogin={onLogin}
-        onPlacement={() => onStart({
+        profiles={profiles}
+        activeProfileCode={activeProfileCode}
+        onSelectProfile={onSelectProfile}
+        onPlacement={(profile) => onStart({
           mode: 'SITUATIONAL_QCM',
           placement: true,
+          profileId: profile.id,
         })}
         onPersonalize={() => {
           trackEvent('config_personalize_opened', {});

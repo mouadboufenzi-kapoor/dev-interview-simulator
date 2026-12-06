@@ -1,5 +1,5 @@
 import type { SimulationResponse } from '../types';
-import { profileScopedKey } from './profileStorage';
+import { profileStorageKey } from './activeProfile';
 
 const BASE_STORAGE_KEY = 'guest_simulations';
 const BASE_COMPLETED_KEY = 'guest_test_completed';
@@ -21,9 +21,9 @@ const isStoredGuestSimulation = (value: unknown): value is StoredGuestSimulation
     && typeof entry.createdAt === 'string';
 };
 
-const readEntries = (): StoredGuestSimulation[] => {
+const readEntries = (profileCode: string): StoredGuestSimulation[] => {
   try {
-    const raw = localStorage.getItem(profileScopedKey(BASE_STORAGE_KEY));
+    const raw = localStorage.getItem(profileStorageKey(BASE_STORAGE_KEY, profileCode));
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter(isStoredGuestSimulation) : [];
@@ -38,24 +38,30 @@ const isRecent = (entry: StoredGuestSimulation): boolean => {
   return Number.isFinite(createdAt) && Date.now() - createdAt <= MAX_AGE_MS;
 };
 
-const writeEntries = (entries: StoredGuestSimulation[]): void => {
+const writeEntries = (entries: StoredGuestSimulation[], profileCode: string): void => {
   try {
-    localStorage.setItem(profileScopedKey(BASE_STORAGE_KEY), JSON.stringify(entries));
+    localStorage.setItem(
+      profileStorageKey(BASE_STORAGE_KEY, profileCode),
+      JSON.stringify(entries)
+    );
   } catch (error) {
     console.error('Écriture des simulations invité impossible', error);
   }
 };
 
-export const pruneGuestSimulations = (): StoredGuestSimulation[] => {
-  const recent = readEntries().filter(isRecent);
-  writeEntries(recent);
+export const pruneGuestSimulations = (profileCode: string): StoredGuestSimulation[] => {
+  const recent = readEntries(profileCode).filter(isRecent);
+  writeEntries(recent, profileCode);
   return recent;
 };
 
-export const saveGuestSimulation = (simulation: SimulationResponse): void => {
+export const saveGuestSimulation = (
+  simulation: SimulationResponse,
+  profileCode: string
+): void => {
   const { guestAccessToken } = simulation;
   if (!guestAccessToken) return;
-  const entries = pruneGuestSimulations().filter(
+  const entries = pruneGuestSimulations(profileCode).filter(
     (entry) => entry.simulationId !== simulation.id
       && entry.guestAccessToken !== guestAccessToken
   );
@@ -64,33 +70,33 @@ export const saveGuestSimulation = (simulation: SimulationResponse): void => {
     guestAccessToken,
     createdAt: new Date().toISOString(),
   });
-  writeEntries(entries);
+  writeEntries(entries, profileCode);
 };
 
-export const readGuestSimulationTokens = (): string[] =>
-  pruneGuestSimulations().map((entry) => entry.guestAccessToken);
+export const readGuestSimulationTokens = (profileCode: string): string[] =>
+  pruneGuestSimulations(profileCode).map((entry) => entry.guestAccessToken);
 
-export const markGuestTestCompleted = (): void => {
+export const markGuestTestCompleted = (profileCode: string): void => {
   try {
-    localStorage.setItem(profileScopedKey(BASE_COMPLETED_KEY), 'true');
+    localStorage.setItem(profileStorageKey(BASE_COMPLETED_KEY, profileCode), 'true');
   } catch (error) {
     console.error('Enregistrement du test invité terminé impossible', error);
   }
 };
 
-export const hasCompletedGuestTest = (): boolean => {
+export const hasCompletedGuestTest = (profileCode: string): boolean => {
   try {
-    return localStorage.getItem(profileScopedKey(BASE_COMPLETED_KEY)) === 'true';
+    return localStorage.getItem(profileStorageKey(BASE_COMPLETED_KEY, profileCode)) === 'true';
   } catch (error) {
     console.error('Lecture du test invité terminé impossible', error);
     return false;
   }
 };
 
-export const clearGuestSimulations = (): void => {
+export const clearGuestSimulations = (profileCode: string): void => {
   try {
-    localStorage.removeItem(profileScopedKey(BASE_STORAGE_KEY));
-    localStorage.removeItem(profileScopedKey(BASE_COMPLETED_KEY));
+    localStorage.removeItem(profileStorageKey(BASE_STORAGE_KEY, profileCode));
+    localStorage.removeItem(profileStorageKey(BASE_COMPLETED_KEY, profileCode));
   } catch (error) {
     console.error('Suppression des simulations invité impossible', error);
   }

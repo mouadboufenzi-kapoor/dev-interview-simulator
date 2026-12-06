@@ -8,7 +8,14 @@ import type {
 } from './types';
 import { simulationApi } from './api/simulationApi';
 import { profileApi } from './api/profileApi';
-import { setActiveProfileCode } from './api/profileStorage';
+import {
+  DEFAULT_PROFILE_CODE,
+  findProfileByCode,
+  readStoredProfileCode,
+  writeStoredProfileCode,
+  type ActiveProfile,
+} from './api/activeProfile';
+import type { Profile } from './api/profileApi';
 import { userStatsApi } from './api/userStatsApi';
 import {
   markGuestTestCompleted,
@@ -89,7 +96,9 @@ export default function App() {
   // Niveau stocké du compte : sert à présélectionner la difficulté et à cibler
   // la révision. Reste nul pour un invité ou si l'appel échoue.
   const [accountLevel, setAccountLevel] = useState<DifficultyLevel | null>(null);
-  const [activeProfileId, setActiveProfileId] = useState<number | null>(null);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [activeProfile, setActiveProfile] = useState<ActiveProfile | null>(null);
+  const [simulationProfileCode, setSimulationProfileCode] = useState(DEFAULT_PROFILE_CODE);
   const [profilesReady, setProfilesReady] = useState(false);
   // Garde anti double-clic sur « Réviser » : évite deux démarrages simultanés.
   const reviseInFlight = useRef(false);
@@ -115,7 +124,7 @@ export default function App() {
       landingTracked.current = true;
       trackEvent('landing_viewed');
     }
-    pruneGuestSimulations();
+    pruneGuestSimulations(readStoredProfileCode() ?? DEFAULT_PROFILE_CODE);
     const storedUser = localStorage.getItem('user');
     const token = localStorage.getItem('jwt_token');
     if (storedUser && token) {
@@ -167,26 +176,36 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!authReady) return;
     let isMounted = true;
-    profileApi.getProfiles()
-      .then((profiles) => {
+    const loadProfiles = async () => {
+      let list: Profile[] = [];
+      try {
+        list = await profileApi.getProfiles();
+      } catch {
+        list = [];
+      }
+      if (!isMounted) return;
+      setProfiles(list);
+      if (user) {
+        const serverProfile = await profileApi.getActiveProfile().catch(() => null);
         if (!isMounted) return;
-        const selected = profiles.find((profile) => profile.code === 'DEVELOPER') ?? profiles[0] ?? null;
-        setActiveProfileId(selected ? selected.id : null);
-        setActiveProfileCode(selected ? selected.code : null);
-      })
-      .catch(() => {
+        setActiveProfile(serverProfile ?? findProfileByCode(list, readStoredProfileCode()));
+      } else {
+        const resolved = findProfileByCode(list, readStoredProfileCode());
         if (!isMounted) return;
-        setActiveProfileId(null);
-        setActiveProfileCode(null);
-      })
-      .finally(() => {
-        if (isMounted) setProfilesReady(true);
-      });
+        setActiveProfile(resolved);
+        if (resolved && readStoredProfileCode() !== resolved.code) {
+          writeStoredProfileCode(resolved.code);
+        }
+      }
+      if (isMounted) setProfilesReady(true);
+    };
+    loadProfiles();
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [authReady, user]);
 
   useEffect(() => {
     if (!user) {
@@ -219,13 +238,18 @@ export default function App() {
     setLoading(true);
     setError(null);
     try {
-      const profileRequest = activeProfileId !== null
-        ? { ...request, profileId: activeProfileId }
+      const profileId = request.profileId ?? activeProfile?.id;
+      const profileCode = profiles.find((profile) => profile.id === profileId)?.code
+        ?? activeProfile?.code
+        ?? readStoredProfileCode()
+        ?? DEFAULT_PROFILE_CODE;
+      const profileRequest = profileId !== undefined
+        ? { ...request, profileId }
         : request;
       const placementRequest = profileRequest.placement
         ? {
             ...profileRequest,
-            excludeChallengeIds: readPlacementSeenChallengeIds(),
+            excludeChallengeIds: readPlacementSeenChallengeIds(profileCode),
           }
         : profileRequest;
       const data = await simulationApi.startSimulation(placementRequest);
@@ -234,10 +258,12 @@ export default function App() {
         throw new Error('La session reçue ne contient aucune question.');
       }
 
-      saveGuestSimulation(data);
+      saveGuestSimulation(data, profileCode);
+      setSimulationProfileCode(profileCode);
       if (placementRequest.placement) {
         savePlacementSeenChallengeIds(
-          data.challenges.map((challenge) => challenge.challengeId)
+          data.challenges.map((challenge) => challenge.challengeId),
+          profileCode
         );
       }
       trackEvent('simulation_started', {
@@ -301,7 +327,7 @@ export default function App() {
         difficulty: simulation.difficulty,
       });
       setSummary(data);
-      if (!user) markGuestTestCompleted();
+      if (!user) markGuestTestCompleted(simulationProfileCode);
       setScreen('RESULT');
       if (!user) {
         setGuestSimulationCount((current) => {
@@ -464,6 +490,21 @@ export default function App() {
     }
   };
 
+  const handleSelectProfile = async (profile: ActiveProfile) => {
+    if (user) {
+      if (profile.id === undefined) return;
+      const updated = await profileApi.updateActiveProfile(profile.id).catch(() => null);
+      if (!updated) return;
+      setActiveProfile(updated);
+      setProfiles((current) => current.map((item) => (
+        item.id === updated.id ? updated : item
+      )));
+      return;
+    }
+    writeStoredProfileCode(profile.code);
+    setActiveProfile(profile);
+  };
+
   const handleOpenResult = async (simulationId: number) => {
     if (resultInFlight.current) return;
     resultInFlight.current = true;
@@ -577,7 +618,10 @@ export default function App() {
               accountDifficulty={accountLevel ?? undefined}
               onBack={handleHome}
               isGuest={user === null}
-              activeProfileId={activeProfileId ?? undefined}
+              activeProfileId={activeProfile?.id}
+              activeProfileCode={activeProfile?.code}
+              profiles={profiles}
+              onSelectProfile={handleSelectProfile}
               profilesReady={profilesReady}
             />
           )}

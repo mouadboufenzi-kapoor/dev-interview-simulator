@@ -9,8 +9,10 @@ const hasStoredSession = (): boolean => {
   }
 };
 
-export const useHasCompletedGuestTest = (): boolean => {
-  const [completed] = useState(() => !hasStoredSession() && hasCompletedGuestTest());
+export const useHasCompletedGuestTest = (profileCode: string): boolean => {
+  const [completed] = useState(
+    () => !hasStoredSession() && hasCompletedGuestTest(profileCode)
+  );
 
   return completed;
 };
