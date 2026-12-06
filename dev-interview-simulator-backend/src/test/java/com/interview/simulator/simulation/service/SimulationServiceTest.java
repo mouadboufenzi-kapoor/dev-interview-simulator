@@ -8,6 +8,11 @@ import com.interview.simulator.challenge.entity.InterviewScenario;
 import com.interview.simulator.challenge.repository.ChallengeRepository;
 import com.interview.simulator.challenge.repository.InterviewScenarioRepository;
 import com.interview.simulator.category.entity.Category;
+import com.interview.simulator.exception.ApiException;
+import com.interview.simulator.profile.entity.Profile;
+import com.interview.simulator.profile.entity.ProfilePlacementPosition;
+import com.interview.simulator.profile.entity.ProfilePlacementPositionId;
+import com.interview.simulator.profile.repository.ProfilePlacementPositionRepository;
 import com.interview.simulator.profile.repository.ProfileRepository;
 import com.interview.simulator.simulation.dto.SimulationResponse;
 import com.interview.simulator.simulation.dto.StartSimulationRequest;
@@ -23,8 +28,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -34,10 +41,13 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -50,6 +60,7 @@ class SimulationServiceTest {
     @Mock private SimulationChallengeRepository simulationChallengeRepository;
     @Mock private InterviewScenarioRepository interviewScenarioRepository;
     @Mock private ProfileRepository profileRepository;
+    @Mock private ProfilePlacementPositionRepository profilePlacementPositionRepository;
     @Mock private SimulationAnswerRepository simulationAnswerRepository;
 
     @InjectMocks private SimulationService simulationService;
@@ -57,6 +68,7 @@ class SimulationServiceTest {
     @Test
     void startArchitectureSimulationIncludesEveryStepFromSelectedScenario() {
         User user = new User("guest", "guest@example.test");
+        Profile developer = stubDefaultProfile();
         InterviewScenario scenario = scenario(1L, "Platform design");
         List<Challenge> steps = List.of(
                 challenge(scenario, 1, "Step one"),
@@ -70,7 +82,7 @@ class SimulationServiceTest {
         when(interviewScenarioRepository.findByModeAndActiveTrue(ChallengeType.ARCHITECTURE))
                 .thenReturn(List.of(scenario));
         when(challengeRepository.findScenarioChallenges(
-                eq(ChallengeType.ARCHITECTURE), eq(DifficultyLevel.INTERMEDIATE), eq(null),
+                eq(ChallengeType.ARCHITECTURE), eq(DifficultyLevel.INTERMEDIATE), eq(developer),
                 eq(ContentStatus.VALIDATED), eq(scenario))).thenReturn(steps);
         when(simulationRepository.save(any(Simulation.class))).thenAnswer(invocation -> {
             Simulation simulation = invocation.getArgument(0);
@@ -321,9 +333,10 @@ class SimulationServiceTest {
         User user = new User("guest", "guest@example.test");
         Challenge challenge = placementChallenge(201L, "Configured",
             ChallengeType.SITUATIONAL_QCM, DifficultyLevel.JUNIOR);
+        Profile developer = stubDefaultProfile();
         when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
         when(challengeRepository.findMatchingChallenges(
-            eq(ChallengeType.SITUATIONAL_QCM), eq(DifficultyLevel.JUNIOR), eq(null),
+            eq(ChallengeType.SITUATIONAL_QCM), eq(DifficultyLevel.JUNIOR), eq(developer),
             eq(ContentStatus.VALIDATED), any(), any()))
             .thenReturn(List.of(challenge));
         when(simulationRepository.save(any(Simulation.class))).thenAnswer(invocation -> {
@@ -339,6 +352,137 @@ class SimulationServiceTest {
 
         verify(simulationRepository).save(captor.capture());
         assertFalse(captor.getValue().isPlacement());
+    }
+
+    @Test
+    void simulationWithoutProfileIdUsesDeveloperProfile() {
+        User user = new User("guest", "guest@example.test");
+        Profile developer = stubDefaultProfile();
+        Challenge challenge = placementChallenge(201L, "Configured",
+            ChallengeType.SITUATIONAL_QCM, DifficultyLevel.JUNIOR);
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
+        when(challengeRepository.findMatchingChallenges(
+            eq(ChallengeType.SITUATIONAL_QCM), eq(DifficultyLevel.JUNIOR), eq(developer),
+            eq(ContentStatus.VALIDATED), any(), any()))
+            .thenReturn(List.of(challenge));
+        stubSimulationSave(45L);
+        ArgumentCaptor<Simulation> captor = ArgumentCaptor.forClass(Simulation.class);
+
+        simulationService.startSimulation(new StartSimulationRequest(
+            ChallengeType.SITUATIONAL_QCM, DifficultyLevel.JUNIOR, null,
+            Set.of(), Set.of(), null, false));
+
+        verify(simulationRepository).save(captor.capture());
+        assertSame(developer, captor.getValue().getProfile());
+    }
+
+    @Test
+    void placementUsesStoredPositionsInDisplayOrder() {
+        User user = new User("guest", "guest@example.test");
+        Profile developer = stubDefaultProfile();
+        stubPositions(developer, List.of(
+            placementPosition(1, DifficultyLevel.JUNIOR, ChallengeType.SITUATIONAL_QCM, "Java"),
+            placementPosition(2, DifficultyLevel.JUNIOR, ChallengeType.SITUATIONAL_QCM, "Spring Boot"),
+            placementPosition(3, DifficultyLevel.INTERMEDIATE, ChallengeType.SITUATIONAL_QCM, "Java"),
+            placementPosition(4, DifficultyLevel.INTERMEDIATE, ChallengeType.CODE_REVIEW, "Spring Boot"),
+            placementPosition(5, DifficultyLevel.INTERMEDIATE, ChallengeType.SITUATIONAL_QCM,
+                "Java,Spring Boot"),
+            placementPosition(6, DifficultyLevel.ADVANCED, ChallengeType.SITUATIONAL_QCM,
+                "Java,Spring Boot")));
+        List<Challenge> pool = List.of(
+            placementChallenge(101L, "Java junior", ChallengeType.SITUATIONAL_QCM,
+                DifficultyLevel.JUNIOR, "Java"),
+            placementChallenge(102L, "Spring junior", ChallengeType.SITUATIONAL_QCM,
+                DifficultyLevel.JUNIOR, "Spring Boot"),
+            placementChallenge(103L, "Java intermediate", ChallengeType.SITUATIONAL_QCM,
+                DifficultyLevel.INTERMEDIATE, "Java"),
+            placementChallenge(104L, "Spring review", ChallengeType.CODE_REVIEW,
+                DifficultyLevel.INTERMEDIATE, "Spring Boot"),
+            placementChallenge(105L, "Spring intermediate", ChallengeType.SITUATIONAL_QCM,
+                DifficultyLevel.INTERMEDIATE, "Spring Boot"),
+            placementChallenge(106L, "Java advanced", ChallengeType.SITUATIONAL_QCM,
+                DifficultyLevel.ADVANCED, "Java"));
+        List<String> requested = new ArrayList<>();
+        when(challengeRepository.findPlacementFallbackCandidates(
+            any(Profile.class), any(ChallengeType.class), any(DifficultyLevel.class), anyCollection()))
+            .thenAnswer(invocation -> {
+                assertSame(developer, invocation.getArgument(0));
+                ChallengeType type = invocation.getArgument(1);
+                DifficultyLevel difficulty = invocation.getArgument(2);
+                Collection<String> categories = invocation.getArgument(3);
+                requested.add(difficulty.name() + "/" + type.name() + "/" + String.join(",", categories));
+                return pool.stream()
+                    .filter(challenge -> challenge.getType() == type)
+                    .filter(challenge -> challenge.getDifficulty() == difficulty)
+                    .filter(challenge -> challenge.getCategories().stream()
+                        .anyMatch(category -> categories.contains(category.getName())))
+                    .toList();
+            });
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
+        stubSimulationSave(46L);
+
+        SimulationResponse response = simulationService.startSimulation(new StartSimulationRequest(
+            ChallengeType.SITUATIONAL_QCM, null, null,
+            Set.of(), Set.of(), null, true));
+
+        assertEquals(List.of(
+            "JUNIOR/SITUATIONAL_QCM/Java",
+            "JUNIOR/SITUATIONAL_QCM/Spring Boot",
+            "INTERMEDIATE/SITUATIONAL_QCM/Java",
+            "INTERMEDIATE/CODE_REVIEW/Spring Boot",
+            "INTERMEDIATE/SITUATIONAL_QCM/Java,Spring Boot",
+            "ADVANCED/SITUATIONAL_QCM/Java,Spring Boot"), requested);
+        assertEquals(List.of(101L, 102L, 103L, 104L, 105L, 106L),
+            response.challenges().stream().map(challenge -> challenge.challengeId()).toList());
+    }
+
+    @Test
+    void placementWithoutStoredPositionsFailsExplicitly() {
+        User user = new User("guest", "guest@example.test");
+        Profile developer = stubDefaultProfile();
+        stubPositions(developer, List.of());
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
+
+        ApiException exception = assertThrows(ApiException.class, () ->
+            simulationService.startSimulation(new StartSimulationRequest(
+                ChallengeType.SITUATIONAL_QCM, null, null,
+                Set.of(), Set.of(), null, true)));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, exception.getStatus());
+        assertTrue(exception.getMessage().contains("Aucune position de placement"));
+        verify(simulationRepository, never()).save(any(Simulation.class));
+    }
+
+    @Test
+    void placementFallbackUsesTheResolvedProfile() {
+        User user = new User("guest", "guest@example.test");
+        Profile developer = stubDefaultProfile();
+        stubPositions(developer, List.of(
+            placementPosition(1, DifficultyLevel.JUNIOR, ChallengeType.SITUATIONAL_QCM, "Java"),
+            placementPosition(2, DifficultyLevel.JUNIOR, ChallengeType.SITUATIONAL_QCM, "Spring Boot")));
+        Challenge fallback = placementChallenge(301L, "Spring junior",
+            ChallengeType.SITUATIONAL_QCM, DifficultyLevel.JUNIOR, "Spring Boot");
+        List<Profile> profiles = new ArrayList<>();
+        when(challengeRepository.findPlacementFallbackCandidates(
+            any(Profile.class), any(ChallengeType.class), any(DifficultyLevel.class), anyCollection()))
+            .thenAnswer(invocation -> {
+                profiles.add(invocation.getArgument(0));
+                Collection<String> categories = invocation.getArgument(3);
+                return fallback.getCategories().stream()
+                    .anyMatch(category -> categories.contains(category.getName()))
+                    ? List.of(fallback)
+                    : List.of();
+            });
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
+        stubSimulationSave(47L);
+
+        SimulationResponse response = simulationService.startSimulation(new StartSimulationRequest(
+            ChallengeType.SITUATIONAL_QCM, null, null,
+            Set.of(), Set.of(), null, true));
+
+        assertEquals(1, response.challenges().size());
+        assertTrue(profiles.size() > 1);
+        assertTrue(profiles.stream().allMatch(profile -> profile == developer));
     }
 
     private InterviewScenario scenario(Long id, String title) {
@@ -380,12 +524,13 @@ class SimulationServiceTest {
     }
 
     private void stubPlacementPool(List<Challenge> pool) {
+        stubPositions(stubDefaultProfile(), developerPositions());
         when(challengeRepository.findPlacementFallbackCandidates(
-            any(ChallengeType.class), any(DifficultyLevel.class), anyCollection()))
+            any(Profile.class), any(ChallengeType.class), any(DifficultyLevel.class), anyCollection()))
             .thenAnswer(invocation -> {
-                ChallengeType type = invocation.getArgument(0);
-                DifficultyLevel difficulty = invocation.getArgument(1);
-                Collection<String> categories = invocation.getArgument(2);
+                ChallengeType type = invocation.getArgument(1);
+                DifficultyLevel difficulty = invocation.getArgument(2);
+                Collection<String> categories = invocation.getArgument(3);
                 return pool.stream()
                     .filter(challenge -> challenge.getType() == type)
                     .filter(challenge -> challenge.getDifficulty() == difficulty)
@@ -393,6 +538,37 @@ class SimulationServiceTest {
                         .anyMatch(category -> categories.contains(category.getName())))
                     .toList();
             });
+    }
+
+    private Profile stubDefaultProfile() {
+        Profile profile = new Profile("DEVELOPER", "Développeur", null);
+        ReflectionTestUtils.setField(profile, "id", 1L);
+        when(profileRepository.findByCode("DEVELOPER")).thenReturn(Optional.of(profile));
+        return profile;
+    }
+
+    private void stubPositions(Profile profile, List<ProfilePlacementPosition> positions) {
+        when(profilePlacementPositionRepository
+            .findByIdProfileIdOrderByIdDisplayOrderAsc(profile.getId()))
+            .thenReturn(positions);
+    }
+
+    private List<ProfilePlacementPosition> developerPositions() {
+        return List.of(
+            placementPosition(1, DifficultyLevel.JUNIOR, ChallengeType.SITUATIONAL_QCM, "Java"),
+            placementPosition(2, DifficultyLevel.JUNIOR, ChallengeType.SITUATIONAL_QCM, "Spring Boot"),
+            placementPosition(3, DifficultyLevel.INTERMEDIATE, ChallengeType.SITUATIONAL_QCM, "Java"),
+            placementPosition(4, DifficultyLevel.INTERMEDIATE, ChallengeType.CODE_REVIEW, "Spring Boot"),
+            placementPosition(5, DifficultyLevel.INTERMEDIATE, ChallengeType.SITUATIONAL_QCM,
+                "Java,Spring Boot"),
+            placementPosition(6, DifficultyLevel.ADVANCED, ChallengeType.SITUATIONAL_QCM,
+                "Java,Spring Boot"));
+    }
+
+    private ProfilePlacementPosition placementPosition(
+            int displayOrder, DifficultyLevel difficulty, ChallengeType type, String categories) {
+        return new ProfilePlacementPosition(
+            new ProfilePlacementPositionId(1L, displayOrder), difficulty, type, categories);
     }
 
     private void stubSimulationSave(Long id) {

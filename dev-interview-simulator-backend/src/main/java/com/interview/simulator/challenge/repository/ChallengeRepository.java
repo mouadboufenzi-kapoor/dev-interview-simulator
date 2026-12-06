@@ -34,13 +34,16 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
     @Query("""
         SELECT DISTINCT c FROM Challenge c
         JOIN c.categories cat
+        JOIN c.profiles p
         WHERE c.active = true
           AND c.status = com.interview.simulator.challenge.entity.ContentStatus.VALIDATED
           AND c.type = :type
           AND c.difficulty = :difficulty
+          AND p = :profile
           AND cat.name IN :categories
     """)
     List<Challenge> findPlacementFallbackCandidates(
+        @Param("profile") Profile profile,
         @Param("type") ChallengeType type,
         @Param("difficulty") DifficultyLevel difficulty,
         @Param("categories") Collection<String> categories

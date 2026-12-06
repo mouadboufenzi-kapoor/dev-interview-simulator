@@ -23,7 +23,7 @@ public class AuthService {
      * Squelette multiprofil : profil rattaché par défaut à chaque nouveau compte.
      * DEVELOPER est le seul profil réel de l'application aujourd'hui.
      */
-    private static final String DEFAULT_PROFILE_CODE = "DEVELOPER";
+    public static final String DEFAULT_PROFILE_CODE = "DEVELOPER";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
