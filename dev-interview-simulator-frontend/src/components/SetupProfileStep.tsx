@@ -13,7 +13,7 @@ export const COMMERCIAL_STATS: readonly StatItem[] = [
 interface Props {
   profiles: Profile[];
   activeProfileCode?: string;
-  onSelectProfile: (profile: ActiveProfile) => void | Promise<void>;
+  onSelectProfile: (profile: ActiveProfile) => boolean | Promise<boolean>;
   onPlacement: (profile: ActiveProfile) => void;
   onPersonalize: () => void;
   onLogin: () => void;

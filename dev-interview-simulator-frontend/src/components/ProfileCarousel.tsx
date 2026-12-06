@@ -11,7 +11,7 @@ import { useHasCompletedGuestTest } from '../hooks/useHasCompletedGuestTest';
 interface Props {
   profiles: Profile[];
   activeProfileCode?: string;
-  onSelectProfile: (profile: ActiveProfile) => void | Promise<void>;
+  onSelectProfile: (profile: ActiveProfile) => boolean | Promise<boolean>;
   onPlacement: (profile: ActiveProfile) => void;
   onPersonalize: () => void;
 }
@@ -32,13 +32,6 @@ const PROFILE_ICONS: Record<string, ReactNode> = {
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0a2342" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3" y="7" width="18" height="13" rx="2" />
       <path d="M9 7V4h6v3" />
-    </svg>
-  ),
-  DEVOPS: (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0a2342" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="4" width="18" height="7" rx="1.5" />
-      <rect x="3" y="13" width="18" height="7" rx="1.5" />
-      <path d="M7 8h.01M7 17h.01" />
     </svg>
   ),
 };
@@ -96,6 +89,7 @@ const ProfileCard = ({ profile, onPrimary, onSecondary }: CardProps) => {
           <span>4 minutes</span>
         </li>
       </ul>
+      {profile.available && (
       <div className="mt-4 box-border flex flex-col">
         <button
           type="button"
@@ -120,6 +114,7 @@ const ProfileCard = ({ profile, onPrimary, onSecondary }: CardProps) => {
           <span>Configurer mon entraînement</span>
         </button>
       </div>
+      )}
     </section>
   );
 };
@@ -198,12 +193,14 @@ export const ProfileCarousel = ({
   };
 
   const handlePrimary = async (profile: ActiveProfile) => {
-    await onSelectProfile(profile);
+    const selected = await onSelectProfile(profile);
+    if (!selected) return;
     onPlacement(profile);
   };
 
   const handleSecondary = async (profile: ActiveProfile) => {
-    await onSelectProfile(profile);
+    const selected = await onSelectProfile(profile);
+    if (!selected) return;
     onPersonalize();
   };
 

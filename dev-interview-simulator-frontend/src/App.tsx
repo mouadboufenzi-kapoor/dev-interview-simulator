@@ -100,6 +100,8 @@ export default function App() {
   const [activeProfile, setActiveProfile] = useState<ActiveProfile | null>(null);
   const [simulationProfileCode, setSimulationProfileCode] = useState(DEFAULT_PROFILE_CODE);
   const [profilesReady, setProfilesReady] = useState(false);
+  const [profileSelectionMode, setProfileSelectionMode] = useState(false);
+  const profileEntryHandled = useRef(false);
   // Garde anti double-clic sur « Réviser » : évite deux démarrages simultanés.
   const reviseInFlight = useRef(false);
   const resultInFlight = useRef(false);
@@ -118,6 +120,19 @@ export default function App() {
       return 0;
     }
   });
+
+  const openProfileSelection = useCallback(() => {
+    setSimulation(null);
+    setSummary(null);
+    setError(null);
+    setSetupInitialDifficulty(undefined);
+    setSkipProfileStepOnSetup(false);
+    setProfileSelectionMode(true);
+    setScreen('SETUP');
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    });
+  }, []);
 
   useEffect(() => {
     if (!landingTracked.current) {
@@ -187,6 +202,14 @@ export default function App() {
       }
       if (!isMounted) return;
       setProfiles(list);
+      if (user && !profileEntryHandled.current) {
+        profileEntryHandled.current = true;
+        if (window.location.hash === '#profils'
+          && list.filter((profile) => profile.available).length >= 2) {
+          window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+          openProfileSelection();
+        }
+      }
       if (user) {
         const serverProfile = await profileApi.getActiveProfile().catch(() => null);
         if (!isMounted) return;
@@ -205,7 +228,7 @@ export default function App() {
     return () => {
       isMounted = false;
     };
-  }, [authReady, user]);
+  }, [authReady, user, openProfileSelection]);
 
   useEffect(() => {
     if (!user) {
@@ -353,6 +376,16 @@ export default function App() {
   // pour que les compteurs du dashboard reflètent la réalité. Seules les
   // sessions encore IN_PROGRESS basculent (jamais un bilan déjà consulté).
   const handleQuit = () => {
+    if (screen === 'SETUP' && profileSelectionMode) {
+      setProfileSelectionMode(false);
+      setSimulation(null);
+      setSummary(null);
+      setError(null);
+      setScreen('DASHBOARD');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     if (screen === 'QUIZ' && simulation?.status === 'IN_PROGRESS') {
       simulationApi.abandonSimulation(simulation.id, simulation.guestAccessToken).catch((err) => {
         console.error('Abandon de la simulation impossible', err);
@@ -390,6 +423,7 @@ export default function App() {
     setSimulation(null);
     setSummary(null);
     setError(null);
+    setProfileSelectionMode(false);
     setSkipProfileStepOnSetup(skipProfile);
     setScreen('SETUP');
     scrollToTopAfterRender();
@@ -399,6 +433,7 @@ export default function App() {
   const handleRestart = () => goToSetup({ skipProfile: true });
 
   const handleHome = () => {
+    setProfileSelectionMode(false);
     if (user) {
       setSimulation(null);
       setSummary(null);
@@ -490,19 +525,23 @@ export default function App() {
     }
   };
 
-  const handleSelectProfile = async (profile: ActiveProfile) => {
+  const handleSelectProfile = async (profile: ActiveProfile): Promise<boolean> => {
     if (user) {
-      if (profile.id === undefined) return;
+      if (profile.id === undefined) return false;
       const updated = await profileApi.updateActiveProfile(profile.id).catch(() => null);
-      if (!updated) return;
+      if (!updated) {
+        setError('Impossible d\'activer ce profil. Veuillez réessayer.');
+        return false;
+      }
       setActiveProfile(updated);
       setProfiles((current) => current.map((item) => (
         item.id === updated.id ? updated : item
       )));
-      return;
+      return true;
     }
     writeStoredProfileCode(profile.code);
     setActiveProfile(profile);
+    return true;
   };
 
   const handleOpenResult = async (simulationId: number) => {
@@ -603,6 +642,7 @@ export default function App() {
         <div key={screen} className="screen-transition flex-1 flex flex-col min-w-0">
           {screen === 'SETUP' && (
             <SetupScreen
+              key={profileSelectionMode ? 'setup-profile-selection' : 'setup'}
               onStart={handleStartSimulation}
               onLogin={() => {
                 setAccessModalInitialMode('login');
@@ -614,6 +654,7 @@ export default function App() {
               initialCategoryIds={reviseCategoryIds ?? undefined}
               initialSkillIds={reviseSkillIds ?? undefined}
               skipProfileSelection={user !== null || skipProfileStepOnSetup}
+              showProfileSelection={profileSelectionMode}
               initialDifficulty={setupInitialDifficulty}
               accountDifficulty={accountLevel ?? undefined}
               onBack={handleHome}

@@ -21,12 +21,13 @@ interface Props {
   initialCategoryIds?: number[];
   initialSkillIds?: number[];
   skipProfileSelection?: boolean;
+  showProfileSelection?: boolean;
   initialDifficulty?: DifficultyLevel;
   accountDifficulty?: DifficultyLevel;
   activeProfileId?: number;
   activeProfileCode?: string;
   profiles: Profile[];
-  onSelectProfile: (profile: ActiveProfile) => void | Promise<void>;
+  onSelectProfile: (profile: ActiveProfile) => boolean | Promise<boolean>;
   profilesReady: boolean;
   onBack: () => void;
   isGuest: boolean;
@@ -40,6 +41,7 @@ export const SetupScreen = ({
   initialSkillIds,
   initialDifficulty,
   accountDifficulty,
+  showProfileSelection,
   activeProfileId,
   activeProfileCode,
   profiles,
@@ -49,7 +51,7 @@ export const SetupScreen = ({
   isGuest,
 }: Props) => {
   const [showConfiguration, setShowConfiguration] = useState(
-    Boolean(initialDifficulty) || !isGuest
+    Boolean(initialDifficulty) || (!isGuest && !showProfileSelection)
   );
   const [selectedMode, setSelectedMode] = useState<ChallengeType>(
     activeMode || 'SITUATIONAL_QCM'
@@ -173,7 +175,7 @@ export const SetupScreen = ({
   const handleBackToHome = () => {
     setShowConfiguration(false);
     scrollToTopAfterRender();
-    onBack();
+    if (!showProfileSelection) onBack();
   };  
 
   if (!showConfiguration) {
