@@ -44,6 +44,12 @@ public class AdminProfileService {
     @Transactional
     public AdminProfileResponse update(Long id, AdminProfileRequest request) {
         Profile profile = findProfile(id);
+        if (AuthService.DEFAULT_PROFILE_CODE.equals(profile.getCode())
+                && !AuthService.DEFAULT_PROFILE_CODE.equals(request.code().trim())) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Le code du profil Développeur ne peut pas être modifié.");
+        }
         if (Boolean.FALSE.equals(request.active())) {
             refuseDefaultDeactivation(profile);
         }

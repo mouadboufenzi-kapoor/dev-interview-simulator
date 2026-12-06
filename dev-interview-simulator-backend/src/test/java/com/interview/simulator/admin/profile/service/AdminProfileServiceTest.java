@@ -111,6 +111,48 @@ class AdminProfileServiceTest {
         assertTrue(response.active());
     }
 
+    @Test
+    void putCodeChangeOfDeveloperIsRefused() {
+        Profile developer = profile(1L, "DEVELOPER", "Développeur");
+        when(profileRepository.findById(1L)).thenReturn(Optional.of(developer));
+
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> service().update(1L, request("BACKEND", "Développeur", null)));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+        assertEquals("Le code du profil Développeur ne peut pas être modifié.", exception.getMessage());
+        assertEquals("DEVELOPER", developer.getCode());
+        verify(profileRepository, never()).save(any(Profile.class));
+    }
+
+    @Test
+    void putSameCodeWithSurroundingSpacesIsAccepted() {
+        Profile developer = profile(1L, "DEVELOPER", "Développeur");
+        when(profileRepository.findById(1L)).thenReturn(Optional.of(developer));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminProfileResponse response = service().update(
+                1L,
+                request(" DEVELOPER ", "Développeur", null));
+
+        assertEquals("DEVELOPER", response.code());
+        assertTrue(response.active());
+    }
+
+    @Test
+    void putCodeChangeOfAnotherProfileIsAccepted() {
+        Profile data = profile(2L, "DATA", "Data");
+        when(profileRepository.findById(2L)).thenReturn(Optional.of(data));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminProfileResponse response = service().update(2L, request("DATA_PLUS", "Data", null));
+
+        assertEquals("DATA_PLUS", response.code());
+    }
+
     private AdminProfileService service() {
         return new AdminProfileService(profileRepository);
     }

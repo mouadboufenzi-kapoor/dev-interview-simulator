@@ -20,6 +20,9 @@ export const AdminProfilePanel = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const editingProfile = profiles.find(profile => profile.id === editingId);
+  const codeLocked = editingProfile?.code === 'DEVELOPER';
+
   const loadProfiles = async () => {
     setLoading(true);
     try {
@@ -121,7 +124,9 @@ export const AdminProfilePanel = () => {
                 value={form.code}
                 onChange={e => setForm({ ...form, code: e.target.value })}
                 placeholder="Ex. BACKEND"
-                className={fieldInputSmall}
+                disabled={codeLocked}
+                title={codeLocked ? 'Le code du profil Développeur ne peut pas être modifié' : undefined}
+                className={`${fieldInputSmall} disabled:cursor-not-allowed disabled:opacity-60`}
               />
             </label>
             <label className="block space-y-1.5">
