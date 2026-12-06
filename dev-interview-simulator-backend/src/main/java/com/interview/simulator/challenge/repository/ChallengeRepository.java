@@ -4,8 +4,10 @@ import com.interview.simulator.challenge.entity.Challenge;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.challenge.entity.ContentStatus;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
+import com.interview.simulator.category.entity.Category;
 import com.interview.simulator.challenge.entity.InterviewScenario;
 import com.interview.simulator.profile.entity.Profile;
+import com.interview.simulator.skill.entity.Skill;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.domain.Page;
@@ -364,6 +366,43 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
         ORDER BY c.id
     """)
     List<ChallengeTitleView> findIdTitleByContentHash(@Param("contentHash") String contentHash);
+
+    @Query("""
+        SELECT c.difficulty, cat.name, COUNT(DISTINCT c.id)
+        FROM Challenge c
+        JOIN c.categories cat
+        JOIN c.profiles p
+        WHERE p.id = :profileId
+          AND c.active = true
+          AND c.status = com.interview.simulator.challenge.entity.ContentStatus.VALIDATED
+        GROUP BY c.difficulty, cat.name
+    """)
+    List<Object[]> countValidatedQuestionsByDifficultyAndCategory(
+            @Param("profileId") Long profileId);
+
+    @Query("""
+        SELECT DISTINCT cat
+        FROM Challenge c
+        JOIN c.categories cat
+        JOIN c.profiles p
+        WHERE p.id = :profileId
+          AND c.active = true
+          AND c.status = com.interview.simulator.challenge.entity.ContentStatus.VALIDATED
+        ORDER BY cat.name
+    """)
+    List<Category> findValidatedCategoriesByProfile(@Param("profileId") Long profileId);
+
+    @Query("""
+        SELECT DISTINCT s
+        FROM Challenge c
+        JOIN c.skills s
+        JOIN c.profiles p
+        WHERE p.id = :profileId
+          AND c.active = true
+          AND c.status = com.interview.simulator.challenge.entity.ContentStatus.VALIDATED
+        ORDER BY s.name
+    """)
+    List<Skill> findValidatedSkillsByProfile(@Param("profileId") Long profileId);
 
     interface ChallengeTitleView {
         Long getId();

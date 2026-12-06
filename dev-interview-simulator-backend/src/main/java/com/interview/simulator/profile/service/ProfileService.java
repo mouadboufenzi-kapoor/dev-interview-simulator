@@ -1,29 +1,137 @@
 package com.interview.simulator.profile.service;
 
+import com.interview.simulator.auth.service.AuthService;
+import com.interview.simulator.category.dto.CategoryResponse;
+import com.interview.simulator.challenge.entity.DifficultyLevel;
+import com.interview.simulator.challenge.repository.ChallengeRepository;
+import com.interview.simulator.exception.ResourceNotFoundException;
 import com.interview.simulator.profile.dto.ProfileResponse;
+import com.interview.simulator.profile.dto.ProfileTopicsResponse;
+import com.interview.simulator.profile.entity.Profile;
+import com.interview.simulator.profile.entity.ProfilePlacementPosition;
+import com.interview.simulator.profile.repository.ProfilePlacementPositionRepository;
 import com.interview.simulator.profile.repository.ProfileRepository;
+import com.interview.simulator.skill.dto.SkillResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class ProfileService {
 
     private final ProfileRepository profileRepository;
+    private final ProfilePlacementPositionRepository profilePlacementPositionRepository;
+    private final ChallengeRepository challengeRepository;
+    private final boolean multiEnabled;
+    private final int minQuestionsPerCell;
 
-    public ProfileService(ProfileRepository profileRepository) {
+    public ProfileService(
+            ProfileRepository profileRepository,
+            ProfilePlacementPositionRepository profilePlacementPositionRepository,
+            ChallengeRepository challengeRepository,
+            @Value("${app.profiles.multi-enabled:false}") boolean multiEnabled,
+            @Value("${app.profiles.min-questions-per-cell:20}") int minQuestionsPerCell) {
         this.profileRepository = profileRepository;
+        this.profilePlacementPositionRepository = profilePlacementPositionRepository;
+        this.challengeRepository = challengeRepository;
+        this.multiEnabled = multiEnabled;
+        this.minQuestionsPerCell = minQuestionsPerCell;
     }
 
+    @Transactional(readOnly = true)
     public List<ProfileResponse> getActiveProfiles() {
+        if (!multiEnabled) {
+            return profileRepository.findByCode(AuthService.DEFAULT_PROFILE_CODE)
+                    .filter(Profile::isActive)
+                    .map(profile -> toResponse(profile, true))
+                    .map(List::of)
+                    .orElseGet(List::of);
+        }
+        Map<Long, List<ProfilePlacementPosition>> positionsByProfile =
+                profilePlacementPositionRepository.findAll().stream()
+                        .collect(Collectors.groupingBy(
+                                position -> position.getId().getProfileId()));
         return profileRepository.findByActiveTrueOrderByNameAsc().stream()
-                .map(profile -> new ProfileResponse(
-                        profile.getId(),
-                        profile.getCode(),
-                        profile.getName(),
-                        profile.getDescription(),
-                        profile.getAllowedTypes()
-                ))
+                .sorted(Comparator.comparingInt(Profile::getDisplayOrder)
+                        .thenComparing(Profile::getName))
+                .map(profile -> toResponse(profile,
+                        isAvailable(profile, positionsByProfile.getOrDefault(profile.getId(), List.of()))))
+                .filter(response -> response.available() || response.announced())
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ProfileTopicsResponse getProfileTopics(Long profileId) {
+        Profile profile = resolveTopicsProfile(profileId);
+        List<CategoryResponse> categories = challengeRepository
+                .findValidatedCategoriesByProfile(profile.getId()).stream()
+                .map(category -> new CategoryResponse(
+                        category.getId(), category.getName(), category.getDescription()))
+                .toList();
+        List<SkillResponse> skills = challengeRepository
+                .findValidatedSkillsByProfile(profile.getId()).stream()
+                .map(skill -> new SkillResponse(
+                        skill.getId(), skill.getName(), skill.getDescription()))
+                .toList();
+        return new ProfileTopicsResponse(profile.getId(), categories, skills);
+    }
+
+    private Profile resolveTopicsProfile(Long profileId) {
+        if (multiEnabled) {
+            return profileRepository.findById(profileId)
+                    .filter(Profile::isActive)
+                    .orElseThrow(() -> new ResourceNotFoundException("Profil non trouvé."));
+        }
+        return profileRepository.findByCode(AuthService.DEFAULT_PROFILE_CODE)
+                .filter(Profile::isActive)
+                .filter(profile -> profile.getId().equals(profileId))
+                .orElseThrow(() -> new ResourceNotFoundException("Profil non trouvé."));
+    }
+
+    private ProfileResponse toResponse(Profile profile, boolean available) {
+        return new ProfileResponse(
+                profile.getId(),
+                profile.getCode(),
+                profile.getName(),
+                profile.getDescription(),
+                profile.getAllowedTypes(),
+                available,
+                profile.isAnnounced(),
+                profile.getDisplayOrder()
+        );
+    }
+
+    private boolean isAvailable(Profile profile, List<ProfilePlacementPosition> positions) {
+        if (positions.isEmpty()) {
+            return false;
+        }
+        Map<String, Long> counts = new HashMap<>();
+        for (Object[] row : challengeRepository
+                .countValidatedQuestionsByDifficultyAndCategory(profile.getId())) {
+            DifficultyLevel difficulty = (DifficultyLevel) row[0];
+            String category = (String) row[1];
+            long count = ((Number) row[2]).longValue();
+            counts.merge(difficulty.name() + "|" + category, count, Long::sum);
+        }
+        for (ProfilePlacementPosition position : positions) {
+            for (String rawCategory : position.getCategories().split(",")) {
+                String category = rawCategory.trim();
+                if (category.isEmpty()) {
+                    continue;
+                }
+                long count = counts.getOrDefault(
+                        position.getDifficulty().name() + "|" + category, 0L);
+                if (count < minQuestionsPerCell) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 }
