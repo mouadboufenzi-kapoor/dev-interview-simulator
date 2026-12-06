@@ -149,6 +149,37 @@ class ProfileServiceTest {
         verifyNoInteractions(challengeRepository);
     }
 
+    @Test
+    void defaultProfileStaysAvailableEvenBelowThreshold() {
+        ProfileService service = service(true);
+        when(profilePlacementPositionRepository.findAll()).thenReturn(List.of(
+                position(1L, 1, DifficultyLevel.JUNIOR, "Java")));
+        when(profileRepository.findByActiveTrueOrderByNameAsc()).thenReturn(List.of(
+                profile(1L, "DEVELOPER", "Développeur", 0, false, true)));
+
+        List<ProfileResponse> responses = service.getActiveProfiles();
+
+        assertEquals(1, responses.size());
+        assertTrue(responses.get(0).available());
+        verifyNoInteractions(challengeRepository);
+    }
+
+    @Test
+    void otherProfileBelowThresholdStaysUnavailable() {
+        ProfileService service = service(true);
+        when(profilePlacementPositionRepository.findAll()).thenReturn(List.of(
+                position(2L, 1, DifficultyLevel.JUNIOR, "Java")));
+        when(profileRepository.findByActiveTrueOrderByNameAsc()).thenReturn(List.of(
+                profile(2L, "DATA", "Data", 0, true, true)));
+        when(challengeRepository.countValidatedQuestionsByDifficultyAndCategory(2L))
+                .thenReturn(List.<Object[]>of(new Object[]{DifficultyLevel.JUNIOR, "Java", 19L}));
+
+        List<ProfileResponse> responses = service.getActiveProfiles();
+
+        assertEquals(1, responses.size());
+        assertFalse(responses.get(0).available());
+    }
+
     private ProfileService service(boolean multiEnabled) {
         return new ProfileService(
                 profileRepository,

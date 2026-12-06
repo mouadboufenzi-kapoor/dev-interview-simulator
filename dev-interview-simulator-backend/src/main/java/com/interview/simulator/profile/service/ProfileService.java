@@ -61,7 +61,8 @@ public class ProfileService {
                 .sorted(Comparator.comparingInt(Profile::getDisplayOrder)
                         .thenComparing(Profile::getName))
                 .map(profile -> toResponse(profile,
-                        isAvailable(profile, positionsByProfile.getOrDefault(profile.getId(), List.of()))))
+                        AuthService.DEFAULT_PROFILE_CODE.equals(profile.getCode())
+                                || isAvailable(profile, positionsByProfile.getOrDefault(profile.getId(), List.of()))))
                 .filter(response -> response.available() || response.announced())
                 .toList();
     }
