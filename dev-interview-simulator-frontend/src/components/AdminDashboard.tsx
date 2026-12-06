@@ -5,15 +5,17 @@ import { Plus } from 'lucide-react';
 import { AdminChallengeForm } from './AdminChallengeForm';
 import { AdminProfilePanel } from './AdminProfilePanel';
 import { AdminStatsPanel } from './AdminStatsPanel';
+import { AdminSimulationsPanel } from './AdminSimulationsPanel';
 import { AdminChallengesContent } from './AdminChallengesContent';
 import { AdminGeneration } from './AdminGeneration';
 import { AdminCoveragePanel } from './AdminCoveragePanel';
 import { AdminUsersPanel } from './AdminUsersPanel';
 
-type Tab = 'stats' | 'users' | 'coverage' | 'content' | 'profiles' | 'generation';
+type Tab = 'stats' | 'simulations' | 'users' | 'coverage' | 'content' | 'profiles' | 'generation';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'stats', label: 'Statistiques' },
+  { id: 'simulations', label: 'Simulations' },
   { id: 'users', label: 'Utilisateurs' },
   { id: 'coverage', label: 'Couverture' },
   { id: 'content', label: 'Contenus' },
@@ -75,7 +77,12 @@ export const AdminDashboard = () => {
       </div>
 
       {tab === 'stats' ? (
-        <AdminStatsPanel onOpenUsers={() => setTab('users')} />
+        <AdminStatsPanel
+          onOpenUsers={() => setTab('users')}
+          onOpenSimulations={() => setTab('simulations')}
+        />
+      ) : tab === 'simulations' ? (
+        <AdminSimulationsPanel />
       ) : tab === 'users' ? (
         <AdminUsersPanel />
       ) : tab === 'coverage' ? (
