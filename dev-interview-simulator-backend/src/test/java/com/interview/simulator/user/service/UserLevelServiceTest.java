@@ -3,8 +3,10 @@ package com.interview.simulator.user.service;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.profile.entity.Profile;
+import com.interview.simulator.profile.repository.ProfileRepository;
 import com.interview.simulator.profile.service.ProfileService;
 import com.interview.simulator.simulation.repository.SimulationRepository;
+import com.interview.simulator.user.dto.ProfileLevelResponse;
 import com.interview.simulator.user.dto.UserLevelResponse;
 import com.interview.simulator.user.entity.User;
 import com.interview.simulator.user.entity.UserLevel;
@@ -43,6 +45,7 @@ class UserLevelServiceTest {
     @Mock private SimulationRepository simulationRepository;
     @Mock private UserRepository userRepository;
     @Mock private UserLevelRepository userLevelRepository;
+    @Mock private ProfileRepository profileRepository;
     @Mock private ProfileService profileService;
     @Mock private UserResolver userResolver;
 
@@ -277,6 +280,44 @@ class UserLevelServiceTest {
         assertEquals("INTERMEDIATE", response.currentLevel());
         assertEquals("ADVANCED", response.nextLevel());
         verify(profileService).resolveDashboardProfile(null, user);
+    }
+
+    @Test
+    void profileLevelsIncludeStartedProfilesAndActiveProfile() {
+        User user = mock(User.class);
+        when(user.getId()).thenReturn(8L);
+        Profile developer = profile(1L, "DEVELOPER");
+        developer.setDisplayOrder(1);
+        Profile data = profile(2L, "DATA");
+        data.setDisplayOrder(2);
+        Profile qa = profile(3L, "QA");
+        qa.setDisplayOrder(3);
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
+        when(profileService.resolveDashboardProfile(null, user)).thenReturn(qa);
+        when(simulationRepository.findDistinctProfileIdsByUserId(8L))
+                .thenReturn(List.of(1L, 2L));
+        when(profileRepository.findAllById(any()))
+                .thenReturn(List.of(data, qa, developer));
+        when(userLevelRepository.findAllById(any())).thenReturn(List.of(
+                userLevel(8L, 1L, DifficultyLevel.ADVANCED),
+                userLevel(8L, 2L, DifficultyLevel.INTERMEDIATE)));
+
+        List<ProfileLevelResponse> response = userLevelService.getProfileLevels();
+
+        assertEquals(List.of(1L, 2L, 3L),
+                response.stream().map(ProfileLevelResponse::profileId).toList());
+        assertEquals(List.of("ADVANCED", "INTERMEDIATE", "JUNIOR"),
+                response.stream().map(ProfileLevelResponse::level).toList());
+    }
+
+    @Test
+    void profileLevelsRejectUnauthenticatedCaller() {
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.empty());
+
+        ApiException exception = assertThrows(ApiException.class,
+                () -> userLevelService.getProfileLevels());
+
+        assertEquals(HttpStatus.UNAUTHORIZED, exception.getStatus());
     }
 
     // ---- helpers ----

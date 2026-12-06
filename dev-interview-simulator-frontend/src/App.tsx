@@ -101,6 +101,7 @@ export default function App() {
   const [simulationProfileCode, setSimulationProfileCode] = useState(DEFAULT_PROFILE_CODE);
   const [profilesReady, setProfilesReady] = useState(false);
   const [profileSelectionMode, setProfileSelectionMode] = useState(false);
+  const [dashboardRefreshKey, setDashboardRefreshKey] = useState(0);
   const profileEntryHandled = useRef(false);
   // Garde anti double-clic sur « Réviser » : évite deux démarrages simultanés.
   const reviseInFlight = useRef(false);
@@ -525,23 +526,35 @@ export default function App() {
     }
   };
 
+  const activateProfile = async (profileId: number): Promise<Profile | null> => {
+    const updated = await profileApi.updateActiveProfile(profileId).catch(() => null);
+    if (!updated) return null;
+    setActiveProfile(updated);
+    setProfiles((current) => current.map((item) => (
+      item.id === updated.id ? updated : item
+    )));
+    setDashboardRefreshKey((current) => current + 1);
+    return updated;
+  };
+
   const handleSelectProfile = async (profile: ActiveProfile): Promise<boolean> => {
     if (user) {
       if (profile.id === undefined) return false;
-      const updated = await profileApi.updateActiveProfile(profile.id).catch(() => null);
+      const updated = await activateProfile(profile.id);
       if (!updated) {
         setError('Impossible d\'activer ce profil. Veuillez réessayer.');
         return false;
       }
-      setActiveProfile(updated);
-      setProfiles((current) => current.map((item) => (
-        item.id === updated.id ? updated : item
-      )));
       return true;
     }
     writeStoredProfileCode(profile.code);
     setActiveProfile(profile);
     return true;
+  };
+
+  const handleSwitchProfile = async (profileId: number): Promise<boolean> => {
+    const updated = await activateProfile(profileId);
+    return updated !== null;
   };
 
   const handleOpenResult = async (simulationId: number) => {
@@ -669,7 +682,13 @@ export default function App() {
 
           {screen === 'DASHBOARD' && user && (
             <UserDashboard
+              key={dashboardRefreshKey}
               user={user}
+              activeProfileName={activeProfile?.name}
+              activeProfileId={activeProfile?.id}
+              availableProfileCount={profiles.filter((profile) => profile.available).length}
+              onSwitchProfile={handleSwitchProfile}
+              onAddProfile={openProfileSelection}
               onStartSimulation={handleOpenSetup}
               onRevise={handleRevise}
               onOpenResult={handleOpenResult}

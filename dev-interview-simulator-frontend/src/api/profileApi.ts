@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import type { DifficultyLevel } from '../types';
 
 export interface Profile {
   id: number;
@@ -9,6 +10,13 @@ export interface Profile {
   available: boolean;
   announced: boolean;
   displayOrder: number;
+}
+
+export interface ProfileLevel {
+  profileId: number;
+  code: string;
+  name: string;
+  level: DifficultyLevel;
 }
 
 export const profileApi = {
@@ -22,6 +30,10 @@ export const profileApi = {
   },
   updateActiveProfile: async (profileId: number): Promise<Profile> => {
     const response = await apiClient.patch<Profile>('/user/active-profile', { profileId });
+    return response.data;
+  },
+  getProfileLevels: async (): Promise<ProfileLevel[]> => {
+    const response = await apiClient.get<ProfileLevel[]>('/user/profile-levels');
     return response.data;
   },
 };

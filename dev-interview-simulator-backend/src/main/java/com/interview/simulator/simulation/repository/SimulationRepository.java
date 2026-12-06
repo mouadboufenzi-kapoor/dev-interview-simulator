@@ -27,6 +27,9 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
 
     Optional<Simulation> findByGuestAccessTokenHash(String guestAccessTokenHash);
 
+    @Query("SELECT DISTINCT s.profile.id FROM Simulation s WHERE s.user.id = :userId AND s.profile IS NOT NULL")
+    List<Long> findDistinctProfileIdsByUserId(@Param("userId") Long userId);
+
     @Query("SELECT COUNT(DISTINCT s.user.id) FROM Simulation s WHERE s.user.username <> :guestUsername")
     long countDistinctRegisteredUsersWithSimulations(@Param("guestUsername") String guestUsername);
 

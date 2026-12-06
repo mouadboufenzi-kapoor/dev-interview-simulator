@@ -4,8 +4,10 @@ import com.interview.simulator.auth.service.AuthService;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.profile.entity.Profile;
+import com.interview.simulator.profile.repository.ProfileRepository;
 import com.interview.simulator.profile.service.ProfileService;
 import com.interview.simulator.simulation.repository.SimulationRepository;
+import com.interview.simulator.user.dto.ProfileLevelResponse;
 import com.interview.simulator.user.dto.UserLevelResponse;
 import com.interview.simulator.user.entity.User;
 import com.interview.simulator.user.entity.UserLevel;
@@ -18,10 +20,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Niveau d'utilisateur stocké : il monte quand assez de questions d'un niveau
@@ -42,17 +48,20 @@ public class UserLevelService {
     private final SimulationRepository simulationRepository;
     private final UserRepository userRepository;
     private final UserLevelRepository userLevelRepository;
+    private final ProfileRepository profileRepository;
     private final ProfileService profileService;
     private final UserResolver userResolver;
 
     public UserLevelService(SimulationRepository simulationRepository,
                             UserRepository userRepository,
                             UserLevelRepository userLevelRepository,
+                            ProfileRepository profileRepository,
                             ProfileService profileService,
                             UserResolver userResolver) {
         this.simulationRepository = simulationRepository;
         this.userRepository = userRepository;
         this.userLevelRepository = userLevelRepository;
+        this.profileRepository = profileRepository;
         this.profileService = profileService;
         this.userResolver = userResolver;
     }
@@ -96,6 +105,36 @@ public class UserLevelService {
                 WINDOW_SIZE,
                 progress.successRatePercent(),
                 REQUIRED_SUCCESS_RATE);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProfileLevelResponse> getProfileLevels() {
+        User user = userResolver.currentAuthenticatedOrNull()
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Authentification requise pour consulter tes profils."));
+        Profile activeProfile = profileService.resolveDashboardProfile(null, user);
+        Set<Long> profileIds = new LinkedHashSet<>(
+                simulationRepository.findDistinctProfileIdsByUserId(user.getId()));
+        profileIds.add(activeProfile.getId());
+        Map<Long, DifficultyLevel> levels = new HashMap<>();
+        userLevelRepository.findAllById(profileIds.stream()
+                        .map(profileId -> new UserLevelId(user.getId(), profileId))
+                        .toList())
+                .forEach(entry -> {
+                    if (entry.getLevel() != null) {
+                        levels.put(entry.getId().getProfileId(), entry.getLevel());
+                    }
+                });
+        return profileRepository.findAllById(profileIds).stream()
+                .sorted(Comparator.comparingInt(Profile::getDisplayOrder)
+                        .thenComparing(Profile::getName))
+                .map(profile -> new ProfileLevelResponse(
+                        profile.getId(),
+                        profile.getCode(),
+                        profile.getName(),
+                        levels.getOrDefault(profile.getId(), DifficultyLevel.JUNIOR).name()))
+                .toList();
     }
 
     /**
