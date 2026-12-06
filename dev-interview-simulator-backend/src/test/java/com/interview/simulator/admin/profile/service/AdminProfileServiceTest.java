@@ -1,0 +1,128 @@
+package com.interview.simulator.admin.profile.service;
+
+import com.interview.simulator.admin.profile.dto.AdminProfileRequest;
+import com.interview.simulator.admin.profile.dto.AdminProfileResponse;
+import com.interview.simulator.exception.ApiException;
+import com.interview.simulator.profile.entity.Profile;
+import com.interview.simulator.profile.repository.ProfileRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.Optional;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class AdminProfileServiceTest {
+
+    @Mock private ProfileRepository profileRepository;
+
+    @Test
+    void patchDeactivationOfDeveloperIsRefused() {
+        Profile developer = profile(1L, "DEVELOPER", "Développeur");
+        when(profileRepository.findById(1L)).thenReturn(Optional.of(developer));
+
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> service().setActive(1L, false));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+        assertEquals("Le profil Développeur ne peut pas être désactivé.", exception.getMessage());
+        assertTrue(developer.isActive());
+        verify(profileRepository, never()).save(any(Profile.class));
+    }
+
+    @Test
+    void patchDeactivationOfAnotherProfileIsAccepted() {
+        Profile data = profile(2L, "DATA", "Data");
+        when(profileRepository.findById(2L)).thenReturn(Optional.of(data));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminProfileResponse response = service().setActive(2L, false);
+
+        assertFalse(response.active());
+        verify(profileRepository).save(data);
+    }
+
+    @Test
+    void patchActivationOfDeveloperAlreadyActiveIsAccepted() {
+        Profile developer = profile(1L, "DEVELOPER", "Développeur");
+        when(profileRepository.findById(1L)).thenReturn(Optional.of(developer));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminProfileResponse response = service().setActive(1L, true);
+
+        assertTrue(response.active());
+        verify(profileRepository).save(developer);
+    }
+
+    @Test
+    void putDeactivationOfDeveloperIsRefused() {
+        Profile developer = profile(1L, "DEVELOPER", "Développeur");
+        when(profileRepository.findById(1L)).thenReturn(Optional.of(developer));
+
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> service().update(1L, request("DEVELOPER", "Développeur", false)));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+        assertTrue(developer.isActive());
+        verify(profileRepository, never()).save(any(Profile.class));
+    }
+
+    @Test
+    void putDeactivationOfAnotherProfileIsAccepted() {
+        Profile data = profile(2L, "DATA", "Data");
+        when(profileRepository.findById(2L)).thenReturn(Optional.of(data));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminProfileResponse response = service().update(
+                2L,
+                request("DATA_PLUS", "Data plus", false));
+
+        assertFalse(response.active());
+        assertEquals("DATA_PLUS", response.code());
+    }
+
+    @Test
+    void putWithoutActiveChangeKeepsDeveloperActive() {
+        Profile developer = profile(1L, "DEVELOPER", "Développeur");
+        when(profileRepository.findById(1L)).thenReturn(Optional.of(developer));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminProfileResponse response = service().update(1L, request("DEVELOPER", "Développeur", null));
+
+        assertTrue(response.active());
+    }
+
+    private AdminProfileService service() {
+        return new AdminProfileService(profileRepository);
+    }
+
+    private AdminProfileRequest request(String code, String name, Boolean active) {
+        return new AdminProfileRequest(code, name, null, active, Set.of());
+    }
+
+    private Profile profile(Long id, String code, String name) {
+        Profile profile = new Profile(code, name, null);
+        ReflectionTestUtils.setField(profile, "id", id);
+        profile.setActive(true);
+        return profile;
+    }
+}

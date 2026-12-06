@@ -2,6 +2,7 @@ package com.interview.simulator.admin.profile.service;
 
 import com.interview.simulator.admin.profile.dto.AdminProfileRequest;
 import com.interview.simulator.admin.profile.dto.AdminProfileResponse;
+import com.interview.simulator.auth.service.AuthService;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.exception.ResourceNotFoundException;
@@ -43,6 +44,9 @@ public class AdminProfileService {
     @Transactional
     public AdminProfileResponse update(Long id, AdminProfileRequest request) {
         Profile profile = findProfile(id);
+        if (Boolean.FALSE.equals(request.active())) {
+            refuseDefaultDeactivation(profile);
+        }
         checkUniqueness(request.code(), request.name(), id);
         profile.setCode(request.code().trim());
         profile.setName(request.name().trim());
@@ -57,8 +61,19 @@ public class AdminProfileService {
     @Transactional
     public AdminProfileResponse setActive(Long id, boolean active) {
         Profile profile = findProfile(id);
+        if (!active) {
+            refuseDefaultDeactivation(profile);
+        }
         profile.setActive(active);
         return toResponse(profileRepository.save(profile));
+    }
+
+    private void refuseDefaultDeactivation(Profile profile) {
+        if (AuthService.DEFAULT_PROFILE_CODE.equals(profile.getCode())) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Le profil Développeur ne peut pas être désactivé.");
+        }
     }
 
     private Set<ChallengeType> normalizeAllowedTypes(Set<ChallengeType> allowedTypes) {

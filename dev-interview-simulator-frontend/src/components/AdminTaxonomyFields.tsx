@@ -1,13 +1,12 @@
 import type { Dispatch, SetStateAction } from 'react';
-import type { AdminChallengeRequest } from '../api/adminApi';
-import type { Profile } from '../api/profileApi';
+import type { AdminChallengeRequest, AdminProfile } from '../api/adminApi';
 import type { Category, Skill } from '../types';
 import { MultiSelect } from './common/MultiSelect';
 
 interface Props {
   formData: AdminChallengeRequest;
   setFormData: Dispatch<SetStateAction<AdminChallengeRequest>>;
-  profiles: Profile[];
+  profiles: AdminProfile[];
   categories: Category[];
   skills: Skill[];
 }

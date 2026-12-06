@@ -208,8 +208,15 @@ export const AdminProfilePanel = () => {
               <div className="flex gap-2">
                 <button
                   onClick={() => handleToggleActive(profile)}
-                  title={profile.active ? 'Désactiver' : 'Activer'}
-                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-navy-900 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-canvas ${
+                  disabled={profile.code === 'DEVELOPER' && profile.active}
+                  title={
+                    profile.code === 'DEVELOPER' && profile.active
+                      ? 'Le profil Développeur ne peut pas être désactivé'
+                      : profile.active
+                        ? 'Désactiver'
+                        : 'Activer'
+                  }
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-navy-900 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent ${
                     profile.active
                       ? 'border-border text-ink-secondary hover:bg-canvas-subtle'
                       : 'border-navy-200 text-navy-900 hover:bg-navy-100'
