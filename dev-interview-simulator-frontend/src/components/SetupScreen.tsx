@@ -21,6 +21,8 @@ interface Props {
   skipProfileSelection?: boolean;
   initialDifficulty?: DifficultyLevel;
   accountDifficulty?: DifficultyLevel;
+  activeProfileId?: number;
+  profilesReady: boolean;
   onBack: () => void;
   isGuest: boolean;
 }
@@ -33,6 +35,8 @@ export const SetupScreen = ({
   initialSkillIds,
   initialDifficulty,
   accountDifficulty,
+  activeProfileId,
+  profilesReady,
   onBack,
   isGuest,
 }: Props) => {
@@ -61,6 +65,7 @@ export const SetupScreen = ({
   }, [accountDifficulty, initialDifficulty, difficultyTouched]);
 
   useEffect(() => {
+    if (!profilesReady) return;
     let isMounted = true;
 
     const loadTopics = async () => {
@@ -68,17 +73,41 @@ export const SetupScreen = ({
       setTopicsError(null);
 
       try {
-        const [categoryData, skillData] = await Promise.all([
-          simulationApi.getCategories(),
-          simulationApi.getSkills(),
-        ]);
+        let categoryData: Category[];
+        let skillData: Skill[];
+        if (activeProfileId !== undefined) {
+          try {
+            const topics = await simulationApi.getProfileTopics(activeProfileId);
+            categoryData = topics.categories;
+            skillData = topics.skills;
+          } catch {
+            const [fallbackCategories, fallbackSkills] = await Promise.all([
+              simulationApi.getCategories(),
+              simulationApi.getSkills(),
+            ]);
+            categoryData = fallbackCategories;
+            skillData = fallbackSkills;
+          }
+        } else {
+          const [loadedCategories, loadedSkills] = await Promise.all([
+            simulationApi.getCategories(),
+            simulationApi.getSkills(),
+          ]);
+          categoryData = loadedCategories;
+          skillData = loadedSkills;
+        }
 
         if (isMounted) {
           setCategories(categoryData);
           setSkills(skillData);
+          setSelectedCategoryIds((current) =>
+            current.filter((id) => categoryData.some((category) => category.id === id))
+          );
+          setSelectedSkillIds((current) =>
+            current.filter((id) => skillData.some((skill) => skill.id === id))
+          );
         }
-      } catch (error) {
-        console.error(error);
+      } catch {
         if (isMounted) {
           setTopicsError('Les technologies et sujets ne sont pas disponibles pour le moment.');
         }
@@ -94,7 +123,7 @@ export const SetupScreen = ({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [activeProfileId, profilesReady]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

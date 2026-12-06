@@ -32,6 +32,12 @@ const postOnUnload = (path: string, guestAccessToken?: string | null): void => {
   });
 };
 
+export interface ProfileTopics {
+  profileId: number;
+  categories: Category[];
+  skills: Skill[];
+}
+
 export const simulationApi = {
   // Récupérer la liste des catégories
   getCategories: async (): Promise<Category[]> => {
@@ -42,6 +48,11 @@ export const simulationApi = {
   // Récupérer la liste des compétences
   getSkills: async (): Promise<Skill[]> => {
     const response = await apiClient.get<Skill[]>('/skills');
+    return response.data;
+  },
+
+  getProfileTopics: async (profileId: number): Promise<ProfileTopics> => {
+    const response = await apiClient.get<ProfileTopics>(`/profiles/${profileId}/topics`);
     return response.data;
   },
 

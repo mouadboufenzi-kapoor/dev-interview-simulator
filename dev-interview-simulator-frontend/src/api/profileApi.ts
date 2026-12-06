@@ -2,6 +2,7 @@ import { apiClient } from './client';
 
 export interface Profile {
   id: number;
+  code: string;
   name: string;
   description: string;
   allowedTypes?: string[];

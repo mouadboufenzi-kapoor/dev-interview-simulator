@@ -7,6 +7,8 @@ import type {
   DifficultyLevel,
 } from './types';
 import { simulationApi } from './api/simulationApi';
+import { profileApi } from './api/profileApi';
+import { setActiveProfileCode } from './api/profileStorage';
 import { userStatsApi } from './api/userStatsApi';
 import {
   markGuestTestCompleted,
@@ -87,6 +89,8 @@ export default function App() {
   // Niveau stocké du compte : sert à présélectionner la difficulté et à cibler
   // la révision. Reste nul pour un invité ou si l'appel échoue.
   const [accountLevel, setAccountLevel] = useState<DifficultyLevel | null>(null);
+  const [activeProfileId, setActiveProfileId] = useState<number | null>(null);
+  const [profilesReady, setProfilesReady] = useState(false);
   // Garde anti double-clic sur « Réviser » : évite deux démarrages simultanés.
   const reviseInFlight = useRef(false);
   const resultInFlight = useRef(false);
@@ -163,6 +167,28 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    let isMounted = true;
+    profileApi.getProfiles()
+      .then((profiles) => {
+        if (!isMounted) return;
+        const selected = profiles.find((profile) => profile.code === 'DEVELOPER') ?? profiles[0] ?? null;
+        setActiveProfileId(selected ? selected.id : null);
+        setActiveProfileCode(selected ? selected.code : null);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        setActiveProfileId(null);
+        setActiveProfileCode(null);
+      })
+      .finally(() => {
+        if (isMounted) setProfilesReady(true);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!user) {
       setAccountLevel(null);
       return;
@@ -193,12 +219,15 @@ export default function App() {
     setLoading(true);
     setError(null);
     try {
-      const placementRequest = request.placement
+      const profileRequest = activeProfileId !== null
+        ? { ...request, profileId: activeProfileId }
+        : request;
+      const placementRequest = profileRequest.placement
         ? {
-            ...request,
+            ...profileRequest,
             excludeChallengeIds: readPlacementSeenChallengeIds(),
           }
-        : request;
+        : profileRequest;
       const data = await simulationApi.startSimulation(placementRequest);
 
       if (!Array.isArray(data.challenges) || data.challenges.length === 0) {
@@ -548,6 +577,8 @@ export default function App() {
               accountDifficulty={accountLevel ?? undefined}
               onBack={handleHome}
               isGuest={user === null}
+              activeProfileId={activeProfileId ?? undefined}
+              profilesReady={profilesReady}
             />
           )}
 
