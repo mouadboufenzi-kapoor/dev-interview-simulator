@@ -19,9 +19,9 @@ public class CodeReviewValidator implements ChallengeTypeValidator {
         if (question.codeSnippet() == null || question.codeSnippet().isBlank()) {
             problems.add("Un contenu CODE_REVIEW doit inclure un extrait de code.");
         }
-        if (!"java".equalsIgnoreCase(question.codeLanguage())
-                && !"typescript".equalsIgnoreCase(question.codeLanguage())) {
-            problems.add("Le langage d'un extrait CODE_REVIEW doit être java ou typescript.");
+        if (!CodeLanguages.isAllowed(question.codeLanguage())) {
+            problems.add("Le langage d'un extrait CODE_REVIEW doit être l'un des suivants : "
+                    + CodeLanguages.promptList() + ".");
         }
         if (question.codeSnippet() != null) {
             long lines = question.codeSnippet().lines().count();

@@ -58,8 +58,8 @@ export const SetupTopics = ({
 
   return (
     <div className="w-full text-left">
-      <h2 className="text-[11px] font-semibold text-text sm:text-sm">
-        Technologies <span className="font-normal text-muted">· optionnel</span>
+      <h2 className="text-[13px] font-semibold text-text sm:text-sm">
+        Technologies / compétences <span className="font-normal text-muted">· optionnel</span>
       </h2>
 
       {loading ? (

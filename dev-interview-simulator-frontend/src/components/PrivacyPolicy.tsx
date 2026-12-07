@@ -54,7 +54,7 @@ export const PrivacyPolicy = ({ onBack }: Props) => (
       </PageTitle>
     </div>
     <p className="mt-3 text-[15px] leading-[1.6] text-muted">
-      Version courte, en français simple. Dernière mise à jour : décembre 2026.
+      Dernière mise à jour : décembre 2026.
     </p>
 
     <div className="mt-8 flex flex-col gap-6">

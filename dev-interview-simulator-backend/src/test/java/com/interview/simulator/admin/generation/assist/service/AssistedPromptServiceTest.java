@@ -5,6 +5,7 @@ import com.interview.simulator.admin.challenge.dto.ChallengeImportRequest;
 import com.interview.simulator.admin.challenge.dto.ChallengeImportRequest.ImportedQuestion;
 import com.interview.simulator.admin.challenge.validation.ArchitectureValidator;
 import com.interview.simulator.admin.challenge.validation.ChallengeTypeValidatorRegistry;
+import com.interview.simulator.admin.challenge.validation.CodeLanguages;
 import com.interview.simulator.admin.challenge.validation.CodeReviewValidator;
 import com.interview.simulator.admin.challenge.validation.ProblemSolvingValidator;
 import com.interview.simulator.admin.challenge.validation.SequentialReasoningValidator;
@@ -135,7 +136,7 @@ class AssistedPromptServiceTest {
             }
             if (type == ChallengeType.CODE_REVIEW) {
                 assertNotNull(question.codeSnippet());
-                assertEquals("java", question.codeLanguage());
+                assertTrue(CodeLanguages.isAllowed(question.codeLanguage()));
             } else {
                 assertNull(question.codeSnippet());
             }
@@ -193,8 +194,8 @@ class AssistedPromptServiceTest {
         assertTrue(architecture.contains("l'existant traite déjà 1 200 commandes par nuit"));
 
         String codeReview = service.buildPrompt(request(ChallengeType.CODE_REVIEW));
-        assertTrue(codeReview.contains("extrait de code Java ou TypeScript de 5 à 20 lignes"));
-        assertTrue(codeReview.contains("\"codeLanguage\": \"java\""));
+        assertTrue(codeReview.contains("extrait de code de 5 à 20 lignes"));
+        assertTrue(codeReview.contains(CodeLanguages.promptList()));
     }
 
     @Test

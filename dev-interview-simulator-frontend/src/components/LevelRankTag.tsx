@@ -72,7 +72,7 @@ export const LevelRankTag = ({ level, size = 'md' }: Props) => {
     <span
       role="img"
       aria-label={`Niveau : ${label}`}
-      className={`level-rank--${rank} relative inline-flex flex-shrink-0 items-center overflow-hidden whitespace-nowrap font-mono font-bold uppercase text-[#0a2342] ${size === 'sm' ? 'gap-0 rounded border border-[#0a2342] px-1.5 py-[2px] text-[10px] tracking-[0.03em]' : 'gap-1.5 rounded-[6px] border-2 border-[#0a2342] px-2.5 py-[5px] text-xs tracking-[0.06em] shadow-[2px_2px_0_#0a2342]'}`}
+      className={`level-rank--${rank} relative inline-flex flex-shrink-0 items-center overflow-hidden whitespace-nowrap font-mono font-bold uppercase text-[#0a2342] ${size === 'sm' ? 'gap-0 rounded border border-[#0a2342] px-2.5 py-1 text-xs tracking-[0.03em]' : 'gap-1.5 rounded-[6px] border-2 border-[#0a2342] px-2.5 py-[5px] text-xs tracking-[0.06em] shadow-[2px_2px_0_#0a2342]'}`}
     >
       {size === 'md' && RANK_ICONS[rank]}
       <span>{label}</span>

@@ -141,7 +141,8 @@ export const SetupConfigStep = ({
             </div>
 
             <p className="mt-3 border-t border-border pt-3 text-xs text-muted sm:mt-5">
-              {PERSONALIZED_QUESTION_COUNT} questions · {MODE_LABELS[selectedMode]} · {difficultyLabel} · {technologySummary}
+              {selectedMode !== 'ARCHITECTURE' && `${PERSONALIZED_QUESTION_COUNT} questions · `}
+              {MODE_LABELS[selectedMode]} · {difficultyLabel} · {technologySummary}
             </p>
             <div ref={submitRef} className="mt-3 flex justify-center sm:mt-5">
               <Button

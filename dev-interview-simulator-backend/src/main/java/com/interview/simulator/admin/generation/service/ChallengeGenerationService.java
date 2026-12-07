@@ -6,6 +6,7 @@ import com.interview.simulator.admin.challenge.dto.ChallengeImportReport;
 import com.interview.simulator.admin.challenge.dto.ChallengeImportRequest;
 import com.interview.simulator.admin.challenge.dto.ChallengeImportRequest.ImportedQuestion;
 import com.interview.simulator.admin.challenge.service.ChallengeImportService;
+import com.interview.simulator.admin.challenge.validation.CodeLanguages;
 import com.interview.simulator.admin.generation.ProfilePromptDomain;
 import com.interview.simulator.admin.generation.dto.ChallengeGenerationRequest;
 import com.interview.simulator.admin.generation.provider.GenerationProviderRegistry;
@@ -364,10 +365,11 @@ public class ChallengeGenerationService {
                     problème concret à résoudre.\n""";
             case CODE_REVIEW -> """
                     Règles du type CODE_REVIEW : selectionType vaut MULTIPLE_CHOICE ; codeSnippet obligatoire \
-                    (extrait de code Java ou TypeScript de 5 à 20 lignes contenant des défauts réels) et \
-                    codeLanguage correspondant ; de 4 à 6 options dont au moins deux avec correct=true ; \
-                    chaque option porte une severity parmi BUG, PERFORMANCE, SECURITY, CODE_QUALITY, \
-                    ARCHITECTURE, MAINTAINABILITY, TESTING, DATABASE.\n""";
+                    (extrait de code de 5 à 20 lignes contenant des défauts réels, écrit dans l'un des \
+                    langages autorisés : %s) et codeLanguage correspondant ; de 4 à 6 options dont au moins \
+                    deux avec correct=true ; chaque option porte une severity parmi BUG, PERFORMANCE, \
+                    SECURITY, CODE_QUALITY, ARCHITECTURE, MAINTAINABILITY, TESTING, DATABASE.\n"""
+                    .formatted(CodeLanguages.promptList());
             case ARCHITECTURE -> """
                     Règles du type ARCHITECTURE : les questions forment les étapes d'un même scénario ; \
                     chaque question porte le même champ scenario (titre du scénario) et un stepOrder unique \

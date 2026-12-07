@@ -382,7 +382,7 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
         WHERE p.id = :profileId
           AND c.active = true
           AND c.status = com.interview.simulator.challenge.entity.ContentStatus.VALIDATED
-        ORDER BY cat.name
+        ORDER BY cat.id
     """)
     List<Category> findValidatedCategoriesByProfile(@Param("profileId") Long profileId);
 
@@ -394,7 +394,7 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
         WHERE p.id = :profileId
           AND c.active = true
           AND c.status = com.interview.simulator.challenge.entity.ContentStatus.VALIDATED
-        ORDER BY s.name
+        ORDER BY s.id
     """)
     List<Skill> findValidatedSkillsByProfile(@Param("profileId") Long profileId);
 

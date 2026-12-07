@@ -1,5 +1,6 @@
 package com.interview.simulator.admin.generation.assist.service;
 
+import com.interview.simulator.admin.challenge.validation.CodeLanguages;
 import com.interview.simulator.admin.generation.ProfilePromptDomain;
 import com.interview.simulator.admin.generation.assist.dto.AssistedPromptRequest;
 import com.interview.simulator.category.entity.Category;
@@ -181,12 +182,11 @@ public class AssistedPromptService {
                     """;
             case CODE_REVIEW -> """
                     Règles du type CODE_REVIEW : selectionType vaut MULTIPLE_CHOICE ; codeSnippet obligatoire \
-                    (extrait de code Java ou TypeScript de 5 à 20 lignes contenant des défauts réels) et \
-                    codeLanguage correspondant ("java" ou "typescript") ; de 4 à 6 options dont au moins deux \
-                    avec correct=true ; chaque option porte une severity parmi BUG, PERFORMANCE, SECURITY, \
-                    CODE_QUALITY, ARCHITECTURE, MAINTAINABILITY, TESTING, DATABASE ; \
-                    scenario=null et stepOrder=null.\n
-                    """;
+                    (extrait de code de 5 à 20 lignes contenant des défauts réels) et codeLanguage \
+                    correspondant, parmi : %s ; de 4 à 6 options dont au moins deux avec correct=true ; \
+                    chaque option porte une severity parmi BUG, PERFORMANCE, SECURITY, CODE_QUALITY, \
+                    ARCHITECTURE, MAINTAINABILITY, TESTING, DATABASE ; scenario=null et stepOrder=null.\n
+                    """.formatted(CodeLanguages.promptList());
             case ARCHITECTURE -> """
                     Règles du type ARCHITECTURE : scenario et stepOrder sont obligatoires (jamais null) ; \
                     toutes les questions du lot forment les étapes d'un même scénario ; chaque question porte \

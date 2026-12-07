@@ -80,7 +80,7 @@ export const TestimonialsSection = () => {
         onScroll={handleScroll}
         className="mt-6 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain p-[2px] [scrollbar-width:none] motion-safe:scroll-smooth [&::-webkit-scrollbar]:hidden md:grid md:gap-5 md:overflow-visible md:p-0 md:[grid-template-columns:repeat(auto-fit,minmax(260px,1fr))]"
       >
-        {testimonials.map((testimonial, position) => (
+        {testimonials.map((testimonial) => (
           <li
             key={testimonial.id}
             className="w-full shrink-0 snap-center rounded-[6px] border-2 border-border bg-card p-4 shadow-elevated md:w-auto md:shrink md:p-[22px]"
