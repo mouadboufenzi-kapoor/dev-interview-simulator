@@ -3,6 +3,7 @@ package com.interview.simulator.admin.profile.controller;
 import com.interview.simulator.admin.profile.dto.AdminProfileRequest;
 import com.interview.simulator.admin.profile.dto.AdminProfileResponse;
 import com.interview.simulator.admin.profile.service.AdminProfileService;
+import com.interview.simulator.category.dto.CategoryResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import org.springframework.http.HttpStatus;
@@ -26,6 +27,11 @@ public class AdminProfileController {
     @GetMapping
     public List<AdminProfileResponse> getAllProfiles() {
         return adminProfileService.getAllProfiles();
+    }
+
+    @GetMapping("/{id}/categories")
+    public List<CategoryResponse> getCategories(@PathVariable @Positive Long id) {
+        return adminProfileService.getCategories(id);
     }
 
     @PostMapping

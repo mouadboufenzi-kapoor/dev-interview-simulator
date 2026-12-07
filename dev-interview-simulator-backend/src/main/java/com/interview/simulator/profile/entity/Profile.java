@@ -1,10 +1,12 @@
 package com.interview.simulator.profile.entity;
 
+import com.interview.simulator.category.entity.Category;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
 
@@ -51,6 +53,13 @@ public class Profile {
     @Column(name = "challenge_type", nullable = false, length = 30)
     private Set<ChallengeType> allowedTypes = new HashSet<>();
 
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "profile_categories",
+            joinColumns = @JoinColumn(name = "profile_id"),
+            inverseJoinColumns = @JoinColumn(name = "category_id"))
+    private Set<Category> categories = new LinkedHashSet<>();
+
     public Profile() {
     }
 
@@ -77,6 +86,8 @@ public class Profile {
     public void setGenerationGuidelines(String generationGuidelines) { this.generationGuidelines = generationGuidelines; }
     public Set<ChallengeType> getAllowedTypes() { return allowedTypes; }
     public void setAllowedTypes(Set<ChallengeType> allowedTypes) { this.allowedTypes = allowedTypes; }
+    public Set<Category> getCategories() { return categories; }
+    public void setCategories(Set<Category> categories) { this.categories = categories; }
 
     @Override
     public boolean equals(Object o) {

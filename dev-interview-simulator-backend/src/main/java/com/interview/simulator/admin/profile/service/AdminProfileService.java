@@ -3,6 +3,7 @@ package com.interview.simulator.admin.profile.service;
 import com.interview.simulator.admin.profile.dto.AdminProfileRequest;
 import com.interview.simulator.admin.profile.dto.AdminProfileResponse;
 import com.interview.simulator.auth.service.AuthService;
+import com.interview.simulator.category.dto.CategoryResponse;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.exception.ResourceNotFoundException;
@@ -12,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -29,6 +31,15 @@ public class AdminProfileService {
     public List<AdminProfileResponse> getAllProfiles() {
         return profileRepository.findAllByOrderByNameAsc().stream()
                 .map(this::toResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<CategoryResponse> getCategories(Long id) {
+        return findProfile(id).getCategories().stream()
+                .sorted(Comparator.comparing(category -> category.getName()))
+                .map(category -> new CategoryResponse(
+                        category.getId(), category.getName(), category.getDescription()))
                 .toList();
     }
 

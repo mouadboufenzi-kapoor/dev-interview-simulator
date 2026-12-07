@@ -1,5 +1,5 @@
 import { apiClient  } from './client'; 
-import type { ChallengeType, DifficultyLevel } from '../types';
+import type { Category, ChallengeType, DifficultyLevel } from '../types';
 
 export type GenerationDifficulty = 'JUNIOR' | 'INTERMEDIATE' | 'ADVANCED';
 
@@ -327,6 +327,11 @@ export interface AdminProfileRequest {
 export const adminProfileApi = {
   getProfiles: async (): Promise<AdminProfile[]> => {
     const { data } = await apiClient.get('/admin/profiles');
+    return data;
+  },
+
+  getProfileCategories: async (id: number): Promise<Category[]> => {
+    const { data } = await apiClient.get(`/admin/profiles/${id}/categories`);
     return data;
   },
 

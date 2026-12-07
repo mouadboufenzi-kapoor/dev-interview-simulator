@@ -2,7 +2,10 @@ package com.interview.simulator.admin.profile.service;
 
 import com.interview.simulator.admin.profile.dto.AdminProfileRequest;
 import com.interview.simulator.admin.profile.dto.AdminProfileResponse;
+import com.interview.simulator.category.dto.CategoryResponse;
+import com.interview.simulator.category.entity.Category;
 import com.interview.simulator.exception.ApiException;
+import com.interview.simulator.exception.ResourceNotFoundException;
 import com.interview.simulator.profile.entity.Profile;
 import com.interview.simulator.profile.repository.ProfileRepository;
 import org.junit.jupiter.api.Test;
@@ -12,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -194,12 +198,52 @@ class AdminProfileServiceTest {
         assertEquals("Consigne conservée.", devops.getGenerationGuidelines());
     }
 
+    @Test
+    void putKeepsCategories() {
+        Profile devops = profile(2L, "DEVOPS_CLOUD", "DevOps & Cloud");
+        devops.setCategories(Set.of(category(1L, "Docker")));
+        when(profileRepository.findById(2L)).thenReturn(Optional.of(devops));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service().update(2L, request("DEVOPS_CLOUD", "DevOps & Cloud", null));
+
+        assertEquals(1, devops.getCategories().size());
+        assertEquals("Docker", devops.getCategories().iterator().next().getName());
+    }
+
+    @Test
+    void getCategoriesReturnsTheProfileCategoriesSortedByName() {
+        Profile devops = profile(2L, "DEVOPS_CLOUD", "DevOps & Cloud");
+        devops.setCategories(Set.of(category(2L, "Kubernetes"), category(1L, "Docker")));
+        when(profileRepository.findById(2L)).thenReturn(Optional.of(devops));
+
+        List<CategoryResponse> categories = service().getCategories(2L);
+
+        assertEquals(
+                List.of("Docker", "Kubernetes"),
+                categories.stream().map(CategoryResponse::name).toList());
+    }
+
+    @Test
+    void getCategoriesOfAnUnknownProfileFails() {
+        when(profileRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service().getCategories(99L));
+    }
+
     private AdminProfileService service() {
         return new AdminProfileService(profileRepository);
     }
 
     private AdminProfileRequest request(String code, String name, Boolean active) {
         return new AdminProfileRequest(code, name, null, active, Set.of());
+    }
+
+    private Category category(Long id, String name) {
+        Category category = new Category(name, null);
+        ReflectionTestUtils.setField(category, "id", id);
+        return category;
     }
 
     private Profile profile(Long id, String code, String name) {
