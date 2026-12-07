@@ -411,6 +411,51 @@ class ChallengeGenerationServiceTest {
     }
 
     @Test
+    void generate_ProfilDeveloper_ConserveLesExemplesDeDeveloppement() {
+        when(geminiGenerationClient.isConfigured()).thenReturn(true);
+        stubDefaultTaxonomy();
+        when(geminiGenerationClient.generateText(anyString())).thenReturn(VALID_ANSWER);
+        when(challengeImportService.importQuestions(anyList(), eq(ContentStatus.DRAFT), eq(false)))
+                .thenReturn(report());
+
+        challengeGenerationService.generate(request(1, null, null, null));
+
+        verify(geminiGenerationClient).generateText(promptCaptor.capture());
+        String prompt = promptCaptor.getValue();
+        assertTrue(prompt.contains("« Une requête PostgreSQL trop lente »"));
+        assertTrue(prompt.contains("« Corriger une transaction Spring »"));
+        assertTrue(prompt.contains("corps de la CTE dans la requête principale (inlining)"));
+        assertFalse(prompt.contains("Domaine professionnel du lot"));
+    }
+
+    @Test
+    void generate_ProfilNonDeveloper_UtiliseLeDomaineEtNeutraliseLesExemples() {
+        when(geminiGenerationClient.isConfigured()).thenReturn(true);
+        when(categoryRepository.findAllById(Set.of(1L)))
+                .thenReturn(List.of(new Category("Java", null)));
+        when(skillRepository.findAllById(Set.of(2L)))
+                .thenReturn(List.of(new Skill("Spring", null)));
+        when(profileRepository.findAllById(Set.of(3L))).thenReturn(List.of(new Profile(
+                "DEVOPS_CLOUD", "DevOps & Cloud",
+                "Industrialisation, déploiement et exploitation des applications.")));
+        when(geminiGenerationClient.generateText(anyString())).thenReturn(VALID_ANSWER);
+        when(challengeImportService.importQuestions(anyList(), eq(ContentStatus.DRAFT), eq(false)))
+                .thenReturn(report());
+
+        challengeGenerationService.generate(request(1, null, null, null));
+
+        verify(geminiGenerationClient).generateText(promptCaptor.capture());
+        String prompt = promptCaptor.getValue();
+        assertTrue(prompt.contains("Domaine professionnel du lot (nom — description) :"));
+        assertTrue(prompt.contains(
+                "DevOps & Cloud — Industrialisation, déploiement et exploitation des applications."));
+        assertFalse(prompt.contains("Une requête PostgreSQL trop lente"));
+        assertFalse(prompt.contains("d'un développeur"));
+        assertFalse(prompt.contains("CTE"));
+        assertTrue(prompt.contains("« Une étape bloquée trop longtemps »"));
+    }
+
+    @Test
     void generate_ShouldPropagateProviderQuotaError() {
         ApiException quota = new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Quota épuisé.");
         when(geminiGenerationClient.isConfigured()).thenReturn(true);

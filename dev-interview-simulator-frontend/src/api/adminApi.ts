@@ -422,12 +422,16 @@ export const assistApi = {
     const { data } = await apiClient.post('/admin/generation/assist/prompt', request);
     return data;
   },
-  analyze: async (json: string): Promise<AssistedAnalysis> => {
-    const { data } = await apiClient.post('/admin/generation/assist/analyze', { json });
+  analyze: async (json: string, profileIds?: number[]): Promise<AssistedAnalysis> => {
+    const { data } = await apiClient.post('/admin/generation/assist/analyze', { json, profileIds });
     return data;
   },
-  importJson: async (json: string, status: 'DRAFT' | 'VALIDATED' = 'DRAFT'): Promise<GenerationReport> => {
-    const { data } = await apiClient.post('/admin/generation/assist/import', { json, status });
+  importJson: async (
+    json: string,
+    status: 'DRAFT' | 'VALIDATED' = 'DRAFT',
+    profileIds?: number[],
+  ): Promise<GenerationReport> => {
+    const { data } = await apiClient.post('/admin/generation/assist/import', { json, status, profileIds });
     return data;
   },
 };

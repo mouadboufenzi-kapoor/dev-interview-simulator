@@ -146,7 +146,7 @@ export const AdminAssistedGeneration = () => {
     setActionError(null);
     setImportReport(null);
     try {
-      setAnalysis(await assistApi.analyze(pastedJson));
+      setAnalysis(await assistApi.analyze(pastedJson, form.profileIds));
     } catch (err) {
       setAnalysis(null);
       setActionError(generationApi.mapError(err).message);
@@ -160,7 +160,7 @@ export const AdminAssistedGeneration = () => {
     setImportLoading(true);
     setActionError(null);
     try {
-      const report = await assistApi.importJson(pastedJson, importStatus);
+      const report = await assistApi.importJson(pastedJson, importStatus, form.profileIds);
       setImportReport(report);
       setLastImportStatus(importStatus);
     } catch (err) {

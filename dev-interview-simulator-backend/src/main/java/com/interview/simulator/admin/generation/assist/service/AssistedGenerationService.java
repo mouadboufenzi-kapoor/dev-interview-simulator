@@ -25,6 +25,8 @@ import com.interview.simulator.challenge.entity.SelectionType;
 import com.interview.simulator.challenge.service.ChallengeIdentityService;
 import com.interview.simulator.challenge.service.ChallengeTimePolicy;
 import com.interview.simulator.exception.ApiException;
+import com.interview.simulator.profile.entity.Profile;
+import com.interview.simulator.profile.repository.ProfileRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -36,6 +38,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -49,6 +52,7 @@ public class AssistedGenerationService {
     private final AssistedPromptService assistedPromptService;
     private final ChallengeImportService challengeImportService;
     private final ChallengeIdentityService challengeIdentityService;
+    private final ProfileRepository profileRepository;
     private final int maxBatch;
     /** Mapper strict : FAIL_ON_UNKNOWN_PROPERTIES actif par defaut => champs inconnus refuses. */
     private final ObjectMapper strictMapper = new ObjectMapper();
@@ -57,10 +61,12 @@ public class AssistedGenerationService {
             AssistedPromptService assistedPromptService,
             ChallengeImportService challengeImportService,
             ChallengeIdentityService challengeIdentityService,
+            ProfileRepository profileRepository,
             @Value("${app.generation.assist.max-batch:20}") int maxBatch) {
         this.assistedPromptService = assistedPromptService;
         this.challengeImportService = challengeImportService;
         this.challengeIdentityService = challengeIdentityService;
+        this.profileRepository = profileRepository;
         this.maxBatch = maxBatch;
     }
 
@@ -69,19 +75,64 @@ public class AssistedGenerationService {
         return new AssistedPromptResponse(assistedPromptService.buildPrompt(request));
     }
 
-    /** Analyse sans ecriture : dry-run du pipeline d'import + doublons internes au lot. */
     public AssistedAnalysisResponse analyze(String rawJson) {
+        return analyze(rawJson, Set.of());
+    }
+
+    public AssistedAnalysisResponse analyze(String rawJson, Set<Long> profileIds) {
+        Set<String> requiredProfileCodes = requireProfileCodes(profileIds);
         List<ImportedQuestion> questions = prepare(rawJson);
-        ChallengeImportReport report =
-                challengeImportService.importQuestions(questions, ContentStatus.DRAFT, true);
+        ChallengeImportReport report = importQuestions(
+                questions, ContentStatus.DRAFT, true, requiredProfileCodes);
         return toAnalysis(questions, report);
     }
 
     public ChallengeImportReport importJson(String rawJson, ContentStatus status) {
+        return importJson(rawJson, status, Set.of());
+    }
+
+    public ChallengeImportReport importJson(String rawJson, ContentStatus status, Set<Long> profileIds) {
         ContentStatus effectiveStatus = status == null ? ContentStatus.DRAFT : status;
         requireImportStatus(effectiveStatus);
+        Set<String> requiredProfileCodes = requireProfileCodes(profileIds);
         List<ImportedQuestion> questions = prepare(rawJson);
-        return challengeImportService.importQuestions(questions, effectiveStatus, false);
+        return importQuestions(questions, effectiveStatus, false, requiredProfileCodes);
+    }
+
+    private ChallengeImportReport importQuestions(
+            List<ImportedQuestion> questions,
+            ContentStatus status,
+            boolean dryRun,
+            Set<String> requiredProfileCodes) {
+        return requiredProfileCodes.isEmpty()
+                ? challengeImportService.importQuestions(questions, status, dryRun)
+                : challengeImportService.importQuestions(questions, status, dryRun, requiredProfileCodes);
+    }
+
+    private Set<String> requireProfileCodes(Set<Long> profileIds) {
+        if (profileIds == null || profileIds.isEmpty()) {
+            return Set.of();
+        }
+        Set<Profile> found = profileRepository.findAllById(profileIds).stream().collect(Collectors.toSet());
+        List<String> missing = profileIds.stream()
+                .filter(id -> found.stream().noneMatch(profile -> id.equals(profile.getId())))
+                .map(String::valueOf)
+                .sorted()
+                .toList();
+        if (!missing.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Profil(s) introuvable(s) : " + String.join(", ", missing));
+        }
+        List<String> inactive = found.stream()
+                .filter(profile -> !profile.isActive())
+                .map(Profile::getCode)
+                .sorted()
+                .toList();
+        if (!inactive.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Profil(s) inactif(s) : " + String.join(", ", inactive));
+        }
+        return found.stream().map(Profile::getCode).collect(Collectors.toSet());
     }
 
     private void requireImportStatus(ContentStatus status) {

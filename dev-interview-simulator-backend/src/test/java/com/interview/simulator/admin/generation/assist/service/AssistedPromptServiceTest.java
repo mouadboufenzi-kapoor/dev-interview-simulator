@@ -54,7 +54,8 @@ class AssistedPromptServiceTest {
         Category java = category(1L, "Java");
         Category react = category(2L, "React");
         Skill tests = skill(3L, "Tests unitaires", "Conception de tests : stratégie, cas limites, mocking, TDD");
-        Profile dev = profile(4L, "DEV");
+        Profile dev = profile(4L, "DEVELOPER", "Développeur",
+                "Conception et développement d'applications logicielles.");
         when(categoryRepository.findAllById(any())).thenReturn(List.of(java, react));
         when(skillRepository.findAllById(any())).thenReturn(List.of(tests));
         when(profileRepository.findAllById(any())).thenReturn(List.of(dev));
@@ -86,7 +87,7 @@ class AssistedPromptServiceTest {
         assertTrue(prompt.contains("Catégories techniques autorisées (noms exacts) : Java, React."));
         assertTrue(prompt.contains("Compétences autorisées (nom exact — description)"));
         assertTrue(prompt.contains("- Tests unitaires — Conception de tests : stratégie, cas limites, mocking, TDD"));
-        assertTrue(prompt.contains("Profils destinataires (codes exacts) : DEV."));
+        assertTrue(prompt.contains("Profils destinataires (codes exacts) : DEVELOPER."));
         assertTrue(prompt.contains("Une catégorie = le sujet technique de la question"));
         assertTrue(prompt.contains("une compétence = la capacité que la question évalue"));
         assertTrue(prompt.contains("au moins une catégorie et au moins une compétence"));
@@ -118,7 +119,7 @@ class AssistedPromptServiceTest {
             assertNull(question.externalId());
             assertTrue(question.categories().containsAll(List.of("Java", "React")));
             assertTrue(question.skills().contains("Tests unitaires"));
-            assertTrue(question.profiles().contains("DEV"));
+            assertTrue(question.profiles().contains("DEVELOPER"));
             assertTrue(registry.get(type).validate(question).isEmpty(),
                     "exemple invalide pour " + type + " : " + registry.get(type).validate(question));
 
@@ -179,6 +180,96 @@ class AssistedPromptServiceTest {
         assertFalse(prompt.contains("Fundamentals —"));
     }
 
+    @Test
+    void prompt_Developer_ConserveLesFormulationsActuellesEtAucunDomaine() {
+        String problemSolving = service.buildPrompt(request(ChallengeType.PROBLEM_SOLVING));
+        assertTrue(problemSolving.contains(
+                "Un problème concret rencontré par une équipe de développement."));
+        assertFalse(problemSolving.contains("Domaine professionnel du lot"));
+
+        String architecture = service.buildPrompt(request(ChallengeType.ARCHITECTURE));
+        assertTrue(architecture.contains("Refonte de l'API de facturation"));
+        assertTrue(architecture.contains("Découper le service en modules par domaine."));
+        assertTrue(architecture.contains("l'existant traite déjà 1 200 commandes par nuit"));
+
+        String codeReview = service.buildPrompt(request(ChallengeType.CODE_REVIEW));
+        assertTrue(codeReview.contains("extrait de code Java ou TypeScript de 5 à 20 lignes"));
+        assertTrue(codeReview.contains("\"codeLanguage\": \"java\""));
+    }
+
+    @Test
+    void prompt_ProfilNonDeveloper_DecritLeDomaineDuProfil() {
+        Profile devops = devopsProfile();
+        when(profileRepository.findAllById(any())).thenReturn(List.of(devops));
+
+        String prompt = service.buildPrompt(new AssistedPromptRequest(
+                Set.of(5L), Set.of(1L, 2L), Set.of(3L),
+                DifficultyLevel.INTERMEDIATE, ChallengeType.PROBLEM_SOLVING, 5, null));
+
+        assertTrue(prompt.contains("Domaine professionnel du lot (nom — description) :"));
+        assertTrue(prompt.contains(
+                "DevOps & Cloud — Industrialisation, déploiement et exploitation des applications."));
+        assertFalse(prompt.contains("équipe de développement"));
+        assertTrue(prompt.contains("Un problème concret rencontré dans un contexte professionnel réaliste."));
+        assertTrue(prompt.contains("Profils destinataires (codes exacts) : DEVOPS_CLOUD."));
+    }
+
+    @Test
+    void prompt_ProfilNonDeveloper_NeutraliseLesExemplesArchitecture() {
+        Profile devops = devopsProfile();
+        when(profileRepository.findAllById(any())).thenReturn(List.of(devops));
+
+        String prompt = service.buildPrompt(new AssistedPromptRequest(
+                Set.of(5L), Set.of(1L, 2L), Set.of(3L),
+                DifficultyLevel.INTERMEDIATE, ChallengeType.ARCHITECTURE, 5, null));
+
+        assertTrue(prompt.contains("Refonte du processus de facturation"));
+        assertTrue(prompt.contains("l'existant traite déjà 1 200 demandes par nuit"));
+        assertTrue(prompt.contains("Découper le processus en étapes par domaine."));
+        assertFalse(prompt.contains("API de facturation"));
+        assertFalse(prompt.contains("microservice"));
+    }
+
+    @Test
+    void prompt_SelectionMixte_ReunitLesNomsEtDescriptions() {
+        Profile dev = profile(4L, "DEVELOPER", "Développeur",
+                "Conception et développement d'applications logicielles.");
+        Profile devops = devopsProfile();
+        when(profileRepository.findAllById(any())).thenReturn(List.of(devops, dev));
+
+        String prompt = service.buildPrompt(new AssistedPromptRequest(
+                Set.of(4L, 5L), Set.of(1L, 2L), Set.of(3L),
+                DifficultyLevel.INTERMEDIATE, ChallengeType.SITUATIONAL_QCM, 5, null));
+
+        assertTrue(prompt.contains(
+                "DevOps & Cloud — Industrialisation, déploiement et exploitation des applications."));
+        assertTrue(prompt.contains(
+                "Développeur — Conception et développement d'applications logicielles."));
+        assertTrue(prompt.contains("Profils destinataires (codes exacts) : DEVELOPER, DEVOPS_CLOUD."));
+    }
+
+    @Test
+    void prompt_ProfilNonDeveloper_ExempleCompletParseEtValide_PourChaqueType() throws Exception {
+        Profile devops = devopsProfile();
+        when(profileRepository.findAllById(any())).thenReturn(List.of(devops));
+        ObjectMapper mapper = new ObjectMapper();
+        for (ChallengeType type : ChallengeType.values()) {
+            String prompt = service.buildPrompt(new AssistedPromptRequest(
+                    Set.of(5L), Set.of(1L, 2L), Set.of(3L),
+                    DifficultyLevel.INTERMEDIATE, type, 5, null));
+            ChallengeImportRequest parsed = mapper.readValue(extractExample(prompt), ChallengeImportRequest.class);
+            ImportedQuestion question = parsed.questions().get(0);
+            assertTrue(question.profiles().contains("DEVOPS_CLOUD"));
+            assertTrue(registry.get(type).validate(question).isEmpty(),
+                    "exemple invalide pour " + type + " : " + registry.get(type).validate(question));
+        }
+    }
+
+    private Profile devopsProfile() {
+        return profile(5L, "DEVOPS_CLOUD", "DevOps & Cloud",
+                "Industrialisation, déploiement et exploitation des applications.");
+    }
+
     private String extractExample(String prompt) {
         int marker = prompt.indexOf(EXAMPLE_MARKER);
         assertTrue(marker >= 0, "exemple absent du prompt");
@@ -214,10 +305,12 @@ class AssistedPromptServiceTest {
         return skill;
     }
 
-    private Profile profile(Long id, String code) {
+    private Profile profile(Long id, String code, String name, String description) {
         Profile profile = mock(Profile.class);
         when(profile.getId()).thenReturn(id);
         when(profile.getCode()).thenReturn(code);
+        when(profile.getName()).thenReturn(name);
+        when(profile.getDescription()).thenReturn(description);
         when(profile.isActive()).thenReturn(true);
         return profile;
     }

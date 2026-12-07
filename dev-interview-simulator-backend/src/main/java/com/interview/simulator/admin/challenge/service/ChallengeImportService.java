@@ -94,6 +94,14 @@ public class ChallengeImportService {
     }
 
     public ChallengeImportReport importQuestions(List<ImportedQuestion> questions, ContentStatus status, boolean dryRun) {
+        return importQuestions(questions, status, dryRun, Set.of());
+    }
+
+    public ChallengeImportReport importQuestions(
+            List<ImportedQuestion> questions,
+            ContentStatus status,
+            boolean dryRun,
+            Set<String> requiredProfileCodes) {
         if (questions.size() > MAX_QUESTIONS_PER_FILE) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
                     "Le fichier dépasse la limite de " + MAX_QUESTIONS_PER_FILE + " questions.");
@@ -104,7 +112,7 @@ public class ChallengeImportService {
         Map<String, Integer> firstExternalIdIndex = new HashMap<>();
         for (int index = 0; index < questions.size(); index++) {
             outcomes.add(importOne(questions.get(index), index, status, dryRun,
-                    stepOrderClaims, firstExternalIdIndex, state));
+                    stepOrderClaims, firstExternalIdIndex, state, requiredProfileCodes));
         }
         addContiguityWarnings(outcomes, dryRun, state);
         return state.toReport();
@@ -132,9 +140,11 @@ public class ChallengeImportService {
             boolean dryRun,
             Map<String, Integer> stepOrderClaims,
             Map<String, Integer> firstExternalIdIndex,
-            ImportState state) {
+            ImportState state,
+            Set<String> requiredProfileCodes) {
         String label = labelOf(question);
         List<String> problems = validationProblems(question);
+        problems.addAll(profileProblems(question, index, requiredProfileCodes));
         problems.addAll(fileProblems(question, index, stepOrderClaims, firstExternalIdIndex));
         if (!problems.isEmpty()) {
             QuestionOutcome outcome = QuestionOutcome.error(index, String.join(" ; ", problems));
@@ -159,6 +169,26 @@ public class ChallengeImportService {
             problems.addAll(validatorRegistry.get(question.type()).validate(question));
         }
         return problems;
+    }
+
+    private List<String> profileProblems(
+            ImportedQuestion question,
+            int index,
+            Set<String> requiredProfileCodes) {
+        if (requiredProfileCodes.isEmpty()) {
+            return List.of();
+        }
+        Set<String> declaredProfiles = question.profiles() == null ? Set.of() : question.profiles();
+        if (declaredProfiles.stream().anyMatch(requiredProfileCodes::contains)) {
+            return List.of();
+        }
+        return List.of("Question #" + index + " : aucun des profils demandés ("
+                + String.join(", ", requiredProfileCodes.stream().sorted().toList())
+                + ") n'est présent dans « profiles » ("
+                + (declaredProfiles.isEmpty()
+                        ? "aucun"
+                        : String.join(", ", declaredProfiles.stream().sorted().toList()))
+                + ").");
     }
 
     private List<String> fileProblems(
