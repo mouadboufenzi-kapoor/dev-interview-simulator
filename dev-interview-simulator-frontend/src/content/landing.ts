@@ -1,0 +1,128 @@
+/**
+ * Contenu éditorial de la landing visiteur.
+ * Aucun texte de section n'est écrit dans les composants : ils bouclent sur ces tableaux.
+ */
+
+export interface HowItWorksStep {
+  id: string;
+  title: string;
+  description: string;
+}
+
+export interface Testimonial {
+  id: string;
+  text: string;
+  firstName: string;
+  role: string;
+}
+
+/**
+ * Témoignages réels uniquement : un élément dont un champ contient le marqueur
+ * ci-dessous n'est jamais affiché (aucun faux avis en production).
+ */
+export const TESTIMONIAL_PLACEHOLDER = 'À REMPLACER';
+
+export const TESTIMONIALS: readonly Testimonial[] = [
+  {
+    id: 'ilias',
+    text:
+      'Ça m\'a fait progresser sur la préparation des entretiens, surtout sur Java. Les mises en situation ressemblent vraiment aux questions qu\'on me pose en entretien.',
+    firstName: 'Ilias Z.',
+    role: 'Développeur full stack',
+  },
+  {
+    id: 'lea',
+    text:
+      'Une application très sympa pour ceux qui arrivent dans le métier. Je viens de me reconvertir en dev et je trouve ça très intéressant pour s\'entraîner.',
+    firstName: 'Léa G.',
+    role: 'Développeuse web en reconversion',
+  },
+];
+
+export interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export const FAQ_ITEMS: readonly FaqItem[] = [
+  {
+    id: 'compte',
+    question: 'Faut-il créer un compte ?',
+    answer:
+      'Non : le test de niveau se fait sans inscription. Un compte gratuit sert à sauvegarder tes résultats et suivre ta progression.',
+  },
+  {
+    id: 'duree',
+    question: 'Combien de temps dure un test ?',
+    answer: 'Environ 4 minutes pour 6 questions.',
+  },
+  {
+    id: 'profils',
+    question: 'Quels profils sont disponibles ?',
+    answer: "Développeur aujourd'hui. D'autres profils IT arrivent.",
+  },
+  {
+    id: 'resultats',
+    question: 'Mes résultats sont-ils sauvegardés ?',
+    answer: 'Oui, avec un compte gratuit.',
+  },
+];
+
+export interface AssistantReply {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export const ASSISTANT_WELCOME =
+  "Bonjour ! Je suis l'assistant InterviewLab. Je peux t'aider à choisir un profil ou à comprendre comment ça marche.";
+
+export const ASSISTANT_FALLBACK =
+  'Je ne peux pas encore répondre aux questions libres. Choisis une des questions ci-dessus.';
+
+export const ASSISTANT_REPLIES: readonly AssistantReply[] = [
+  {
+    id: 'profil',
+    question: 'Quel profil choisir ?',
+    answer:
+      "Choisis celui qui correspond au poste que tu vises. Aujourd'hui, le profil Développeur est disponible ; d'autres profils IT arrivent.",
+  },
+  {
+    id: 'fonctionnement',
+    question: 'Comment ça marche ?',
+    answer:
+      "Tu choisis un profil, tu fais un test de 6 questions en 4 minutes, sans inscription, puis tu peux t'entraîner sur tes points faibles.",
+  },
+  {
+    id: 'niveaux',
+    question: 'Quels niveaux ?',
+    answer:
+      "Trois niveaux : Junior, Intermédiaire et Avancé. Le test de 6 questions te situe sur cette échelle, puis tu peux t'entraîner sur le niveau au-dessus pour progresser.",
+  },
+  {
+    id: 'gratuit',
+    question: 'Est-ce gratuit ?',
+    answer:
+      "Le test de niveau est gratuit et sans inscription. La création d'un compte est gratuite aussi.",
+  },
+];
+
+export const HOW_IT_WORKS_STEPS: readonly HowItWorksStep[] = [
+  {
+    id: 'profil',
+    title: 'Choisis ton profil',
+    description: 'Développeur, cloud, cybersécurité… sélectionne celui que tu vises.',
+  },
+  {
+    id: 'test',
+    title: 'Teste ton niveau',
+    description: '6 questions, 4 minutes, sans inscription.',
+  },
+  {
+    id: 'progression',
+    title: 'Progresse',
+    description:
+      'Corrige tes points faibles et suis ta progression avec un compte gratuit.',
+  },
+];

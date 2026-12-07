@@ -35,6 +35,7 @@ import { ProfileIntroModal } from './components/ProfileIntroModal';
 import { UserAccessModal, type AuthUser } from './components/UserAccessModal';
 import { AdminDashboard } from './components/AdminDashboard';
 import { SettingsScreen } from './components/SettingsScreen';
+import { PrivacyPolicy } from './components/PrivacyPolicy';
 import { LoadingNotice } from './components/common/LoadingNotice';
 import { estimateLevel } from './utils/levelEstimation';
 import {
@@ -43,7 +44,7 @@ import {
 } from './api/placementSeen';
 import { trackEvent } from './api/events';
 
-type ScreenState = 'SETUP' | 'QUIZ' | 'RESULT' | 'DASHBOARD' | 'ADMIN' | 'SETTINGS';
+type ScreenState = 'SETUP' | 'QUIZ' | 'RESULT' | 'DASHBOARD' | 'ADMIN' | 'SETTINGS' | 'PRIVACY';
 
 type LoadingAction = { message: string; detail: string };
 
@@ -505,6 +506,11 @@ export default function App() {
   };
 
   // Page Paramètres (profil + apparence) — accessible depuis le menu utilisateur.
+  const handleOpenPrivacy = () => {
+    setScreen('PRIVACY');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleOpenSettings = () => {
     setScreen('SETTINGS');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -738,6 +744,8 @@ export default function App() {
             <SettingsScreen user={user} />
           )}
 
+          {screen === 'PRIVACY' && <PrivacyPolicy onBack={handleHome} />}
+
           {screen === 'QUIZ' && simulation && (
             <QuizScreen
               simulation={simulation}
@@ -794,7 +802,13 @@ export default function App() {
       />
 
       {/* Discreet Editorial Footer */}
-      <Footer />
+      {/* Pendant une simulation : footer sans liens, pour ne pas offrir une sortie
+          vers la landing en plein test. */}
+      <Footer
+        minimal={screen === 'QUIZ'}
+        onNavigateHome={handleHome}
+        onOpenPrivacy={handleOpenPrivacy}
+      />
     </div>
   );
 }

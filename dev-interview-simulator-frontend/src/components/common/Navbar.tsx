@@ -10,7 +10,7 @@ import { NavbarUserMenu } from './NavbarUserMenu';
 import { NavbarQuitModal } from './NavbarQuitModal';
 
 interface NavbarProps {
-  currentScreen: 'SETUP' | 'QUIZ' | 'RESULT' | 'DASHBOARD' | 'ADMIN' | 'SETTINGS';
+  currentScreen: 'SETUP' | 'QUIZ' | 'RESULT' | 'DASHBOARD' | 'ADMIN' | 'SETTINGS' | 'PRIVACY';
   mode?: ChallengeType;
   difficulty?: DifficultyLevel;
   onQuit?: () => void;
