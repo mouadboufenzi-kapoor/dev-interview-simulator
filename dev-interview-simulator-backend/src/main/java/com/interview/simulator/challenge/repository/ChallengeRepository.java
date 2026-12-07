@@ -375,19 +375,6 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
     List<ChallengeTitleView> findIdTitleByContentHash(@Param("contentHash") String contentHash);
 
     @Query("""
-        SELECT c.difficulty, cat.name, COUNT(DISTINCT c.id)
-        FROM Challenge c
-        JOIN c.categories cat
-        JOIN c.profiles p
-        WHERE p.id = :profileId
-          AND c.active = true
-          AND c.status = com.interview.simulator.challenge.entity.ContentStatus.VALIDATED
-        GROUP BY c.difficulty, cat.name
-    """)
-    List<Object[]> countValidatedQuestionsByDifficultyAndCategory(
-            @Param("profileId") Long profileId);
-
-    @Query("""
         SELECT DISTINCT cat
         FROM Challenge c
         JOIN c.categories cat

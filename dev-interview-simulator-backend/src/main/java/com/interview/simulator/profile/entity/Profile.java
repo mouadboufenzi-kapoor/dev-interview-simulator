@@ -12,6 +12,8 @@ import java.util.Set;
 @Table(name = "profiles")
 public class Profile {
 
+    public static final Set<String> FROZEN_CODES = Set.of("DEVELOPER", "DEVOPS_CLOUD");
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

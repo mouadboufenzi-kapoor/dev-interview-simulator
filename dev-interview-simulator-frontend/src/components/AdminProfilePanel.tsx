@@ -8,6 +8,7 @@ import { Badge } from './common/Badge';
 import { Plus, Edit2 } from 'lucide-react';
 
 const ALL_TYPES = ['SITUATIONAL_QCM', 'PROBLEM_SOLVING', 'CODE_REVIEW', 'ARCHITECTURE'];
+const FROZEN_PROFILE_CODES = ['DEVELOPER', 'DEVOPS_CLOUD'];
 
 const emptyForm = { code: '', name: '', description: '', allowedTypes: [] as string[] };
 
@@ -21,7 +22,7 @@ export const AdminProfilePanel = () => {
   const [error, setError] = useState<string | null>(null);
 
   const editingProfile = profiles.find(profile => profile.id === editingId);
-  const codeLocked = editingProfile?.code === 'DEVELOPER';
+  const codeLocked = editingProfile !== undefined && FROZEN_PROFILE_CODES.includes(editingProfile.code);
 
   const loadProfiles = async () => {
     setLoading(true);
@@ -125,7 +126,7 @@ export const AdminProfilePanel = () => {
                 onChange={e => setForm({ ...form, code: e.target.value })}
                 placeholder="Ex. BACKEND"
                 disabled={codeLocked}
-                title={codeLocked ? 'Le code du profil Développeur ne peut pas être modifié' : undefined}
+                title={codeLocked ? 'Le code de ce profil ne peut pas être modifié' : undefined}
                 className={`${fieldInputSmall} disabled:cursor-not-allowed disabled:opacity-60`}
               />
             </label>

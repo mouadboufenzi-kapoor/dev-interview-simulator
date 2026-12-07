@@ -7,6 +7,7 @@ import com.interview.simulator.profile.dto.ProfileResponse;
 import com.interview.simulator.profile.entity.Profile;
 import com.interview.simulator.profile.repository.ProfilePlacementPositionRepository;
 import com.interview.simulator.profile.repository.ProfileRepository;
+import com.interview.simulator.profile.service.ProfileCoverageService;
 import com.interview.simulator.profile.service.ProfileService;
 import com.interview.simulator.user.entity.User;
 import com.interview.simulator.user.repository.UserRepository;
@@ -38,7 +39,8 @@ class UserProfileServiceTest {
             mock(ProfilePlacementPositionRepository.class);
     private final ChallengeRepository challengeRepository = mock(ChallengeRepository.class);
     private final ProfileService profileService = new ProfileService(
-            profileRepository, positionRepository, challengeRepository, false, 20);
+            profileRepository, positionRepository, challengeRepository,
+            new ProfileCoverageService(challengeRepository), false, 20);
     private final UserProfileService service = new UserProfileService(
             userResolver, userRepository, profileService);
 

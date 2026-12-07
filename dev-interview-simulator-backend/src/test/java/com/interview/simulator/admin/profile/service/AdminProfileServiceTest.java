@@ -121,7 +121,7 @@ class AdminProfileServiceTest {
                 () -> service().update(1L, request("BACKEND", "Développeur", null)));
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatus());
-        assertEquals("Le code du profil Développeur ne peut pas être modifié.", exception.getMessage());
+        assertEquals("Le code de ce profil ne peut pas être modifié.", exception.getMessage());
         assertEquals("DEVELOPER", developer.getCode());
         verify(profileRepository, never()).save(any(Profile.class));
     }
@@ -151,6 +151,34 @@ class AdminProfileServiceTest {
         AdminProfileResponse response = service().update(2L, request("DATA_PLUS", "Data", null));
 
         assertEquals("DATA_PLUS", response.code());
+    }
+
+    @Test
+    void putCodeChangeOfDevopsCloudIsRefusedWithTheSameMessage() {
+        Profile devops = profile(3L, "DEVOPS_CLOUD", "DevOps & Cloud");
+        when(profileRepository.findById(3L)).thenReturn(Optional.of(devops));
+
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> service().update(3L, request("DEVOPS", "DevOps & Cloud", null)));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+        assertEquals("Le code de ce profil ne peut pas être modifié.", exception.getMessage());
+        assertEquals("DEVOPS_CLOUD", devops.getCode());
+        verify(profileRepository, never()).save(any(Profile.class));
+    }
+
+    @Test
+    void patchDeactivationOfDevopsCloudIsAccepted() {
+        Profile devops = profile(3L, "DEVOPS_CLOUD", "DevOps & Cloud");
+        when(profileRepository.findById(3L)).thenReturn(Optional.of(devops));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminProfileResponse response = service().setActive(3L, false);
+
+        assertFalse(response.active());
+        verify(profileRepository).save(devops);
     }
 
     @Test

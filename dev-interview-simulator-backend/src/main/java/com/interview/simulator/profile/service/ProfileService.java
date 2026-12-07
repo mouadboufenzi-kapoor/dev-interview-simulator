@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -31,6 +31,7 @@ public class ProfileService {
     private final ProfileRepository profileRepository;
     private final ProfilePlacementPositionRepository profilePlacementPositionRepository;
     private final ChallengeRepository challengeRepository;
+    private final ProfileCoverageService profileCoverageService;
     private final boolean multiEnabled;
     private final int minQuestionsPerCell;
 
@@ -38,11 +39,13 @@ public class ProfileService {
             ProfileRepository profileRepository,
             ProfilePlacementPositionRepository profilePlacementPositionRepository,
             ChallengeRepository challengeRepository,
+            ProfileCoverageService profileCoverageService,
             @Value("${app.profiles.multi-enabled:false}") boolean multiEnabled,
             @Value("${app.profiles.min-questions-per-cell:20}") int minQuestionsPerCell) {
         this.profileRepository = profileRepository;
         this.profilePlacementPositionRepository = profilePlacementPositionRepository;
         this.challengeRepository = challengeRepository;
+        this.profileCoverageService = profileCoverageService;
         this.multiEnabled = multiEnabled;
         this.minQuestionsPerCell = minQuestionsPerCell;
     }
@@ -165,23 +168,17 @@ public class ProfileService {
         if (positions.isEmpty()) {
             return false;
         }
-        Map<String, Long> counts = new HashMap<>();
-        for (Object[] row : challengeRepository
-                .countValidatedQuestionsByDifficultyAndCategory(profile.getId())) {
-            DifficultyLevel difficulty = (DifficultyLevel) row[0];
-            String category = (String) row[1];
-            long count = ((Number) row[2]).longValue();
-            counts.merge(difficulty.name() + "|" + category, count, Long::sum);
-        }
+        Map<DifficultyLevel, Map<String, Long>> countsByDifficulty = new EnumMap<>(DifficultyLevel.class);
         for (ProfilePlacementPosition position : positions) {
+            Map<String, Long> counts = countsByDifficulty.computeIfAbsent(
+                    position.getDifficulty(),
+                    difficulty -> profileCoverageService.countByCategory(profile, difficulty));
             for (String rawCategory : position.getCategories().split(",")) {
                 String category = rawCategory.trim();
                 if (category.isEmpty()) {
                     continue;
                 }
-                long count = counts.getOrDefault(
-                        position.getDifficulty().name() + "|" + category, 0L);
-                if (count < minQuestionsPerCell) {
+                if (counts.getOrDefault(category, 0L) < minQuestionsPerCell) {
                     return false;
                 }
             }

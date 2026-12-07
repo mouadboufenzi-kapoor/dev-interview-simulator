@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Eye } from 'lucide-react';
 import { coverageApi } from '../api/adminApi';
-import type { CoverageCell, CoverageContentItem, CoverageOptions, CoverageSummaryRow } from '../api/adminApi';
+import type { CoverageCell, CoverageContentItem, CoverageOptions, CoveragePosition, CoverageSummaryRow } from '../api/adminApi';
 import type { ChallengeType, DifficultyLevel } from '../types';
 import { DEFAULT_COVERAGE_THRESHOLDS } from '../utils/coverageThresholds';
 import { DIFFICULTY_LABELS, MODE_LABELS } from '../utils/resultAnalysis';
@@ -26,6 +26,8 @@ export const AdminCoveragePanel = () => {
   const [type, setType] = useState<ChallengeType | ''>('');
   const [dimension, setDimension] = useState<Dimension>('CATEGORY');
   const [cells, setCells] = useState<CoverageCell[] | null>(null);
+  const [positions, setPositions] = useState<CoveragePosition[]>([]);
+  const [threshold, setThreshold] = useState(0);
   const [coverageLoading, setCoverageLoading] = useState(true);
   const [coverageError, setCoverageError] = useState<string | null>(null);
   const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
@@ -72,6 +74,7 @@ export const AdminCoveragePanel = () => {
         SUMMARY_DIFFICULTY_ORDER.indexOf(a.difficulty) - SUMMARY_DIFFICULTY_ORDER.indexOf(b.difficulty));
   }, [summary, summaryProfileId]);
   const summaryTotal = summaryProfileRows.reduce((total, row) => total + row.contentCount, 0);
+  const positionsTotal = positions.reduce((total, position) => total + position.count, 0);
 
   const selectedProfile = options?.profiles.find(profile => String(profile.id) === profileId);
   const availableTypes = useMemo(() => (options?.types ?? []).filter(candidate =>
@@ -84,12 +87,14 @@ export const AdminCoveragePanel = () => {
     let cancelled = false;
     if (!detailsActive) {
       setCells(null);
+      setPositions([]);
       setCoverageLoading(false);
       setCoverageError(null);
       setExpandedKey(null);
       return;
     }
     setCells(null);
+    setPositions([]);
     setTablePage(0);
     setCoverageError(null);
     setExpandedKey(null);
@@ -103,7 +108,11 @@ export const AdminCoveragePanel = () => {
       dimension,
     })
       .then(result => {
-        if (!cancelled) setCells(result.cells);
+        if (!cancelled) {
+          setCells(result.cells);
+          setPositions(result.positions);
+          setThreshold(result.threshold);
+        }
       })
       .catch(() => {
         if (!cancelled) setCoverageError('Impossible de charger la couverture. Réessayez.');
@@ -281,6 +290,46 @@ export const AdminCoveragePanel = () => {
       </div>
 
       {optionsError && <p className="text-sm text-danger" role="alert">{optionsError} Les filtres ne sont pas disponibles.</p>}
+
+      {positions.length > 0 && (
+        <div className={panel}>
+          <div className="flex flex-wrap items-start justify-between gap-3 px-6 py-4 border-b border-border-subtle">
+            <div>
+              <h3 className="font-serif font-bold text-lg text-navy-900">Mini-test du profil</h3>
+              <p className="text-xs text-ink-secondary">
+                Questions validées réellement tirables par position, seuil de {threshold} par couple niveau / catégorie.
+              </p>
+            </div>
+            <span className="font-mono text-sm font-semibold text-navy-900">
+              Total : {positionsTotal} / {positions.length * threshold}
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className={tableHead}>
+                <tr>
+                  <th className="px-6 py-3 font-medium">Position</th>
+                  <th className="px-6 py-3 font-medium">Niveau</th>
+                  <th className="px-6 py-3 font-medium">Catégorie</th>
+                  <th className="px-6 py-3 font-medium text-right">Questions</th>
+                  <th className="px-6 py-3 font-medium text-right">dont type de la position</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border-subtle">
+                {positions.map(position => (
+                  <tr key={`${position.displayOrder}:${position.category}`} className="hover:bg-surface-elevated transition">
+                    <td className="px-6 py-3 font-mono text-ink-muted">#{position.displayOrder}</td>
+                    <td className="px-6 py-3 text-ink-secondary">{DIFFICULTY_LABELS[position.difficulty]}</td>
+                    <td className="px-6 py-3 font-medium text-ink">{position.category}</td>
+                    <td className="px-6 py-3 text-right font-mono font-semibold text-navy-900">{position.count} / {threshold}</td>
+                    <td className="px-6 py-3 text-right font-mono text-ink-secondary">{position.sameTypeCount}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       <div className={panel}>
         {!detailsActive ? (

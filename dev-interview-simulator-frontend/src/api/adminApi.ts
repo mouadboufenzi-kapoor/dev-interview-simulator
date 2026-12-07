@@ -225,6 +225,20 @@ export interface CoverageCell {
   count: number;
 }
 
+export interface CoveragePosition {
+  displayOrder: number;
+  difficulty: DifficultyLevel;
+  category: string;
+  count: number;
+  sameTypeCount: number;
+}
+
+export interface CoverageReport {
+  cells: CoverageCell[];
+  threshold: number;
+  positions: CoveragePosition[];
+}
+
 export interface CoverageSummaryRow {
   profileId: number;
   profileCode: string;
@@ -259,7 +273,7 @@ export const coverageApi = {
     difficulty?: DifficultyLevel;
     type?: ChallengeType;
     dimension: 'CATEGORY' | 'SKILL';
-  }): Promise<{ cells: CoverageCell[] }> => {
+  }): Promise<CoverageReport> => {
     const { data } = await apiClient.get('/admin/coverage', { params });
     return data;
   },

@@ -2,6 +2,7 @@ package com.interview.simulator.profile.service;
 
 import com.interview.simulator.category.entity.Category;
 import com.interview.simulator.challenge.entity.ChallengeType;
+import com.interview.simulator.challenge.entity.ContentStatus;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
 import com.interview.simulator.challenge.repository.ChallengeRepository;
 import com.interview.simulator.exception.ApiException;
@@ -81,10 +82,10 @@ class ProfileServiceTest {
         when(profileRepository.findByActiveTrueOrderByNameAsc()).thenReturn(List.of(
                 profile(1L, "NINETEEN", "Nineteen", 0, true, true),
                 profile(2L, "TWENTY", "Twenty", 1, true, true)));
-        when(challengeRepository.countValidatedQuestionsByDifficultyAndCategory(1L))
-                .thenReturn(List.<Object[]>of(new Object[]{DifficultyLevel.JUNIOR, "Java", 19L}));
-        when(challengeRepository.countValidatedQuestionsByDifficultyAndCategory(2L))
-                .thenReturn(List.<Object[]>of(new Object[]{DifficultyLevel.JUNIOR, "Java", 20L}));
+        when(challengeRepository.countCoverageByCategory(1L, DifficultyLevel.JUNIOR, null, ContentStatus.VALIDATED))
+                .thenReturn(List.<Object[]>of(coverageRow(1L, "Nineteen", "Java", 19L)));
+        when(challengeRepository.countCoverageByCategory(2L, DifficultyLevel.JUNIOR, null, ContentStatus.VALIDATED))
+                .thenReturn(List.<Object[]>of(coverageRow(2L, "Twenty", "Java", 20L)));
 
         List<ProfileResponse> responses = service.getActiveProfiles();
 
@@ -118,8 +119,7 @@ class ProfileServiceTest {
         List<ProfileResponse> responses = service.getActiveProfiles();
 
         assertFalse(responses.get(0).available());
-        verify(challengeRepository, never())
-                .countValidatedQuestionsByDifficultyAndCategory(1L);
+        verifyNoInteractions(challengeRepository);
     }
 
     @Test
@@ -174,13 +174,37 @@ class ProfileServiceTest {
                 position(2L, 1, DifficultyLevel.JUNIOR, "Java")));
         when(profileRepository.findByActiveTrueOrderByNameAsc()).thenReturn(List.of(
                 profile(2L, "DATA", "Data", 0, true, true)));
-        when(challengeRepository.countValidatedQuestionsByDifficultyAndCategory(2L))
-                .thenReturn(List.<Object[]>of(new Object[]{DifficultyLevel.JUNIOR, "Java", 19L}));
+        when(challengeRepository.countCoverageByCategory(2L, DifficultyLevel.JUNIOR, null, ContentStatus.VALIDATED))
+                .thenReturn(List.<Object[]>of(coverageRow(2L, "Data", "Java", 19L)));
 
         List<ProfileResponse> responses = service.getActiveProfiles();
 
         assertEquals(1, responses.size());
         assertFalse(responses.get(0).available());
+    }
+
+    @Test
+    void architectureScenariosCountOncePerScenario() {
+        ProfileService service = service(true);
+        when(profilePlacementPositionRepository.findAll()).thenReturn(List.of(
+                position(2L, 1, DifficultyLevel.JUNIOR, "Cloud")));
+        when(profileRepository.findByActiveTrueOrderByNameAsc()).thenReturn(List.of(
+                profile(2L, "CLOUD", "Cloud", 0, true, true)));
+        when(challengeRepository.countCoverageByCategory(2L, DifficultyLevel.JUNIOR, null, ContentStatus.VALIDATED))
+                .thenReturn(List.<Object[]>of(coverageRow(2L, "Cloud", "Cloud", 19L)));
+        when(challengeRepository.countArchitectureCoverageByCategory(
+                2L, DifficultyLevel.JUNIOR, ContentStatus.VALIDATED))
+                .thenReturn(List.<Object[]>of(new Object[]{
+                        2L, "Cloud", DifficultyLevel.JUNIOR, ChallengeType.ARCHITECTURE, 11L, "Cloud", 1L}));
+
+        List<ProfileResponse> responses = service.getActiveProfiles();
+
+        assertTrue(responses.get(0).available());
+    }
+
+    private Object[] coverageRow(Long profileId, String profileName, String category, long count) {
+        return new Object[]{profileId, profileName, DifficultyLevel.JUNIOR,
+                ChallengeType.SITUATIONAL_QCM, 10L, category, count};
     }
 
     @Test
@@ -259,6 +283,7 @@ class ProfileServiceTest {
                 profileRepository,
                 profilePlacementPositionRepository,
                 challengeRepository,
+                new ProfileCoverageService(challengeRepository),
                 multiEnabled,
                 20);
     }
