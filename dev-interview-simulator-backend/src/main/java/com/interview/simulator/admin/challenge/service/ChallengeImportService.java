@@ -412,6 +412,16 @@ public class ChallengeImportService {
         if (!inactive.isEmpty()) {
             return Relations.error("Profil(s) inactif(s) : " + String.join(", ", inactive));
         }
+        List<String> disallowedTypes = profiles.stream()
+                .filter(profile -> !Profile.allowsType(profile, question.type()))
+                .map(Profile::getCode)
+                .sorted()
+                .toList();
+        if (!disallowedTypes.isEmpty()) {
+            return Relations.error("Question #" + index + " : le type " + question.type()
+                    + " n'est pas autorisé pour le(s) profil(s) : "
+                    + String.join(", ", disallowedTypes) + ".");
+        }
         return new Relations(categories, skills, profiles, null);
     }
 

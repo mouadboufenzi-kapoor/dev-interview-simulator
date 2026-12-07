@@ -15,12 +15,14 @@ import com.interview.simulator.category.entity.Category;
 import com.interview.simulator.category.repository.CategoryRepository;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
+import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.profile.entity.Profile;
 import com.interview.simulator.profile.repository.ProfileRepository;
 import com.interview.simulator.skill.entity.Skill;
 import com.interview.simulator.skill.repository.SkillRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 
 import java.util.List;
 import java.util.Set;
@@ -29,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -213,6 +216,19 @@ class AssistedPromptServiceTest {
         assertFalse(prompt.contains("équipe de développement"));
         assertTrue(prompt.contains("Un problème concret rencontré dans un contexte professionnel réaliste."));
         assertTrue(prompt.contains("Profils destinataires (codes exacts) : DEVOPS_CLOUD."));
+    }
+
+    @Test
+    void prompt_TypeNonAutoriseParLeProfil_EstRefuse() {
+        Profile restrictive = profile(4L, "TEST", "Test", "Profil de test.");
+        when(restrictive.getAllowedTypes()).thenReturn(Set.of(ChallengeType.CODE_REVIEW));
+        when(profileRepository.findAllById(any())).thenReturn(List.of(restrictive));
+
+        ApiException exception = assertThrows(ApiException.class,
+                () -> service.buildPrompt(request(ChallengeType.SITUATIONAL_QCM)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+        assertTrue(exception.getMessage().contains("TEST"));
     }
 
     @Test

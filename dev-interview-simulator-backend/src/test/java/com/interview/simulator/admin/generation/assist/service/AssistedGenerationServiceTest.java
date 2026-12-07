@@ -1,6 +1,7 @@
 package com.interview.simulator.admin.generation.assist.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.challenge.repository.InterviewScenarioRepository;
 import com.interview.simulator.challenge.entity.ContentStatus;
 import com.interview.simulator.admin.challenge.dto.ChallengeImportReport;
@@ -371,6 +372,24 @@ class AssistedGenerationServiceTest {
         assertEquals(0, report.planned().created());
         assertTrue(report.errors().get(0).reason()
                 .contains("Question #0 : aucun des profils demandés (DEVELOPER)"));
+    }
+
+    @Test
+    void analyze_TypeNotAllowedForProfile_IsReportedAsError() {
+        when(categoryRepository.findByNameIn(any())).thenReturn(Set.of(new Category("Java", null)));
+        when(skillRepository.findByNameIn(any())).thenReturn(Set.of(new Skill("Tests unitaires", null)));
+        Profile tester = profile(3L, "TEST");
+        when(tester.getAllowedTypes()).thenReturn(Set.of(ChallengeType.CODE_REVIEW));
+        when(profileRepository.findByCodeIn(any())).thenReturn(Set.of(tester));
+        when(profileRepository.findAllById(Set.of(3L))).thenReturn(List.of(tester));
+        String json = qcmQuestionJson("""
+                "categories":["Java"],"skills":["Tests unitaires"],"profiles":["TEST"]""");
+
+        AssistedAnalysisResponse response = service(importService()).analyze(json, Set.of(3L));
+
+        assertEquals(1, response.errors());
+        assertTrue(response.questions().get(0).reason().contains("SITUATIONAL_QCM"));
+        assertTrue(response.questions().get(0).reason().contains("TEST"));
     }
 
     @Test

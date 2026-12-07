@@ -4,6 +4,12 @@ export type ChallengeType =
   | 'CODE_REVIEW'
   | 'ARCHITECTURE'
   | 'SEQUENTIAL_REASONING';
+export const SETUP_MODES: ChallengeType[] = [
+  'SITUATIONAL_QCM',
+  'CODE_REVIEW',
+  'ARCHITECTURE',
+  'SEQUENTIAL_REASONING',
+];
 export type SelectionType = 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE';
 export type DifficultyLevel = 'JUNIOR' | 'INTERMEDIATE' | 'ADVANCED';
 export type SimulationStatus = 'IN_PROGRESS' | 'COMPLETED' | 'ABANDONED';

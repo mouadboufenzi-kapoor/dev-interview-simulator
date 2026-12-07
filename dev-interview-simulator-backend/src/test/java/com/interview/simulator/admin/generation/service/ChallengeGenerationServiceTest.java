@@ -171,6 +171,23 @@ class ChallengeGenerationServiceTest {
     }
 
     @Test
+    void generate_ShouldRejectTypeNotAllowedForSelectedProfileBeforeCallingProvider() {
+        Profile tester = new Profile("TEST", "Test", null);
+        tester.getAllowedTypes().add(ChallengeType.CODE_REVIEW);
+        when(geminiGenerationClient.isConfigured()).thenReturn(true);
+        when(categoryRepository.findAllById(Set.of(1L))).thenReturn(List.of(new Category("Java", null)));
+        when(skillRepository.findAllById(Set.of(2L))).thenReturn(List.of(new Skill("Spring", null)));
+        when(profileRepository.findAllById(Set.of(3L))).thenReturn(List.of(tester));
+
+        ApiException exception = assertThrows(ApiException.class,
+                () -> challengeGenerationService.generate(request(1, null, null, Set.of(3L))));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+        assertTrue(exception.getMessage().contains("TEST"));
+        verify(geminiGenerationClient, never()).generateText(anyString());
+    }
+
+    @Test
     void generate_ShouldRejectMissingCategoryOrSkillBeforeCallingProvider() {
         when(geminiGenerationClient.isConfigured()).thenReturn(true);
 

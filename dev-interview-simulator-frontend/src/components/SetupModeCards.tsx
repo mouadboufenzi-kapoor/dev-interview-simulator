@@ -41,38 +41,46 @@ const MODES: ModeCardConfig[] = [
 interface Props {
   selectedMode: ChallengeType;
   onSelect: (mode: ChallengeType) => void;
+  allowedTypes?: string[];
 }
 
-export const SetupModeCards = ({ selectedMode, onSelect }: Props) => (
-  <div className="grid grid-cols-2 gap-2 text-left sm:gap-3 lg:auto-rows-fr">
-    {MODES.map((mode) => {
-      const isSelected = selectedMode === mode.id;
+export const SetupModeCards = ({ selectedMode, onSelect, allowedTypes }: Props) => {
+  const filteredModes = allowedTypes && allowedTypes.length > 0
+    ? MODES.filter((mode) => allowedTypes.includes(mode.id))
+    : MODES;
+  const visibleModes = filteredModes.length > 0 ? filteredModes : MODES;
 
-      return (
-        <button
-          key={mode.id}
-          type="button"
-          onClick={() => onSelect(mode.id)}
-          aria-pressed={isSelected}
-          className={`group relative flex min-h-[84px] w-full cursor-pointer select-none flex-col justify-between rounded border-2 px-3 py-3.5 text-left transition-all duration-150 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:min-h-[104px] sm:p-5 ${
-            isSelected
-              ? 'border-accent bg-card shadow-[3px_3px_0_var(--color-accent)]'
-              : 'border-border bg-card hover:border-brand hover:shadow-card'
-          }`}
-        >
-          <div className="space-y-1">
-              <h3 className="font-serif text-[16px] font-bold leading-tight text-text sm:text-xl">
-                {mode.title}
-              </h3>
-              <p className="text-[13px] text-muted leading-tight sm:text-sm sm:leading-relaxed lg:hidden">
-                {mode.description}
-              </p>
-              <p className="hidden text-[13px] leading-[1.5] text-muted lg:block">
-                {mode.longDescription}
-              </p>
-          </div>
-        </button>
-      );
-    })}
-  </div>
-);
+  return (
+    <div className="grid grid-cols-2 gap-2 text-left sm:gap-3 lg:auto-rows-fr">
+      {visibleModes.map((mode) => {
+        const isSelected = selectedMode === mode.id;
+
+        return (
+          <button
+            key={mode.id}
+            type="button"
+            onClick={() => onSelect(mode.id)}
+            aria-pressed={isSelected}
+            className={`group relative flex min-h-[84px] w-full cursor-pointer select-none flex-col justify-between rounded border-2 px-3 py-3.5 text-left transition-all duration-150 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:min-h-[104px] sm:p-5 ${
+              isSelected
+                ? 'border-accent bg-card shadow-[3px_3px_0_var(--color-accent)]'
+                : 'border-border bg-card hover:border-brand hover:shadow-card'
+            }`}
+          >
+            <div className="space-y-1">
+                <h3 className="font-serif text-[16px] font-bold leading-tight text-text sm:text-xl">
+                  {mode.title}
+                </h3>
+                <p className="text-[13px] text-muted leading-tight sm:text-sm sm:leading-relaxed lg:hidden">
+                  {mode.description}
+                </p>
+                <p className="hidden text-[13px] leading-[1.5] text-muted lg:block">
+                  {mode.longDescription}
+                </p>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+};

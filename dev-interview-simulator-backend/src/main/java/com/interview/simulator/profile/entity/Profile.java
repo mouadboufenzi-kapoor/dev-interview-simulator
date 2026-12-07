@@ -85,6 +85,10 @@ public class Profile {
     public String getGenerationGuidelines() { return generationGuidelines; }
     public void setGenerationGuidelines(String generationGuidelines) { this.generationGuidelines = generationGuidelines; }
     public Set<ChallengeType> getAllowedTypes() { return allowedTypes; }
+    public static boolean allowsType(Profile profile, ChallengeType type) {
+        Set<ChallengeType> allowed = profile.getAllowedTypes();
+        return allowed == null || allowed.isEmpty() || allowed.contains(type);
+    }
     public void setAllowedTypes(Set<ChallengeType> allowedTypes) { this.allowedTypes = allowedTypes; }
     public Set<Category> getCategories() { return categories; }
     public void setCategories(Set<Category> categories) { this.categories = categories; }

@@ -30,6 +30,7 @@ interface Props {
   onSelectDifficulty: (difficulty: DifficultyLevel) => void;
   topics: TopicsProps;
   onBack: () => void;
+  allowedTypes?: string[];
 }
 
 const DIFFICULTIES: { id: DifficultyLevel; label: string }[] = [
@@ -57,6 +58,7 @@ export const SetupConfigStep = ({
   onSelectDifficulty,
   topics,
   onBack,
+  allowedTypes,
 }: Props) => {
   const selectedTechnologyNames = [
     ...topics.categories
@@ -133,6 +135,7 @@ export const SetupConfigStep = ({
                   trackEvent('config_mode_selected', { mode });
                   onSelectMode(mode);
                 }}
+                allowedTypes={allowedTypes}
               />
             </div>
 

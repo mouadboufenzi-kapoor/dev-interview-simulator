@@ -6,6 +6,7 @@ import type {
   Skill,
   StartSimulationRequest,
 } from '../types';
+import { SETUP_MODES } from '../types';
 import { simulationApi } from '../api/simulationApi';
 import { trackEvent } from '../api/events';
 import { SetupProfileStep } from './SetupProfileStep';
@@ -27,6 +28,7 @@ interface Props {
   activeProfileId?: number;
   activeProfileCode?: string;
   profiles: Profile[];
+  allowedTypes?: string[];
   onSelectProfile: (profile: ActiveProfile) => boolean | Promise<boolean>;
   profilesReady: boolean;
   onBack: () => void;
@@ -45,6 +47,7 @@ export const SetupScreen = ({
   activeProfileId,
   activeProfileCode,
   profiles,
+  allowedTypes,
   onSelectProfile,
   profilesReady,
   onBack,
@@ -73,6 +76,12 @@ export const SetupScreen = ({
     if (initialDifficulty || difficultyTouched || !accountDifficulty) return;
     setSelectedDifficulty(accountDifficulty);
   }, [accountDifficulty, initialDifficulty, difficultyTouched]);
+
+  const modeAllowed = !allowedTypes || allowedTypes.length === 0
+    || allowedTypes.includes(selectedMode);
+  const effectiveMode = modeAllowed
+    ? selectedMode
+    : SETUP_MODES.find((mode) => allowedTypes?.includes(mode)) ?? selectedMode;
 
   useEffect(() => {
     if (!profilesReady) return;
@@ -138,7 +147,7 @@ export const SetupScreen = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onStart({
-      mode: selectedMode,
+      mode: effectiveMode,
       difficulty: selectedDifficulty,
       categoryIds: selectedCategoryIds.length > 0 ? selectedCategoryIds : undefined,
       skillIds: selectedSkillIds.length > 0 ? selectedSkillIds : undefined,
@@ -211,8 +220,9 @@ export const SetupScreen = ({
       loading={loading}
       onSubmit={handleSubmit}
       onBack={handleBackToHome}
-      selectedMode={selectedMode}
+      selectedMode={effectiveMode}
       onSelectMode={setSelectedMode}
+      allowedTypes={allowedTypes}
       selectedDifficulty={selectedDifficulty}
       onSelectDifficulty={(difficulty) => {
         setDifficultyTouched(true);

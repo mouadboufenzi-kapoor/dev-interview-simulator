@@ -7,7 +7,7 @@ import { IconButton } from './common/IconButton';
 import { Badge } from './common/Badge';
 import { Plus, Edit2 } from 'lucide-react';
 
-const ALL_TYPES = ['SITUATIONAL_QCM', 'PROBLEM_SOLVING', 'CODE_REVIEW', 'ARCHITECTURE'];
+const ALL_TYPES = ['SITUATIONAL_QCM', 'PROBLEM_SOLVING', 'CODE_REVIEW', 'ARCHITECTURE', 'SEQUENTIAL_REASONING'];
 const FROZEN_PROFILE_CODES = ['DEVELOPER', 'DEVOPS_CLOUD'];
 
 const emptyForm = { code: '', name: '', description: '', allowedTypes: [] as string[] };

@@ -715,6 +715,7 @@ export default function App() {
               isGuest={user === null}
               activeProfileId={activeProfile?.id}
               activeProfileCode={activeProfile?.code}
+              allowedTypes={profiles.find((profile) => profile.id === activeProfile?.id)?.allowedTypes}
               profiles={profiles}
               onSelectProfile={handleSelectProfile}
               profilesReady={profilesReady}

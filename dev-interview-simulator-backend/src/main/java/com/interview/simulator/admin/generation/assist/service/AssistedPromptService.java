@@ -81,6 +81,16 @@ public class AssistedPromptService {
         List<Skill> skills = requireSkills(request.skillIds());
         List<String> skillNames = skills.stream().map(Skill::getName).toList();
         List<Profile> profiles = requireProfiles(request.profileIds());
+        List<String> disallowedTypes = profiles.stream()
+                .filter(profile -> !Profile.allowsType(profile, request.type()))
+                .map(Profile::getCode)
+                .sorted()
+                .toList();
+        if (!disallowedTypes.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Le type " + request.type() + " n'est pas autorisé pour le(s) profil(s) : "
+                            + String.join(", ", disallowedTypes) + ".");
+        }
         List<String> profileCodes = profiles.stream().map(Profile::getCode).toList();
         boolean developerPrompt = ProfilePromptDomain.isDeveloperOnly(profiles);
         String profileDomain = developerPrompt || profiles.isEmpty()

@@ -123,6 +123,10 @@ public class SimulationService {
         Profile profile = resolveProfile(request.profileId());
 
         boolean placement = Boolean.TRUE.equals(request.placement());
+        if (!placement && !Profile.allowsType(profile, request.mode())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Le mode demandé n'est pas autorisé pour le profil " + profile.getName() + ".");
+        }
         if (placement) {
             matchingChallenges = buildPlacementChallenges(profile, request.excludeChallengeIds());
         } else if (request.mode() == ChallengeType.ARCHITECTURE) {

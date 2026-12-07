@@ -355,6 +355,51 @@ class SimulationServiceTest {
     }
 
     @Test
+    void startSimulationRejectsModeNotAllowedForProfile() {
+        User user = new User("guest", "guest@example.test");
+        Profile tester = new Profile("TEST", "Test", null);
+        ReflectionTestUtils.setField(tester, "id", 9L);
+        tester.getAllowedTypes().add(ChallengeType.SITUATIONAL_QCM);
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
+        when(profileRepository.findById(9L)).thenReturn(Optional.of(tester));
+
+        ApiException exception = assertThrows(ApiException.class,
+            () -> simulationService.startSimulation(new StartSimulationRequest(
+                ChallengeType.CODE_REVIEW, DifficultyLevel.JUNIOR, 9L,
+                Set.of(), Set.of(), null, false)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+        assertTrue(exception.getMessage().contains("Test"));
+        verify(challengeRepository, never()).findMatchingChallenges(
+            any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void placementIgnoresAllowedTypesRestriction() {
+        User user = new User("guest", "guest@example.test");
+        Profile developer = new Profile("DEVELOPER", "Développeur", null);
+        ReflectionTestUtils.setField(developer, "id", 1L);
+        developer.getAllowedTypes().add(ChallengeType.SITUATIONAL_QCM);
+        Challenge review = placementChallenge(104L, "Spring review",
+            ChallengeType.CODE_REVIEW, DifficultyLevel.INTERMEDIATE, "Spring Boot");
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
+        when(profileRepository.findByCode("DEVELOPER")).thenReturn(Optional.of(developer));
+        stubPositions(developer, List.of(placementPosition(1,
+            DifficultyLevel.INTERMEDIATE, ChallengeType.CODE_REVIEW, "Spring Boot")));
+        when(challengeRepository.findPlacementFallbackCandidates(
+            developer, ChallengeType.CODE_REVIEW, DifficultyLevel.INTERMEDIATE,
+            Set.of("Spring Boot"))).thenReturn(List.of(review));
+        stubSimulationSave(46L);
+
+        SimulationResponse response = simulationService.startSimulation(new StartSimulationRequest(
+            ChallengeType.SITUATIONAL_QCM, null, null,
+            Set.of(), Set.of(), null, true));
+
+        assertEquals(List.of(104L), response.challenges().stream()
+            .map(challenge -> challenge.challengeId()).toList());
+    }
+
+    @Test
     void simulationWithoutProfileIdUsesDeveloperProfile() {
         User user = new User("guest", "guest@example.test");
         Profile developer = stubDefaultProfile();

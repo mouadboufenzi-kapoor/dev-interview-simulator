@@ -260,6 +260,16 @@ public class ChallengeGenerationService {
         if (!inactive.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Profil(s) inactif(s) : " + String.join(", ", inactive));
         }
+        List<String> disallowedTypes = profiles.stream()
+                .filter(profile -> !Profile.allowsType(profile, request.type()))
+                .map(Profile::getCode)
+                .sorted()
+                .toList();
+        if (!disallowedTypes.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Le type " + request.type() + " n'est pas autorisé pour le(s) profil(s) : "
+                            + String.join(", ", disallowedTypes) + ".");
+        }
         List<Profile> sortedProfiles = profiles.stream()
                 .sorted(Comparator.comparing(Profile::getCode))
                 .toList();

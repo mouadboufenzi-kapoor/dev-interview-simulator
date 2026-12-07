@@ -14,6 +14,7 @@ import com.interview.simulator.challenge.repository.ChallengeRepository;
 import com.interview.simulator.challenge.repository.InterviewScenarioRepository;
 import com.interview.simulator.challenge.service.ChallengeIdentityService;
 import com.interview.simulator.exception.ApiException;
+import com.interview.simulator.profile.entity.Profile;
 import com.interview.simulator.profile.repository.ProfileRepository;
 import com.interview.simulator.skill.entity.Skill;
 import com.interview.simulator.skill.repository.SkillRepository;
@@ -164,6 +165,42 @@ class AdminChallengeServiceTest {
     }
 
     @Test
+    void create_TypeNotAllowedForProfile_ShouldThrowBadRequest() {
+        Profile tester = new Profile("TEST", "Test", null);
+        ReflectionTestUtils.setField(tester, "id", 3L);
+        tester.getAllowedTypes().add(ChallengeType.CODE_REVIEW);
+        when(profileRepository.findAllById(Set.of(3L))).thenReturn(List.of(tester));
+
+        ApiException exception = assertThrows(ApiException.class,
+                () -> adminChallengeService.create(
+                        request(ChallengeType.SITUATIONAL_QCM, 90, Set.of(3L))));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+        assertTrue(exception.getMessage().contains("TEST"));
+        verify(challengeRepository, never()).save(any(Challenge.class));
+    }
+
+    @Test
+    void update_UnchangedTypeAndProfiles_SkipsAllowedTypeCheck() {
+        Challenge existing = challengeWithId(9L, "Question restreinte");
+        Profile tester = new Profile("TEST", "Test", null);
+        ReflectionTestUtils.setField(tester, "id", 3L);
+        tester.getAllowedTypes().add(ChallengeType.CODE_REVIEW);
+        existing.getProfiles().add(tester);
+        when(challengeRepository.findById(9L)).thenReturn(Optional.of(existing));
+        when(profileRepository.findAllById(Set.of(3L))).thenReturn(List.of(tester));
+        when(challengeIdentityService.contentHash(any(Challenge.class))).thenReturn("hash-inchange");
+        when(challengeRepository.findByContentHash("hash-inchange")).thenReturn(List.of(existing));
+        when(challengeRepository.save(existing)).thenReturn(existing);
+
+        AdminChallengeResponse response = adminChallengeService.update(9L,
+                request(ChallengeType.SITUATIONAL_QCM, 90, Set.of(3L)));
+
+        assertNotNull(response);
+        verify(challengeRepository, times(1)).save(existing);
+    }
+
+    @Test
     void create_DraftWithoutCategoryAndSkill_ShouldSucceed() {
         when(challengeIdentityService.contentHash(any(Challenge.class))).thenReturn("hash-brouillon");
         when(challengeRepository.findByContentHash("hash-brouillon")).thenReturn(List.of());
@@ -204,6 +241,13 @@ class AdminChallengeServiceTest {
     }
 
     private AdminChallengeRequest request(ChallengeType type, Integer estimatedTimeSeconds) {
+        return request(type, estimatedTimeSeconds, Set.of());
+    }
+
+    private AdminChallengeRequest request(
+            ChallengeType type,
+            Integer estimatedTimeSeconds,
+            Set<Long> profileIds) {
         AdminChallengeOptionRequest correct = new AdminChallengeOptionRequest(
                 null, "Bonne réponse", true, null, null, 0);
         AdminChallengeOptionRequest wrong = new AdminChallengeOptionRequest(
@@ -226,7 +270,7 @@ class AdminChallengeServiceTest {
                 10,
                 Set.of(),
                 Set.of(),
-                Set.of(),
+                profileIds,
                 List.of(correct, wrong));
     }
 }
