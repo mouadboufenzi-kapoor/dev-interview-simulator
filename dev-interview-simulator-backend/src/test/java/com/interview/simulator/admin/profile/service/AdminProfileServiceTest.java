@@ -153,6 +153,19 @@ class AdminProfileServiceTest {
         assertEquals("DATA_PLUS", response.code());
     }
 
+    @Test
+    void putKeepsGenerationGuidelines() {
+        Profile devops = profile(2L, "DEVOPS_CLOUD", "DevOps & Cloud");
+        devops.setGenerationGuidelines("Consigne conservée.");
+        when(profileRepository.findById(2L)).thenReturn(Optional.of(devops));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service().update(2L, request("DEVOPS_CLOUD", "DevOps & Cloud", null));
+
+        assertEquals("Consigne conservée.", devops.getGenerationGuidelines());
+    }
+
     private AdminProfileService service() {
         return new AdminProfileService(profileRepository);
     }

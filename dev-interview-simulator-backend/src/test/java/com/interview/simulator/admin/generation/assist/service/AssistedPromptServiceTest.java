@@ -231,6 +231,26 @@ class AssistedPromptServiceTest {
     }
 
     @Test
+    void prompt_ConsignesDuProfil_AjouteesQuandNonVides() {
+        Profile devops = devopsProfile();
+        when(devops.getGenerationGuidelines()).thenReturn("Commande de base au niveau Junior.");
+        when(profileRepository.findAllById(any())).thenReturn(List.of(devops));
+
+        String prompt = service.buildPrompt(new AssistedPromptRequest(
+                Set.of(5L), Set.of(1L, 2L), Set.of(3L),
+                DifficultyLevel.INTERMEDIATE, ChallengeType.SITUATIONAL_QCM, 5, null));
+
+        assertTrue(prompt.contains("Consignes spécifiques au profil :\nCommande de base au niveau Junior."));
+    }
+
+    @Test
+    void prompt_Developer_SansBlocDeConsignes() {
+        String prompt = service.buildPrompt(request(ChallengeType.SITUATIONAL_QCM));
+
+        assertFalse(prompt.contains("Consignes spécifiques au profil"));
+    }
+
+    @Test
     void prompt_SelectionMixte_ReunitLesNomsEtDescriptions() {
         Profile dev = profile(4L, "DEVELOPER", "Développeur",
                 "Conception et développement d'applications logicielles.");

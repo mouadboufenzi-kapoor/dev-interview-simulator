@@ -36,6 +36,9 @@ public class Profile {
     @Column(nullable = false)
     private boolean announced;
 
+    @Column(name = "generation_guidelines", columnDefinition = "TEXT")
+    private String generationGuidelines;
+
     /**
      * Types de challenges autorisés pour ce profil.
      * Vide = aucun type restreint (tous les types sont autorisés, comportement historique).
@@ -68,6 +71,8 @@ public class Profile {
     public void setDisplayOrder(int displayOrder) { this.displayOrder = displayOrder; }
     public boolean isAnnounced() { return announced; }
     public void setAnnounced(boolean announced) { this.announced = announced; }
+    public String getGenerationGuidelines() { return generationGuidelines; }
+    public void setGenerationGuidelines(String generationGuidelines) { this.generationGuidelines = generationGuidelines; }
     public Set<ChallengeType> getAllowedTypes() { return allowedTypes; }
     public void setAllowedTypes(Set<ChallengeType> allowedTypes) { this.allowedTypes = allowedTypes; }
 

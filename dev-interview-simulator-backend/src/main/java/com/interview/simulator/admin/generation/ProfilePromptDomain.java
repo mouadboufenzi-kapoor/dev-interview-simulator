@@ -25,6 +25,15 @@ public final class ProfilePromptDomain {
                 .collect(Collectors.joining("\n"));
     }
 
+    public static String guidelines(Collection<Profile> profiles) {
+        String guidelines = profiles.stream()
+                .sorted(Comparator.comparing(Profile::getCode))
+                .map(Profile::getGenerationGuidelines)
+                .filter(value -> value != null && !value.isBlank())
+                .collect(Collectors.joining("\n"));
+        return guidelines.isEmpty() ? null : guidelines;
+    }
+
     private static String line(Profile profile) {
         String description = profile.getDescription();
         return description == null || description.isBlank()

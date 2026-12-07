@@ -271,7 +271,8 @@ public class ChallengeGenerationService {
                 developerProfile,
                 developerProfile || sortedProfiles.isEmpty()
                         ? null
-                        : ProfilePromptDomain.describe(sortedProfiles));
+                        : ProfilePromptDomain.describe(sortedProfiles),
+                ProfilePromptDomain.guidelines(sortedProfiles));
     }
 
     private void requireGenerationTaxonomy(Relations relations) {
@@ -313,6 +314,10 @@ public class ChallengeGenerationService {
             prompt.append("Domaine professionnel du lot (nom — description) :\n")
                     .append(relations.profileDomain()).append('\n')
                     .append("- Chaque question reste dans ce domaine : vocabulaire, situations, exemples et options s'y rapportent.\n");
+        }
+        if (relations.profileGuidelines() != null) {
+            prompt.append("Consignes spécifiques au profil :\n")
+                    .append(relations.profileGuidelines()).append('\n');
         }
         prompt.append(typeRules(request.type()));
         prompt.append(ChallengeTimePolicy.promptRule(request.type()));
@@ -681,7 +686,8 @@ public class ChallengeGenerationService {
             Map<String, String> skillDescriptions,
             Set<String> profileCodes,
             boolean developerProfile,
-            String profileDomain) {
+            String profileDomain,
+            String profileGuidelines) {
     }
 
     private record ResolvedTaxonomy(Set<String> categoryNames, Set<String> skillNames) {

@@ -85,6 +85,7 @@ public class AssistedPromptService {
         String profileDomain = developerPrompt || profiles.isEmpty()
                 ? null
                 : ProfilePromptDomain.describe(profiles);
+        String profileGuidelines = ProfilePromptDomain.guidelines(profiles);
 
         StringBuilder prompt = new StringBuilder();
         prompt.append("Tu prépares un lot de questions pour InterviewLab, une plateforme de préparation aux entretiens techniques. Réponds UNIQUEMENT avec un objet JSON de forme {\"questions\": [...]} : ni texte avant ou après, ni balises markdown, ni commentaire.\n\n");
@@ -108,6 +109,10 @@ public class AssistedPromptService {
             prompt.append("Domaine professionnel du lot (nom — description) :\n");
             prompt.append(profileDomain).append('\n');
             prompt.append("- Chaque question reste dans ce domaine : vocabulaire, situations, exemples et options s'y rapportent.\n");
+        }
+        if (profileGuidelines != null) {
+            prompt.append("Consignes spécifiques au profil :\n");
+            prompt.append(profileGuidelines).append('\n');
         }
         prompt.append("\nTaxonomie :\n");
         prompt.append("- Une catégorie = le sujet technique de la question ; une compétence = la capacité que la question évalue.\n");
