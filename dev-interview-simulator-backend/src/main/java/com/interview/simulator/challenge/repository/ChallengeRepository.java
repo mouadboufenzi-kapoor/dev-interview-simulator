@@ -238,6 +238,18 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
     long countByScenarioId(Long scenarioId);
 
     @Query("""
+        SELECT DISTINCT c FROM Challenge c
+        JOIN c.profiles p
+        WHERE p.code IN :codes
+          AND c.status = :status
+        ORDER BY c.id
+    """)
+    List<Challenge> findForExport(
+        @Param("codes") Collection<String> codes,
+        @Param("status") ContentStatus status
+    );
+
+    @Query("""
         SELECT c FROM Challenge c
         WHERE (
             LOWER(c.title) LIKE LOWER(CONCAT('%', :search, '%'))

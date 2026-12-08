@@ -90,7 +90,15 @@ public class ChallengeImportService {
     }
 
     public ChallengeImportReport importQuestions(MultipartFile file, ContentStatus status, boolean dryRun) {
-        return importQuestions(parseQuestions(file), status, dryRun);
+        return importQuestions(file, status, dryRun, false);
+    }
+
+    public ChallengeImportReport importQuestions(
+            MultipartFile file,
+            ContentStatus status,
+            boolean dryRun,
+            boolean allowInactiveProfiles) {
+        return importQuestions(parseQuestions(file), status, dryRun, Set.of(), allowInactiveProfiles);
     }
 
     public ChallengeImportReport importQuestions(List<ImportedQuestion> questions, ContentStatus status, boolean dryRun) {
@@ -102,6 +110,15 @@ public class ChallengeImportService {
             ContentStatus status,
             boolean dryRun,
             Set<String> requiredProfileCodes) {
+        return importQuestions(questions, status, dryRun, requiredProfileCodes, false);
+    }
+
+    public ChallengeImportReport importQuestions(
+            List<ImportedQuestion> questions,
+            ContentStatus status,
+            boolean dryRun,
+            Set<String> requiredProfileCodes,
+            boolean allowInactiveProfiles) {
         if (questions.size() > MAX_QUESTIONS_PER_FILE) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
                     "Le fichier dépasse la limite de " + MAX_QUESTIONS_PER_FILE + " questions.");
@@ -112,7 +129,8 @@ public class ChallengeImportService {
         Map<String, Integer> firstExternalIdIndex = new HashMap<>();
         for (int index = 0; index < questions.size(); index++) {
             outcomes.add(importOne(questions.get(index), index, status, dryRun,
-                    stepOrderClaims, firstExternalIdIndex, state, requiredProfileCodes));
+                    stepOrderClaims, firstExternalIdIndex, state, requiredProfileCodes,
+                    allowInactiveProfiles));
         }
         addContiguityWarnings(outcomes, dryRun, state);
         return state.toReport();
@@ -141,7 +159,8 @@ public class ChallengeImportService {
             Map<String, Integer> stepOrderClaims,
             Map<String, Integer> firstExternalIdIndex,
             ImportState state,
-            Set<String> requiredProfileCodes) {
+            Set<String> requiredProfileCodes,
+            boolean allowInactiveProfiles) {
         String label = labelOf(question);
         List<String> problems = validationProblems(question);
         problems.addAll(profileProblems(question, index, requiredProfileCodes));
@@ -152,7 +171,7 @@ public class ChallengeImportService {
             return outcome;
         }
         QuestionOutcome outcome = transactionTemplate.execute(
-                transactionStatus -> persistOne(question, index, status, dryRun, state));
+                transactionStatus -> persistOne(question, index, status, dryRun, state, allowInactiveProfiles));
         state.record(outcome, label);
         if (outcome.type() == OutcomeType.ERROR) {
             releaseStepOrderClaim(question, index, stepOrderClaims);
@@ -251,18 +270,21 @@ public class ChallengeImportService {
             int index,
             ContentStatus status,
             boolean dryRun,
-            ImportState state) {
-        String contentHash = challengeIdentityService.contentHash(toTransientChallenge(question));
+            ImportState state,
+            boolean allowInactiveProfiles) {
+        String contentHash = contentHashOf(question);
         Optional<Challenge> existing = challengeRepository.findByExternalId(question.externalId());
         if (existing.isPresent()) {
-            return updateExisting(existing.get(), question, index, contentHash, dryRun, state);
+            return updateExisting(existing.get(), question, index, contentHash, dryRun, state,
+                    allowInactiveProfiles);
         }
         List<Challenge> sameHash = challengeRepository.findByContentHash(contentHash);
         if (!sameHash.isEmpty()) {
             Challenge duplicate = sameHash.get(0);
             return QuestionOutcome.duplicate(index, duplicate.getId(), duplicate.getTitle());
         }
-        return createNew(question, index, contentHash, status, dryRun, state);
+        return createNew(question, index, contentHash, status, dryRun, state,
+                allowInactiveProfiles);
     }
 
     private QuestionOutcome updateExisting(
@@ -271,7 +293,8 @@ public class ChallengeImportService {
             int index,
             String contentHash,
             boolean dryRun,
-            ImportState state) {
+            ImportState state,
+            boolean allowInactiveProfiles) {
         List<Challenge> sameHash = challengeRepository.findByContentHash(contentHash).stream()
                 .filter(other -> !other.getId().equals(challenge.getId()))
                 .toList();
@@ -279,7 +302,7 @@ public class ChallengeImportService {
             return QuestionOutcome.error(index, "Le hash du contenu correspond déjà à la question "
                     + sameHash.get(0).getId() + " (« " + sameHash.get(0).getTitle() + " »).");
         }
-        Relations relations = resolveRelations(question, index);
+        Relations relations = resolveRelations(question, index, allowInactiveProfiles);
         if (relations.error() != null) {
             return QuestionOutcome.error(index, relations.error());
         }
@@ -311,8 +334,9 @@ public class ChallengeImportService {
             String contentHash,
             ContentStatus status,
             boolean dryRun,
-            ImportState state) {
-        Relations relations = resolveRelations(question, index);
+            ImportState state,
+            boolean allowInactiveProfiles) {
+        Relations relations = resolveRelations(question, index, allowInactiveProfiles);
         if (relations.error() != null) {
             return QuestionOutcome.error(index, relations.error());
         }
@@ -377,7 +401,10 @@ public class ChallengeImportService {
         return question.type() == ChallengeType.ARCHITECTURE ? question.scenario() : null;
     }
 
-    private Relations resolveRelations(ImportedQuestion question, int index) {
+    private Relations resolveRelations(
+            ImportedQuestion question,
+            int index,
+            boolean allowInactiveProfiles) {
         Set<String> categoryNames = question.categories() == null ? Set.of() : question.categories();
         Set<String> skillNames = question.skills() == null ? Set.of() : question.skills();
         Set<String> profileCodes = question.profiles() == null ? Set.of() : question.profiles();
@@ -402,15 +429,17 @@ public class ChallengeImportService {
         if (profiles.size() != profileCodes.size()) {
             return Relations.error(unknownValuesMessage(index, "Profil(s) inconnu(s)",
                     missingValues(profileCodes, profiles.stream().map(Profile::getCode).collect(Collectors.toSet())),
-                    allowedProfileCodes()));
+                    allowedProfileCodes(allowInactiveProfiles)));
         }
-        List<String> inactive = profiles.stream()
-                .filter(profile -> !profile.isActive())
-                .map(Profile::getCode)
-                .sorted()
-                .toList();
-        if (!inactive.isEmpty()) {
-            return Relations.error("Profil(s) inactif(s) : " + String.join(", ", inactive));
+        if (!allowInactiveProfiles) {
+            List<String> inactive = profiles.stream()
+                    .filter(profile -> !profile.isActive())
+                    .map(Profile::getCode)
+                    .sorted()
+                    .toList();
+            if (!inactive.isEmpty()) {
+                return Relations.error("Profil(s) inactif(s) : " + String.join(", ", inactive));
+            }
         }
         List<String> disallowedTypes = profiles.stream()
                 .filter(profile -> !Profile.allowsType(profile, question.type()))
@@ -438,9 +467,9 @@ public class ChallengeImportService {
         return skillRepository.findAll().stream().map(Skill::getName).sorted().toList();
     }
 
-    private List<String> allowedProfileCodes() {
+    private List<String> allowedProfileCodes(boolean allowInactiveProfiles) {
         return profileRepository.findAll().stream()
-                .filter(Profile::isActive)
+                .filter(profile -> allowInactiveProfiles || profile.isActive())
                 .map(Profile::getCode)
                 .sorted()
                 .toList();
@@ -490,6 +519,22 @@ public class ChallengeImportService {
                 challenge.getOptions().add(toChallengeOption(challenge, option));
             }
         }
+    }
+
+    public List<String> importProblems(ImportedQuestion question, ContentStatus status) {
+        List<String> problems = new ArrayList<>(validationProblems(question));
+        String taxonomyProblem = ValidatedStatusValidator.violationMessage(
+                status,
+                question.categories() == null ? Set.of() : question.categories(),
+                question.skills() == null ? Set.of() : question.skills());
+        if (taxonomyProblem != null) {
+            problems.add(taxonomyProblem);
+        }
+        return problems;
+    }
+
+    public String contentHashOf(ImportedQuestion question) {
+        return challengeIdentityService.contentHash(toTransientChallenge(question));
     }
 
     private Challenge toTransientChallenge(ImportedQuestion question) {
