@@ -10,8 +10,9 @@ import { AdminChallengesContent } from './AdminChallengesContent';
 import { AdminGeneration } from './AdminGeneration';
 import { AdminCoveragePanel } from './AdminCoveragePanel';
 import { AdminUsersPanel } from './AdminUsersPanel';
+import { AdminCategoriesPanel } from './AdminCategoriesPanel';
 
-type Tab = 'stats' | 'simulations' | 'users' | 'coverage' | 'content' | 'profiles' | 'generation';
+type Tab = 'stats' | 'simulations' | 'users' | 'coverage' | 'content' | 'categories' | 'profiles' | 'generation';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'stats', label: 'Statistiques' },
@@ -19,6 +20,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'users', label: 'Utilisateurs' },
   { id: 'coverage', label: 'Couverture' },
   { id: 'content', label: 'Contenus' },
+  { id: 'categories', label: 'Catégories' },
   { id: 'profiles', label: 'Profils' },
   { id: 'generation', label: 'Génération' },
 ];
@@ -87,6 +89,8 @@ export const AdminDashboard = () => {
         <AdminUsersPanel />
       ) : tab === 'coverage' ? (
         <AdminCoveragePanel />
+      ) : tab === 'categories' ? (
+        <AdminCategoriesPanel />
       ) : tab === 'profiles' ? (
         <AdminProfilePanel />
       ) : tab === 'generation' ? (

@@ -72,6 +72,9 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
     """)
     List<Object[]> countAvailableChallengesByProfileAndDifficulty(@Param("status") ContentStatus status);
 
+    @Query("SELECT COUNT(c) FROM Challenge c JOIN c.categories category WHERE category.id = :categoryId")
+    long countByCategoryId(@Param("categoryId") Long categoryId);
+
     @Query("""
         SELECT p.id, p.code, p.name, c.difficulty, COUNT(DISTINCT sc.id)
         FROM InterviewScenario sc JOIN Challenge c ON c.scenario = sc

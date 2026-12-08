@@ -330,6 +330,42 @@ export interface AdminProfileRequest {
   generationGuidelines?: string;
 }
 
+export interface AdminCategory {
+  id: number;
+  name: string;
+  description?: string;
+  profileIds: number[];
+  challengeCount: number;
+  placementCount: number;
+}
+
+export interface AdminCategoryRequest {
+  name: string;
+  description?: string;
+  profileIds?: number[];
+}
+
+export const adminCategoryApi = {
+  getAll: async (): Promise<AdminCategory[]> => {
+    const { data } = await apiClient.get('/admin/categories');
+    return data;
+  },
+
+  create: async (request: AdminCategoryRequest): Promise<AdminCategory> => {
+    const { data } = await apiClient.post('/admin/categories', request);
+    return data;
+  },
+
+  update: async (id: number, request: AdminCategoryRequest): Promise<AdminCategory> => {
+    const { data } = await apiClient.put(`/admin/categories/${id}`, request);
+    return data;
+  },
+
+  remove: async (id: number): Promise<void> => {
+    await apiClient.delete(`/admin/categories/${id}`);
+  }
+};
+
 export const adminProfileApi = {
   getProfiles: async (): Promise<AdminProfile[]> => {
     const { data } = await apiClient.get('/admin/profiles');

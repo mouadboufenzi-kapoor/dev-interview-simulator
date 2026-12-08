@@ -11,5 +11,9 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
 
     Set<Category> findByNameIn(Set<String> names);
 
+    boolean existsByNameIgnoreCase(String name);
+
+    boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
+
     java.util.List<Category> findAllByOrderByNameAsc();
 }

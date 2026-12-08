@@ -6,9 +6,11 @@ import { fieldInputSmall, fieldLabel, panel, panelToolbar, panelForm, emptyState
 import { IconButton } from './common/IconButton';
 import { Badge } from './common/Badge';
 import { Plus, Edit2 } from 'lucide-react';
+import { Pagination } from './common/Pagination';
 
 const ALL_TYPES = ['SITUATIONAL_QCM', 'PROBLEM_SOLVING', 'CODE_REVIEW', 'ARCHITECTURE', 'SEQUENTIAL_REASONING'];
 const FROZEN_PROFILE_CODES = ['DEVELOPER', 'DEVOPS_CLOUD'];
+const PAGE_SIZE = 8;
 
 const emptyForm = {
   code: '',
@@ -28,11 +30,18 @@ export const AdminProfilePanel = () => {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
 
   const editingProfile = profiles.find(profile => profile.id === editingId);
   const codeLocked = editingProfile !== undefined && FROZEN_PROFILE_CODES.includes(editingProfile.code);
   const displaySettingsLocked = editingProfile !== undefined && editingProfile.code === 'DEVELOPER';
   const guidelinesTooLong = form.generationGuidelines.length > 2000;
+  const pageCount = Math.max(1, Math.ceil(profiles.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const visibleProfiles = profiles.slice(
+    currentPage * PAGE_SIZE,
+    currentPage * PAGE_SIZE + PAGE_SIZE
+  );
 
   const loadProfiles = async () => {
     setLoading(true);
@@ -253,7 +262,7 @@ export const AdminProfilePanel = () => {
         <div className={emptyState}>Aucun profil pour le moment.</div>
       ) : (
         <div className="divide-y divide-border-subtle">
-          {profiles.map(profile => (
+          {visibleProfiles.map(profile => (
             <div key={profile.id} className="px-6 py-4 flex items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2">
@@ -295,6 +304,15 @@ export const AdminProfilePanel = () => {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {pageCount > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-border px-4 py-4 text-xs text-ink-secondary sm:px-6">
+          <span>
+            {currentPage * PAGE_SIZE + 1}–{Math.min((currentPage + 1) * PAGE_SIZE, profiles.length)} sur {profiles.length}
+          </span>
+          <Pagination page={currentPage} pageCount={pageCount} onPageChange={setPage} />
         </div>
       )}
     </div>
