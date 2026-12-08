@@ -21,6 +21,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -232,12 +233,126 @@ class AdminProfileServiceTest {
         assertThrows(ResourceNotFoundException.class, () -> service().getCategories(99L));
     }
 
+    @Test
+    void createStoresDisplaySettingsAndGuidelines() {
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminProfileResponse response = service().create(
+                request("DATA", "Data", null, 3, true, "  Consigne  "));
+
+        assertEquals(3, response.displayOrder());
+        assertTrue(response.announced());
+        assertEquals("Consigne", response.generationGuidelines());
+    }
+
+    @Test
+    void putUpdatesDisplaySettingsAndGuidelines() {
+        Profile data = profile(2L, "DATA", "Data");
+        when(profileRepository.findById(2L)).thenReturn(Optional.of(data));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminProfileResponse response = service().update(
+                2L, request("DATA", "Data", null, 4, true, "  Nouvelle consigne  "));
+
+        assertEquals(4, response.displayOrder());
+        assertTrue(response.announced());
+        assertEquals("Nouvelle consigne", response.generationGuidelines());
+    }
+
+    @Test
+    void putNullDisplaySettingsKeepsExistingValues() {
+        Profile data = profile(2L, "DATA", "Data");
+        data.setDisplayOrder(7);
+        data.setAnnounced(true);
+        data.setGenerationGuidelines("Ancienne");
+        when(profileRepository.findById(2L)).thenReturn(Optional.of(data));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminProfileResponse response = service().update(
+                2L, request("DATA", "Data", null, null, null, null));
+
+        assertEquals(7, response.displayOrder());
+        assertTrue(response.announced());
+        assertEquals("Ancienne", response.generationGuidelines());
+    }
+
+    @Test
+    void putBlankGuidelinesClearsThem() {
+        Profile data = profile(2L, "DATA", "Data");
+        data.setGenerationGuidelines("Ancienne");
+        when(profileRepository.findById(2L)).thenReturn(Optional.of(data));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminProfileResponse response = service().update(
+                2L, request("DATA", "Data", null, null, null, "   "));
+
+        assertNull(response.generationGuidelines());
+    }
+
+    @Test
+    void putDeveloperAcceptsUnchangedDisplaySettingsAndEditableGuidelines() {
+        Profile developer = profile(1L, "DEVELOPER", "Développeur");
+        developer.setDisplayOrder(0);
+        developer.setAnnounced(false);
+        when(profileRepository.findById(1L)).thenReturn(Optional.of(developer));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminProfileResponse response = service().update(1L,
+                request("DEVELOPER", "Développeur", null, 0, false, "Consigne développeur"));
+
+        assertEquals(0, response.displayOrder());
+        assertFalse(response.announced());
+        assertEquals("Consigne développeur", response.generationGuidelines());
+    }
+
+    @Test
+    void putDeveloperDisplayOrderChangeIsRefused() {
+        Profile developer = profile(1L, "DEVELOPER", "Développeur");
+        when(profileRepository.findById(1L)).thenReturn(Optional.of(developer));
+
+        ApiException exception = assertThrows(ApiException.class,
+                () -> service().update(1L,
+                        request("DEVELOPER", "Développeur", null, 5, null, null)));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+        assertEquals("L'ordre d'affichage du profil Développeur n'est pas modifiable.",
+                exception.getMessage());
+        verify(profileRepository, never()).save(any(Profile.class));
+    }
+
+    @Test
+    void putDeveloperAnnouncedChangeIsRefused() {
+        Profile developer = profile(1L, "DEVELOPER", "Développeur");
+        when(profileRepository.findById(1L)).thenReturn(Optional.of(developer));
+
+        ApiException exception = assertThrows(ApiException.class,
+                () -> service().update(1L,
+                        request("DEVELOPER", "Développeur", null, null, true, null)));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+        assertEquals("L'annonce du profil Développeur n'est pas modifiable.",
+                exception.getMessage());
+        verify(profileRepository, never()).save(any(Profile.class));
+    }
+
     private AdminProfileService service() {
         return new AdminProfileService(profileRepository);
     }
 
     private AdminProfileRequest request(String code, String name, Boolean active) {
-        return new AdminProfileRequest(code, name, null, active, Set.of());
+        return request(code, name, active, null, null, null);
+    }
+
+    private AdminProfileRequest request(
+            String code, String name, Boolean active,
+            Integer displayOrder, Boolean announced, String generationGuidelines) {
+        return new AdminProfileRequest(
+                code, name, null, active, Set.of(), displayOrder, announced, generationGuidelines);
     }
 
     private Category category(Long id, String name) {

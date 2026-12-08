@@ -375,6 +375,47 @@ class SimulationServiceTest {
     }
 
     @Test
+    void startSimulationRejectsInactiveProfile() {
+        User user = new User("guest", "guest@example.test");
+        Profile data = new Profile("DATA", "Data", null);
+        ReflectionTestUtils.setField(data, "id", 9L);
+        data.setActive(false);
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
+        when(profileRepository.findById(9L)).thenReturn(Optional.of(data));
+
+        ApiException exception = assertThrows(ApiException.class,
+            () -> simulationService.startSimulation(new StartSimulationRequest(
+                ChallengeType.SITUATIONAL_QCM, DifficultyLevel.JUNIOR, 9L,
+                Set.of(), Set.of(), null, false)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+        assertEquals("Le profil Data n'est pas disponible.", exception.getMessage());
+        verify(challengeRepository, never()).findMatchingChallenges(
+            any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void placementRejectsInactiveProfile() {
+        User user = new User("guest", "guest@example.test");
+        Profile data = new Profile("DATA", "Data", null);
+        ReflectionTestUtils.setField(data, "id", 9L);
+        data.setActive(false);
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
+        when(profileRepository.findById(9L)).thenReturn(Optional.of(data));
+
+        ApiException exception = assertThrows(ApiException.class,
+            () -> simulationService.startSimulation(new StartSimulationRequest(
+                ChallengeType.SITUATIONAL_QCM, null, 9L,
+                Set.of(), Set.of(), null, true)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+        assertEquals("Le profil Data n'est pas disponible.", exception.getMessage());
+        verify(profilePlacementPositionRepository, never())
+            .findByIdProfileIdOrderByIdDisplayOrderAsc(any());
+        verify(simulationRepository, never()).save(any(Simulation.class));
+    }
+
+    @Test
     void placementIgnoresAllowedTypesRestriction() {
         User user = new User("guest", "guest@example.test");
         Profile developer = new Profile("DEVELOPER", "Développeur", null);

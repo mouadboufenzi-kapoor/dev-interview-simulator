@@ -121,6 +121,10 @@ public class SimulationService {
         List<Challenge> matchingChallenges;
         InterviewScenario scenario = null;
         Profile profile = resolveProfile(request.profileId());
+        if (!profile.isActive()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Le profil " + profile.getName() + " n'est pas disponible.");
+        }
 
         boolean placement = Boolean.TRUE.equals(request.placement());
         if (!placement && !Profile.allowsType(profile, request.mode())) {

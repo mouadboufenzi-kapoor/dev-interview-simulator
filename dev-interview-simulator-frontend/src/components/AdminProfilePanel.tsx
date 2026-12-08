@@ -10,7 +10,15 @@ import { Plus, Edit2 } from 'lucide-react';
 const ALL_TYPES = ['SITUATIONAL_QCM', 'PROBLEM_SOLVING', 'CODE_REVIEW', 'ARCHITECTURE', 'SEQUENTIAL_REASONING'];
 const FROZEN_PROFILE_CODES = ['DEVELOPER', 'DEVOPS_CLOUD'];
 
-const emptyForm = { code: '', name: '', description: '', allowedTypes: [] as string[] };
+const emptyForm = {
+  code: '',
+  name: '',
+  description: '',
+  allowedTypes: [] as string[],
+  displayOrder: 0,
+  announced: false,
+  generationGuidelines: ''
+};
 
 export const AdminProfilePanel = () => {
   const [profiles, setProfiles] = useState<AdminProfile[]>([]);
@@ -23,6 +31,8 @@ export const AdminProfilePanel = () => {
 
   const editingProfile = profiles.find(profile => profile.id === editingId);
   const codeLocked = editingProfile !== undefined && FROZEN_PROFILE_CODES.includes(editingProfile.code);
+  const displaySettingsLocked = editingProfile !== undefined && editingProfile.code === 'DEVELOPER';
+  const guidelinesTooLong = form.generationGuidelines.length > 2000;
 
   const loadProfiles = async () => {
     setLoading(true);
@@ -53,7 +63,10 @@ export const AdminProfilePanel = () => {
       code: profile.code,
       name: profile.name,
       description: profile.description || '',
-      allowedTypes: profile.allowedTypes ?? []
+      allowedTypes: profile.allowedTypes ?? [],
+      displayOrder: profile.displayOrder ?? 0,
+      announced: profile.announced ?? false,
+      generationGuidelines: profile.generationGuidelines ?? ''
     });
     setError(null);
   };
@@ -75,7 +88,7 @@ export const AdminProfilePanel = () => {
   };
 
   const handleSave = async () => {
-    if (!form.code.trim() || !form.name.trim()) return;
+    if (!form.code.trim() || !form.name.trim() || guidelinesTooLong) return;
     setSaving(true);
     setError(null);
     try {
@@ -83,7 +96,10 @@ export const AdminProfilePanel = () => {
         code: form.code.trim(),
         name: form.name.trim(),
         description: form.description.trim() || undefined,
-        allowedTypes: form.allowedTypes
+        allowedTypes: form.allowedTypes,
+        displayOrder: form.displayOrder,
+        announced: form.announced,
+        generationGuidelines: form.generationGuidelines.trim()
       };
       if (editingId) {
         await adminProfileApi.updateProfile(editingId, request);
@@ -149,6 +165,46 @@ export const AdminProfilePanel = () => {
               className={fieldInputSmall}
             />
           </label>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <label className="block space-y-1.5">
+              <span className={fieldLabel}>Ordre d'affichage</span>
+              <input
+                type="number"
+                min={0}
+                value={form.displayOrder}
+                onChange={e => setForm({ ...form, displayOrder: Math.max(0, Number(e.target.value) || 0) })}
+                disabled={displaySettingsLocked}
+                title={displaySettingsLocked ? "L'ordre d'affichage du profil Développeur n'est pas modifiable" : undefined}
+                className={`${fieldInputSmall} disabled:cursor-not-allowed disabled:opacity-60`}
+              />
+            </label>
+            <label className="flex items-center gap-2 pt-6">
+              <input
+                type="checkbox"
+                checked={form.announced}
+                onChange={e => setForm({ ...form, announced: e.target.checked })}
+                disabled={displaySettingsLocked}
+                title={displaySettingsLocked ? "L'annonce du profil Développeur n'est pas modifiable" : undefined}
+                className="h-4 w-4 disabled:cursor-not-allowed disabled:opacity-60"
+              />
+              <span className={fieldLabel}>Profil annoncé</span>
+            </label>
+          </div>
+          <label className="block space-y-1.5">
+            <span className={fieldLabel}>Consignes de génération</span>
+            <textarea
+              value={form.generationGuidelines}
+              onChange={e => setForm({ ...form, generationGuidelines: e.target.value })}
+              rows={4}
+              className={fieldInputSmall}
+            />
+            <span className={`text-xs ${guidelinesTooLong ? 'text-danger' : 'text-ink-muted'}`}>
+              {form.generationGuidelines.length}/2000
+            </span>
+            {guidelinesTooLong && (
+              <span className="text-xs text-danger">Les consignes ne peuvent pas dépasser 2000 caractères.</span>
+            )}
+          </label>
           <div className="space-y-1.5">
             <span className={fieldLabel}>Types de challenges autorisés</span>
             <p className="text-xs text-ink-muted">Aucun type coché = tous les types autorisés.</p>
@@ -183,7 +239,7 @@ export const AdminProfilePanel = () => {
               variant="primary"
               size="sm"
               onClick={handleSave}
-              disabled={saving || !form.code.trim() || !form.name.trim()}
+              disabled={saving || !form.code.trim() || !form.name.trim() || guidelinesTooLong}
             >
               {saving ? 'Sauvegarde...' : editingId ? 'Enregistrer' : 'Créer'}
             </Button>

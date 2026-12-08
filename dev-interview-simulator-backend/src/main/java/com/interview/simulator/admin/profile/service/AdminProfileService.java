@@ -48,6 +48,9 @@ public class AdminProfileService {
         checkUniqueness(request.code(), request.name(), null);
         Profile profile = new Profile(request.code().trim(), request.name().trim(), request.description());
         profile.setActive(request.active() == null || request.active());
+        profile.setDisplayOrder(request.displayOrder() == null ? 0 : request.displayOrder());
+        profile.setAnnounced(Boolean.TRUE.equals(request.announced()));
+        profile.setGenerationGuidelines(normalizeGuidelines(request.generationGuidelines()));
         profile.setAllowedTypes(normalizeAllowedTypes(request.allowedTypes()));
         return toResponse(profileRepository.save(profile));
     }
@@ -64,12 +67,24 @@ public class AdminProfileService {
         if (Boolean.FALSE.equals(request.active())) {
             refuseDefaultDeactivation(profile);
         }
+        if (AuthService.DEFAULT_PROFILE_CODE.equals(profile.getCode())) {
+            refuseDeveloperDisplaySettingsChange(profile, request);
+        }
         checkUniqueness(request.code(), request.name(), id);
         profile.setCode(request.code().trim());
         profile.setName(request.name().trim());
         profile.setDescription(request.description());
         if (request.active() != null) {
             profile.setActive(request.active());
+        }
+        if (request.displayOrder() != null) {
+            profile.setDisplayOrder(request.displayOrder());
+        }
+        if (request.announced() != null) {
+            profile.setAnnounced(request.announced());
+        }
+        if (request.generationGuidelines() != null) {
+            profile.setGenerationGuidelines(normalizeGuidelines(request.generationGuidelines()));
         }
         profile.setAllowedTypes(normalizeAllowedTypes(request.allowedTypes()));
         return toResponse(profileRepository.save(profile));
@@ -91,6 +106,27 @@ public class AdminProfileService {
                     HttpStatus.CONFLICT,
                     "Le profil Développeur ne peut pas être désactivé.");
         }
+    }
+
+    private void refuseDeveloperDisplaySettingsChange(Profile profile, AdminProfileRequest request) {
+        if (request.displayOrder() != null && request.displayOrder() != profile.getDisplayOrder()) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "L'ordre d'affichage du profil Développeur n'est pas modifiable.");
+        }
+        if (request.announced() != null && request.announced() != profile.isAnnounced()) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "L'annonce du profil Développeur n'est pas modifiable.");
+        }
+    }
+
+    private String normalizeGuidelines(String guidelines) {
+        if (guidelines == null) {
+            return null;
+        }
+        String trimmed = guidelines.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private Set<ChallengeType> normalizeAllowedTypes(Set<ChallengeType> allowedTypes) {
@@ -124,7 +160,10 @@ public class AdminProfileService {
                 profile.getName(),
                 profile.getDescription(),
                 profile.isActive(),
-                profile.getAllowedTypes()
+                profile.getAllowedTypes(),
+                profile.getDisplayOrder(),
+                profile.isAnnounced(),
+                profile.getGenerationGuidelines()
         );
     }
 }

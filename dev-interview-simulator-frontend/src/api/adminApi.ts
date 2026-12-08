@@ -314,6 +314,9 @@ export interface AdminProfile {
   description?: string;
   active: boolean;
   allowedTypes: string[];
+  displayOrder: number;
+  announced: boolean;
+  generationGuidelines?: string;
 }
 
 export interface AdminProfileRequest {
@@ -322,6 +325,9 @@ export interface AdminProfileRequest {
   description?: string;
   active?: boolean;
   allowedTypes: string[];
+  displayOrder?: number;
+  announced?: boolean;
+  generationGuidelines?: string;
 }
 
 export const adminProfileApi = {
