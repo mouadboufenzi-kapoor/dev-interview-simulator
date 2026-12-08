@@ -22,9 +22,13 @@ import java.util.Set;
 public class AdminProfileService {
 
     private final ProfileRepository profileRepository;
+    private final AdminPlacementPositionService placementPositionService;
 
-    public AdminProfileService(ProfileRepository profileRepository) {
+    public AdminProfileService(
+            ProfileRepository profileRepository,
+            AdminPlacementPositionService placementPositionService) {
         this.profileRepository = profileRepository;
+        this.placementPositionService = placementPositionService;
     }
 
     @Transactional(readOnly = true)
@@ -47,7 +51,7 @@ public class AdminProfileService {
     public AdminProfileResponse create(AdminProfileRequest request) {
         checkUniqueness(request.code(), request.name(), null);
         Profile profile = new Profile(request.code().trim(), request.name().trim(), request.description());
-        profile.setActive(request.active() == null || request.active());
+        profile.setActive(false);
         profile.setDisplayOrder(request.displayOrder() == null ? 0 : request.displayOrder());
         profile.setAnnounced(Boolean.TRUE.equals(request.announced()));
         profile.setGenerationGuidelines(normalizeGuidelines(request.generationGuidelines()));
@@ -66,6 +70,9 @@ public class AdminProfileService {
         }
         if (Boolean.FALSE.equals(request.active())) {
             refuseDefaultDeactivation(profile);
+        }
+        if (Boolean.TRUE.equals(request.active()) && !profile.isActive()) {
+            placementPositionService.requireAvailable(profile);
         }
         if (AuthService.DEFAULT_PROFILE_CODE.equals(profile.getCode())) {
             refuseDeveloperDisplaySettingsChange(profile, request);
@@ -95,6 +102,9 @@ public class AdminProfileService {
         Profile profile = findProfile(id);
         if (!active) {
             refuseDefaultDeactivation(profile);
+        }
+        if (active && !profile.isActive()) {
+            placementPositionService.requireAvailable(profile);
         }
         profile.setActive(active);
         return toResponse(profileRepository.save(profile));

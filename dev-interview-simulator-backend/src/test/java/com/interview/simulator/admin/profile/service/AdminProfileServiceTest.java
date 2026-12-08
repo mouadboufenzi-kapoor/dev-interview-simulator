@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -33,6 +34,7 @@ import static org.mockito.Mockito.when;
 class AdminProfileServiceTest {
 
     @Mock private ProfileRepository profileRepository;
+    @Mock private AdminPlacementPositionService placementPositionService;
 
     @Test
     void patchDeactivationOfDeveloperIsRefused() {
@@ -341,7 +343,104 @@ class AdminProfileServiceTest {
     }
 
     private AdminProfileService service() {
-        return new AdminProfileService(profileRepository);
+        return new AdminProfileService(profileRepository, placementPositionService);
+    }
+
+    @Test
+    void createAlwaysCreatesAnInactiveProfile() {
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminProfileResponse response = service().create(request("DATA", "Data", true));
+
+        assertFalse(response.active());
+    }
+
+    @Test
+    void patchActivationOfAnUnavailableProfileIsRefusedWithMissingCells() {
+        Profile data = profile(2L, "DATA", "Data");
+        data.setActive(false);
+        when(profileRepository.findById(2L)).thenReturn(Optional.of(data));
+        doThrow(new ApiException(HttpStatus.CONFLICT,
+                "Activation impossible : Position 6 (ADVANCED, Java) : 9/20"))
+                .when(placementPositionService).requireAvailable(data);
+
+        ApiException exception = assertThrows(ApiException.class,
+                () -> service().setActive(2L, true));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+        assertTrue(exception.getMessage().contains("Position 6 (ADVANCED, Java) : 9/20"));
+        assertFalse(data.isActive());
+        verify(profileRepository, never()).save(any(Profile.class));
+    }
+
+    @Test
+    void patchActivationOfAnAvailableProfileIsAccepted() {
+        Profile data = profile(2L, "DATA", "Data");
+        data.setActive(false);
+        when(profileRepository.findById(2L)).thenReturn(Optional.of(data));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminProfileResponse response = service().setActive(2L, true);
+
+        assertTrue(response.active());
+        verify(placementPositionService).requireAvailable(data);
+    }
+
+    @Test
+    void patchActivationOfAnAlreadyActiveProfileSkipsAvailability() {
+        Profile data = profile(2L, "DATA", "Data");
+        when(profileRepository.findById(2L)).thenReturn(Optional.of(data));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service().setActive(2L, true);
+
+        verify(placementPositionService, never()).requireAvailable(any(Profile.class));
+    }
+
+    @Test
+    void patchDeactivationSkipsAvailability() {
+        Profile data = profile(2L, "DATA", "Data");
+        when(profileRepository.findById(2L)).thenReturn(Optional.of(data));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service().setActive(2L, false);
+
+        verify(placementPositionService, never()).requireAvailable(any(Profile.class));
+    }
+
+    @Test
+    void putActivationOfAnInactiveProfileIsRefusedWhenUnavailable() {
+        Profile data = profile(2L, "DATA", "Data");
+        data.setActive(false);
+        when(profileRepository.findById(2L)).thenReturn(Optional.of(data));
+        doThrow(new ApiException(HttpStatus.CONFLICT,
+                "Activation impossible : Position 1 (JUNIOR, Java) : 0/20"))
+                .when(placementPositionService).requireAvailable(data);
+
+        ApiException exception = assertThrows(ApiException.class, () -> service().update(
+                2L, request("DATA", "Data", true)));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+        assertFalse(data.isActive());
+        verify(profileRepository, never()).save(any(Profile.class));
+    }
+
+    @Test
+    void putWithoutActivationSkipsAvailability() {
+        Profile data = profile(2L, "DATA", "Data");
+        data.setActive(false);
+        when(profileRepository.findById(2L)).thenReturn(Optional.of(data));
+        when(profileRepository.save(any(Profile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminProfileResponse response = service().update(2L, request("DATA", "Data", null));
+
+        assertFalse(response.active());
+        verify(placementPositionService, never()).requireAvailable(any(Profile.class));
     }
 
     private AdminProfileRequest request(String code, String name, Boolean active) {

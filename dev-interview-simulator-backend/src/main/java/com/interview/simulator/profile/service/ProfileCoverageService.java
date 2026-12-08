@@ -33,6 +33,15 @@ public class ProfileCoverageService {
         return counts;
     }
 
+    public Map<String, Long> countByCategoryIncludingInactive(Profile profile, DifficultyLevel difficulty) {
+        Map<String, Long> counts = new HashMap<>();
+        accumulate(counts, challengeRepository.countCoverageByCategoryIncludingInactiveProfiles(
+                profile.getId(), difficulty, null, COUNTED_STATUS));
+        accumulate(counts, challengeRepository.countArchitectureCoverageByCategoryIncludingInactiveProfiles(
+                profile.getId(), difficulty, COUNTED_STATUS));
+        return counts;
+    }
+
     public long countByCategoryAndType(
             Profile profile, DifficultyLevel difficulty, ChallengeType type, String category) {
         List<Object[]> rows = type == ChallengeType.ARCHITECTURE

@@ -366,6 +366,38 @@ export const adminCategoryApi = {
   }
 };
 
+export interface AdminPlacementCategoryCount {
+  name: string;
+  count: number;
+  required: number;
+  missing: boolean;
+}
+
+export interface AdminPlacementPosition {
+  displayOrder: number;
+  difficulty: string;
+  challengeType: string;
+  categories: AdminPlacementCategoryCount[];
+}
+
+export interface AdminPlacementPositions {
+  profileId: number;
+  available: boolean;
+  positionCount: number;
+  positions: AdminPlacementPosition[];
+  warnings: string[];
+}
+
+export interface AdminPlacementPositionRequest {
+  difficulty: string;
+  challengeType: string;
+  categories: string[];
+}
+
+export interface AdminPlacementPositionsRequest {
+  positions: AdminPlacementPositionRequest[];
+}
+
 export const adminProfileApi = {
   getProfiles: async (): Promise<AdminProfile[]> => {
     const { data } = await apiClient.get('/admin/profiles');
@@ -389,6 +421,19 @@ export const adminProfileApi = {
 
   setActive: async (id: number, active: boolean): Promise<AdminProfile> => {
     const { data } = await apiClient.patch(`/admin/profiles/${id}/active`, null, { params: { active } });
+    return data;
+  },
+
+  getPlacementPositions: async (id: number): Promise<AdminPlacementPositions> => {
+    const { data } = await apiClient.get(`/admin/profiles/${id}/placement-positions`);
+    return data;
+  },
+
+  replacePlacementPositions: async (
+    id: number,
+    request: AdminPlacementPositionsRequest
+  ): Promise<AdminPlacementPositions> => {
+    const { data } = await apiClient.put(`/admin/profiles/${id}/placement-positions`, request);
     return data;
   }
 };

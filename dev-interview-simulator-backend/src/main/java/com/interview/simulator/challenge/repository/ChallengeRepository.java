@@ -109,6 +109,23 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
             @Param("status") ContentStatus status);
 
     @Query("""
+        SELECT p.id, p.name, c.difficulty, c.type, cat.id, cat.name, COUNT(DISTINCT c.id)
+        FROM Challenge c JOIN c.categories cat JOIN c.profiles p
+        WHERE c.active = true AND c.status = :status
+          AND (:profileId IS NULL OR p.id = :profileId)
+          AND (:difficulty IS NULL OR c.difficulty = :difficulty)
+          AND (:type IS NULL OR c.type = :type)
+          AND (SIZE(p.allowedTypes) = 0 OR c.type MEMBER OF p.allowedTypes)
+          AND c.type <> com.interview.simulator.challenge.entity.ChallengeType.ARCHITECTURE
+        GROUP BY p.id, p.name, c.difficulty, c.type, cat.id, cat.name
+    """)
+    List<Object[]> countCoverageByCategoryIncludingInactiveProfiles(
+            @Param("profileId") Long profileId,
+            @Param("difficulty") DifficultyLevel difficulty,
+            @Param("type") ChallengeType type,
+            @Param("status") ContentStatus status);
+
+    @Query("""
         SELECT p.id, p.name, c.difficulty, c.type, skill.id, skill.name, COUNT(DISTINCT c.id)
         FROM Challenge c JOIN c.skills skill JOIN c.profiles p
         WHERE c.active = true AND c.status = :status AND p.active = true
@@ -142,6 +159,27 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
         GROUP BY p.id, p.name, c.difficulty, c.type, cat.id, cat.name
     """)
     List<Object[]> countArchitectureCoverageByCategory(
+            @Param("profileId") Long profileId,
+            @Param("difficulty") DifficultyLevel difficulty,
+            @Param("status") ContentStatus status);
+
+    @Query("""
+        SELECT p.id, p.name, c.difficulty, c.type, cat.id, cat.name, COUNT(DISTINCT sc.id)
+        FROM InterviewScenario sc JOIN Challenge c ON c.scenario = sc
+             JOIN c.categories cat JOIN c.profiles p
+        WHERE c.active = true AND c.status = :status
+          AND c.type = com.interview.simulator.challenge.entity.ChallengeType.ARCHITECTURE
+          AND (SIZE(p.allowedTypes) = 0 OR c.type MEMBER OF p.allowedTypes)
+          AND sc.active = true AND sc.mode = com.interview.simulator.challenge.entity.ChallengeType.ARCHITECTURE
+          AND (:profileId IS NULL OR p.id = :profileId)
+          AND (:difficulty IS NULL OR c.difficulty = :difficulty)
+          AND EXISTS (SELECT 1 FROM Challenge step JOIN step.profiles stepProfile
+              WHERE step.scenario = sc AND step.type = com.interview.simulator.challenge.entity.ChallengeType.ARCHITECTURE
+                AND step.active = true AND step.status = :status AND step.difficulty = c.difficulty
+                AND stepProfile.id = p.id)
+        GROUP BY p.id, p.name, c.difficulty, c.type, cat.id, cat.name
+    """)
+    List<Object[]> countArchitectureCoverageByCategoryIncludingInactiveProfiles(
             @Param("profileId") Long profileId,
             @Param("difficulty") DifficultyLevel difficulty,
             @Param("status") ContentStatus status);

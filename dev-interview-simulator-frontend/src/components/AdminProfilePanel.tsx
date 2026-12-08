@@ -1,16 +1,19 @@
 import { useState, useEffect } from 'react';
 import { adminProfileApi } from '../api/adminApi';
-import type { AdminProfile } from '../api/adminApi';
+import type { AdminPlacementPositions, AdminProfile } from '../api/adminApi';
+import type { Category } from '../types';
 import { Button } from './common/Button';
 import { fieldInputSmall, fieldLabel, panel, panelToolbar, panelForm, emptyState } from '../styles/ui';
 import { IconButton } from './common/IconButton';
 import { Badge } from './common/Badge';
-import { Plus, Edit2 } from 'lucide-react';
+import { Plus, Edit2, Trash2 } from 'lucide-react';
 import { Pagination } from './common/Pagination';
 
 const ALL_TYPES = ['SITUATIONAL_QCM', 'PROBLEM_SOLVING', 'CODE_REVIEW', 'ARCHITECTURE', 'SEQUENTIAL_REASONING'];
 const FROZEN_PROFILE_CODES = ['DEVELOPER', 'DEVOPS_CLOUD'];
 const PAGE_SIZE = 8;
+const DIFFICULTIES = ['JUNIOR', 'INTERMEDIATE', 'ADVANCED'];
+const MAX_POSITIONS = 10;
 
 const emptyForm = {
   code: '',
@@ -22,6 +25,17 @@ const emptyForm = {
   generationGuidelines: ''
 };
 
+type PositionDraft = {
+  difficulty: string;
+  challengeType: string;
+  category: string;
+};
+
+const apiMessage = (error: unknown, fallback: string): string => {
+  const response = (error as { response?: { data?: { message?: string } } }).response;
+  return response?.data?.message || fallback;
+};
+
 export const AdminProfilePanel = () => {
   const [profiles, setProfiles] = useState<AdminProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -30,12 +44,24 @@ export const AdminProfilePanel = () => {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
+  const [placement, setPlacement] = useState<AdminPlacementPositions | null>(null);
+  const [placementDraft, setPlacementDraft] = useState<PositionDraft[]>([]);
+  const [profileCategories, setProfileCategories] = useState<Category[]>([]);
+  const [placementLoading, setPlacementLoading] = useState(false);
+  const [placementSaving, setPlacementSaving] = useState(false);
+  const [placementError, setPlacementError] = useState<string | null>(null);
 
   const editingProfile = profiles.find(profile => profile.id === editingId);
   const codeLocked = editingProfile !== undefined && FROZEN_PROFILE_CODES.includes(editingProfile.code);
   const displaySettingsLocked = editingProfile !== undefined && editingProfile.code === 'DEVELOPER';
   const guidelinesTooLong = form.generationGuidelines.length > 2000;
+  const developerPositionsLocked = editingProfile !== undefined && editingProfile.code === 'DEVELOPER';
+  const profileAllowedTypes = editingProfile?.allowedTypes ?? [];
+  const typeOptions = profileAllowedTypes.length === 0
+    ? ALL_TYPES
+    : ALL_TYPES.filter(type => profileAllowedTypes.includes(type));
   const pageCount = Math.max(1, Math.ceil(profiles.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
   const visibleProfiles = profiles.slice(
@@ -58,11 +84,45 @@ export const AdminProfilePanel = () => {
     loadProfiles();
   }, []);
 
+  const loadPlacement = async (profileId: number) => {
+    setPlacementLoading(true);
+    setPlacementError(null);
+    try {
+      const [loaded, categories] = await Promise.all([
+        adminProfileApi.getPlacementPositions(profileId),
+        adminProfileApi.getProfileCategories(profileId)
+      ]);
+      setPlacement(loaded);
+      setProfileCategories(categories);
+      setPlacementDraft(loaded.positions.map(position => ({
+        difficulty: position.difficulty,
+        challengeType: position.challengeType,
+        category: position.categories[0]?.name ?? ''
+      })));
+    } catch {
+      setPlacement(null);
+      setProfileCategories([]);
+      setPlacementDraft([]);
+      setPlacementError('Impossible de charger les positions du mini-test.');
+    } finally {
+      setPlacementLoading(false);
+    }
+  };
+
+  const resetPlacement = () => {
+    setPlacement(null);
+    setPlacementDraft([]);
+    setProfileCategories([]);
+    setPlacementError(null);
+  };
+
   const openCreate = () => {
     setEditingId(null);
     setForm(emptyForm);
     setCreating(true);
     setError(null);
+    setStatusError(null);
+    resetPlacement();
   };
 
   const openEdit = (profile: AdminProfile) => {
@@ -78,6 +138,8 @@ export const AdminProfilePanel = () => {
       generationGuidelines: profile.generationGuidelines ?? ''
     });
     setError(null);
+    setStatusError(null);
+    void loadPlacement(profile.id);
   };
 
   const closeForm = () => {
@@ -85,6 +147,7 @@ export const AdminProfilePanel = () => {
     setEditingId(null);
     setForm(emptyForm);
     setError(null);
+    resetPlacement();
   };
 
   const toggleAllowedType = (type: string) => {
@@ -125,11 +188,76 @@ export const AdminProfilePanel = () => {
   };
 
   const handleToggleActive = async (profile: AdminProfile) => {
+    setStatusError(null);
     try {
       await adminProfileApi.setActive(profile.id, !profile.active);
       loadProfiles();
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Erreur lors du changement d'état du profil.");
+    } catch (error) {
+      setStatusError(
+        `${profile.name} (${profile.code}) : ${apiMessage(error, "Erreur lors du changement d'état du profil.")}`
+      );
+    }
+  };
+
+  const addPlacementPosition = () => {
+    if (placementDraft.length >= MAX_POSITIONS) return;
+    setPlacementDraft(previous => [
+      ...previous,
+      {
+        difficulty: 'JUNIOR',
+        challengeType: typeOptions[0] ?? 'SITUATIONAL_QCM',
+        category: profileCategories[0]?.name ?? ''
+      }
+    ]);
+  };
+
+  const removePlacementPosition = (index: number) => {
+    setPlacementDraft(previous => previous.length <= 1
+      ? previous
+      : previous.filter((_, rowIndex) => rowIndex !== index));
+  };
+
+  const updatePlacementPosition = (index: number, patch: Partial<PositionDraft>) => {
+    setPlacementDraft(previous => previous.map((row, rowIndex) => (
+      rowIndex === index ? { ...row, ...patch } : row)));
+  };
+
+  const savedPositionCount = (row: PositionDraft, index: number) => {
+    const loaded = placement?.positions.find(position =>
+      position.displayOrder === index + 1
+      && position.difficulty === row.difficulty
+      && position.categories.length === 1
+      && position.categories[0].name === row.category
+    );
+    return loaded?.categories[0] ?? null;
+  };
+
+  const handleSavePlacement = async () => {
+    if (editingId === null) return;
+    if (placementDraft.some(row => !row.category)) {
+      setPlacementError('Choisissez une catégorie pour chaque position.');
+      return;
+    }
+    setPlacementSaving(true);
+    setPlacementError(null);
+    try {
+      const saved = await adminProfileApi.replacePlacementPositions(editingId, {
+        positions: placementDraft.map(row => ({
+          difficulty: row.difficulty,
+          challengeType: row.challengeType,
+          categories: [row.category]
+        }))
+      });
+      setPlacement(saved);
+      setPlacementDraft(saved.positions.map(position => ({
+        difficulty: position.difficulty,
+        challengeType: position.challengeType,
+        category: position.categories[0]?.name ?? ''
+      })));
+    } catch (error) {
+      setPlacementError(apiMessage(error, "Erreur lors de l'enregistrement des positions."));
+    } finally {
+      setPlacementSaving(false);
     }
   };
 
@@ -141,8 +269,22 @@ export const AdminProfilePanel = () => {
         </Button>
       </div>
 
+      {statusError && (
+        <p
+          role="alert"
+          className="mx-4 mt-4 rounded border-2 border-danger-border bg-danger-soft px-4 py-3 text-sm text-danger"
+        >
+          {statusError}
+        </p>
+      )}
+
       {(creating || editingId) && (
         <div className={panelForm}>
+          {creating && (
+            <p className="text-xs text-ink-muted">
+              Le profil sera créé inactif ; activez-le après avoir défini ses positions.
+            </p>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <label className="block space-y-1.5">
               <span className={fieldLabel}>Code</span>
@@ -237,6 +379,112 @@ export const AdminProfilePanel = () => {
               })}
             </div>
           </div>
+          {editingId !== null && (
+            <div className="space-y-3 border-t-2 border-border pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className={fieldLabel}>Mini-test — positions</span>
+                {placement && (
+                  <Badge variant={placement.available ? 'success' : 'default'}>
+                    {placement.available ? 'Disponible' : 'Incomplet'}
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs text-ink-muted">
+                Une question est tirée par position. Chaque case exige {placement?.positions[0]?.categories[0]?.required ?? 20} questions validées.
+              </p>
+              {developerPositionsLocked && (
+                <p className="text-xs text-ink-muted">
+                  Les positions du profil Développeur ne sont pas modifiables.
+                </p>
+              )}
+              {placementLoading ? (
+                <div className={emptyState}>Chargement...</div>
+              ) : (
+                <>
+                  {placement?.warnings.map(warning => (
+                    <p key={warning} className="text-xs text-ink-secondary">• {warning}</p>
+                  ))}
+                  <div className="space-y-2">
+                    {placementDraft.map((row, index) => {
+                      const count = savedPositionCount(row, index);
+                      return (
+                        <div
+                          key={index}
+                          className="grid grid-cols-1 gap-2 md:grid-cols-[1.5rem_1fr_1fr_1.3fr_4.5rem_2rem] md:items-center"
+                        >
+                          <span className="font-mono text-xs text-ink-muted">{index + 1}</span>
+                          <select
+                            value={row.difficulty}
+                            onChange={e => updatePlacementPosition(index, { difficulty: e.target.value })}
+                            disabled={developerPositionsLocked}
+                            className={fieldInputSmall}
+                          >
+                            {DIFFICULTIES.map(difficulty => (
+                              <option key={difficulty} value={difficulty}>{difficulty}</option>
+                            ))}
+                          </select>
+                          <select
+                            value={row.challengeType}
+                            onChange={e => updatePlacementPosition(index, { challengeType: e.target.value })}
+                            disabled={developerPositionsLocked}
+                            className={fieldInputSmall}
+                          >
+                            {typeOptions.map(type => (
+                              <option key={type} value={type}>{type}</option>
+                            ))}
+                          </select>
+                          <select
+                            value={row.category}
+                            onChange={e => updatePlacementPosition(index, { category: e.target.value })}
+                            disabled={developerPositionsLocked}
+                            className={fieldInputSmall}
+                          >
+                            {profileCategories.length === 0 && (
+                              <option value="">Aucune catégorie rattachée</option>
+                            )}
+                            {profileCategories.map(category => (
+                              <option key={category.id} value={category.name}>{category.name}</option>
+                            ))}
+                          </select>
+                          <span className={`text-xs ${count?.missing ? 'text-danger' : 'text-ink-muted'}`}>
+                            {count ? `${count.count}/${count.required}` : '—'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removePlacementPosition(index)}
+                            disabled={developerPositionsLocked || placementDraft.length <= 1}
+                            title="Retirer la position"
+                            className="justify-self-end rounded-lg border border-border p-1.5 text-ink-muted transition hover:bg-canvas-subtle hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {placementError && <p className="text-sm text-danger">{placementError}</p>}
+                  <div className="flex flex-wrap justify-end gap-3">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={addPlacementPosition}
+                      disabled={developerPositionsLocked || placementDraft.length >= MAX_POSITIONS}
+                    >
+                      Ajouter une position
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={handleSavePlacement}
+                      disabled={developerPositionsLocked || placementSaving || placementDraft.length === 0}
+                    >
+                      {placementSaving ? 'Enregistrement...' : 'Enregistrer les positions'}
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
           {error && (
             <p className="text-sm text-danger">{error}</p>
           )}
