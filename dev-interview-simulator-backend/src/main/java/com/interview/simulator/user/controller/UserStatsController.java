@@ -20,7 +20,8 @@ public class UserStatsController {
     @GetMapping
     public UserStatsResponse getStats(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "5") int size) {
-        return userStatsService.getStats(page, Math.max(1, Math.min(size, 50)));
+            @RequestParam(defaultValue = "5") int size,
+            @RequestParam(required = false) Long profileId) {
+        return userStatsService.getStats(page, Math.max(1, Math.min(size, 50)), profileId);
     }
 }

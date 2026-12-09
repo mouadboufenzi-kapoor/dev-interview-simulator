@@ -89,7 +89,7 @@ public class AdminChallengeService {
     @Transactional
     public AdminChallengeResponse create(AdminChallengeRequest request) {
         Challenge challenge = new Challenge();
-        apply(challenge, request);
+        apply(challenge, request, true);
         challenge.setStatus(ContentStatus.DRAFT);
         requireValidatedTaxonomy(challenge);
         return toResponse(challengeRepository.save(challenge));
@@ -98,7 +98,13 @@ public class AdminChallengeService {
     @Transactional
     public AdminChallengeResponse update(Long id, AdminChallengeRequest request) {
         Challenge challenge = findChallenge(id);
-        apply(challenge, request);
+        Set<Long> currentProfileIds = challenge.getProfiles().stream()
+                .map(Profile::getId)
+                .collect(Collectors.toSet());
+        Set<Long> requestedProfileIds = request.profileIds() == null ? Set.of() : request.profileIds();
+        boolean typeAndProfilesUnchanged = challenge.getType() == request.type()
+                && currentProfileIds.equals(requestedProfileIds);
+        apply(challenge, request, !typeAndProfilesUnchanged);
         requireValidatedTaxonomy(challenge);
         return toResponse(challengeRepository.save(challenge));
     }
@@ -173,7 +179,7 @@ public class AdminChallengeService {
                 .toList();
     }
 
-    private void apply(Challenge challenge, AdminChallengeRequest request) {
+    private void apply(Challenge challenge, AdminChallengeRequest request, boolean enforceAllowedTypes) {
         challenge.setTitle(request.title());
         challenge.setType(request.type());
         challenge.setDifficulty(request.difficulty());
@@ -215,6 +221,18 @@ public class AdminChallengeService {
         if (profiles.stream().anyMatch(profile -> !profile.isActive())) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
                     "Un profil inactif ne peut pas être associé à un contenu.");
+        }
+        if (enforceAllowedTypes) {
+            List<String> disallowedTypes = profiles.stream()
+                    .filter(profile -> !Profile.allowsType(profile, request.type()))
+                    .map(Profile::getCode)
+                    .sorted()
+                    .toList();
+            if (!disallowedTypes.isEmpty()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "Le type " + request.type() + " n'est pas autorisé pour le(s) profil(s) : "
+                                + String.join(", ", disallowedTypes) + ".");
+            }
         }
         challenge.getProfiles().clear();
         challenge.getProfiles().addAll(profiles);

@@ -4,6 +4,7 @@ import com.interview.simulator.admin.challenge.dto.ChallengeImportRequest.Import
 import com.interview.simulator.admin.challenge.dto.ChallengeImportRequest.ImportedQuestion;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
+import com.interview.simulator.challenge.entity.OptionSeverity;
 import com.interview.simulator.challenge.entity.SelectionType;
 import org.junit.jupiter.api.Test;
 
@@ -52,6 +53,21 @@ class ChallengeTypeValidatorsTest {
 
         List<String> problems = codeReviewValidator.validate(withScenario);
         assertTrue(problems.stream().anyMatch(problem -> problem.contains("ARCHITECTURE")));
+    }
+
+    @Test
+    void codeReviewAccepteLesLangagesAutorisesSansSensibiliteALaCasse() {
+        assertTrue(codeReviewValidator.validate(codeReviewQuestion("java")).isEmpty());
+        assertTrue(codeReviewValidator.validate(codeReviewQuestion("TypeScript")).isEmpty());
+        assertTrue(codeReviewValidator.validate(codeReviewQuestion("yaml")).isEmpty());
+        assertTrue(codeReviewValidator.validate(codeReviewQuestion("YAML")).isEmpty());
+        assertTrue(codeReviewValidator.validate(codeReviewQuestion("dockerfile")).isEmpty());
+    }
+
+    @Test
+    void codeReviewRefuseUnLangageHorsListe() {
+        assertTrue(codeReviewValidator.validate(codeReviewQuestion("rust")).stream()
+                .anyMatch(problem -> problem.contains(CodeLanguages.promptList())));
     }
 
     @Test
@@ -119,6 +135,23 @@ class ChallengeTypeValidatorsTest {
                 "ext-1", "Titre", type, DifficultyLevel.JUNIOR, selectionType,
                 "Contexte", "Question ?", null, null, null, null, null, null, null,
                 null, null, null, scenario, stepOrder, options);
+    }
+
+    private ImportedQuestion codeReviewQuestion(String codeLanguage) {
+        return new ImportedQuestion(
+                "ext-1", "Titre", ChallengeType.CODE_REVIEW, DifficultyLevel.JUNIOR,
+                SelectionType.MULTIPLE_CHOICE, "Contexte", "Question ?",
+                "int total = 0;\nfor (int i = 0; i <= valeurs.size(); i++) {\n    total += valeurs.get(i);\n}\nreturn total;",
+                codeLanguage, null, null, null, null, null,
+                null, null, null, null, null, codeReviewOptions());
+    }
+
+    private List<ImportedOption> codeReviewOptions() {
+        return List.of(
+                new ImportedOption("A", true, OptionSeverity.BUG, null, 0),
+                new ImportedOption("B", true, OptionSeverity.PERFORMANCE, null, 1),
+                new ImportedOption("C", false, OptionSeverity.CODE_QUALITY, null, 2),
+                new ImportedOption("D", false, OptionSeverity.CODE_QUALITY, null, 3));
     }
 
     private List<ImportedOption> architectureOptions() {

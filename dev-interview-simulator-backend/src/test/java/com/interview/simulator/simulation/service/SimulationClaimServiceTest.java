@@ -1,6 +1,8 @@
 package com.interview.simulator.simulation.service;
 
 import com.interview.simulator.exception.ApiException;
+import com.interview.simulator.profile.entity.Profile;
+import com.interview.simulator.profile.repository.ProfileRepository;
 import com.interview.simulator.simulation.dto.ClaimSimulationsRequest;
 import com.interview.simulator.simulation.dto.ClaimSimulationsResponse;
 import com.interview.simulator.simulation.entity.Simulation;
@@ -26,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -36,6 +39,7 @@ class SimulationClaimServiceTest {
     @Mock private SimulationRepository simulationRepository;
     @Mock private UserResolver userResolver;
     @Mock private UserLevelService userLevelService;
+    @Mock private ProfileRepository profileRepository;
 
     @InjectMocks private SimulationService simulationService;
 
@@ -47,6 +51,8 @@ class SimulationClaimServiceTest {
         when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(authenticatedUser));
         when(simulationRepository.findByGuestAccessTokenHash(sha256(GUEST_TOKEN)))
                 .thenReturn(Optional.of(simulation));
+        Profile developer = new Profile("DEVELOPER", "Développeur", null);
+        when(profileRepository.findByCode("DEVELOPER")).thenReturn(Optional.of(developer));
 
         ClaimSimulationsResponse response = simulationService.claimSimulations(
                 new ClaimSimulationsRequest(List.of(GUEST_TOKEN)));
@@ -54,6 +60,7 @@ class SimulationClaimServiceTest {
         assertEquals(1, response.claimed());
         assertSame(authenticatedUser, simulation.getUser());
         assertNull(simulation.getGuestAccessTokenHash());
+        verify(userLevelService).updateStoredLevel(authenticatedUser, developer);
     }
 
     @Test

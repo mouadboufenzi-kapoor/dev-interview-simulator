@@ -1,5 +1,6 @@
 package com.interview.simulator.simulation.service;
 
+import com.interview.simulator.auth.service.AuthService;
 import com.interview.simulator.challenge.entity.Challenge;
 import com.interview.simulator.challenge.entity.ChallengeOption;
 import com.interview.simulator.challenge.entity.ChallengeType;
@@ -34,7 +35,9 @@ import com.interview.simulator.user.entity.User;
 import com.interview.simulator.user.service.UserLevelService;
 import com.interview.simulator.user.service.UserResolver;
 import com.interview.simulator.profile.entity.Profile;
+import com.interview.simulator.profile.entity.ProfilePlacementPosition;
 import com.interview.simulator.profile.repository.ProfileRepository;
+import com.interview.simulator.profile.repository.ProfilePlacementPositionRepository;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.exception.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
@@ -49,6 +52,7 @@ import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Comparator;
@@ -58,6 +62,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Service
 public class SimulationService {
@@ -74,6 +79,7 @@ public class SimulationService {
     private final InterviewScenarioRepository interviewScenarioRepository;
     private final ScoringService scoringService;
     private final ProfileRepository profileRepository;
+    private final ProfilePlacementPositionRepository profilePlacementPositionRepository;
 
     private final SimulationAnswerRepository simulationAnswerRepository;
     private final UserLevelService userLevelService;
@@ -87,6 +93,7 @@ public class SimulationService {
             InterviewScenarioRepository interviewScenarioRepository,
             ScoringService scoringService,
             ProfileRepository profileRepository,
+            ProfilePlacementPositionRepository profilePlacementPositionRepository,
             SimulationAnswerRepository simulationAnswerRepository,
             UserLevelService userLevelService) {
         this.simulationRepository = simulationRepository;
@@ -97,6 +104,7 @@ public class SimulationService {
         this.interviewScenarioRepository = interviewScenarioRepository;
         this.scoringService = scoringService;
         this.profileRepository = profileRepository;
+        this.profilePlacementPositionRepository = profilePlacementPositionRepository;
         this.simulationAnswerRepository = simulationAnswerRepository;
         this.userLevelService = userLevelService;
     }
@@ -112,14 +120,19 @@ public class SimulationService {
         // 2. Trouver les challenges correspondants au mode
         List<Challenge> matchingChallenges;
         InterviewScenario scenario = null;
-        Profile profile = request.profileId() != null
-                ? profileRepository.findById(request.profileId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Profil non trouvé."))
-                : null;
+        Profile profile = resolveProfile(request.profileId());
+        if (!profile.isActive()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Le profil " + profile.getName() + " n'est pas disponible.");
+        }
 
         boolean placement = Boolean.TRUE.equals(request.placement());
+        if (!placement && !Profile.allowsType(profile, request.mode())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Le mode demandé n'est pas autorisé pour le profil " + profile.getName() + ".");
+        }
         if (placement) {
-            matchingChallenges = buildPlacementChallenges(request.excludeChallengeIds());
+            matchingChallenges = buildPlacementChallenges(profile, request.excludeChallengeIds());
         } else if (request.mode() == ChallengeType.ARCHITECTURE) {
             // Tirage au hasard d'un scénario actif disposant d'au moins une étape VALIDATED compatible
             List<InterviewScenario> availableScenarios = interviewScenarioRepository
@@ -209,48 +222,70 @@ public class SimulationService {
         return mapToResponse(saved, guestAccessToken);
     }
 
-    private List<Challenge> buildPlacementChallenges(Set<Long> excludeChallengeIds) {
+    private Profile resolveProfile(Long profileId) {
+        if (profileId != null) {
+            return profileRepository.findById(profileId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Profil non trouvé."));
+        }
+        return profileRepository.findByCode(AuthService.DEFAULT_PROFILE_CODE)
+                .orElseThrow(() -> new ResourceNotFoundException("Profil non trouvé."));
+    }
+
+    private List<Challenge> buildPlacementChallenges(Profile profile, Set<Long> excludeChallengeIds) {
+        List<ProfilePlacementPosition> positions = profilePlacementPositionRepository
+            .findByIdProfileIdOrderByIdDisplayOrderAsc(profile.getId());
+        if (positions.isEmpty()) {
+            throw new ApiException(
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                "Aucune position de placement définie pour le profil " + profile.getCode() + "."
+            );
+        }
+        Set<String> allowedCategories = positions.stream()
+            .flatMap(position -> categoriesOf(position).stream())
+            .collect(Collectors.toCollection(LinkedHashSet::new));
         List<Challenge> selected = new ArrayList<>();
         Set<Long> excluded = excludeChallengeIds == null
             ? Set.of()
             : excludeChallengeIds;
 
-        for (PlacementPoolConfiguration.PlacementPosition position
-                : PlacementPoolConfiguration.POSITIONS) {
-            addPlacementPosition(selected, position, excluded);
+        for (ProfilePlacementPosition position : positions) {
+            addPlacementPosition(selected, position, profile, allowedCategories, excluded);
         }
 
-        if (selected.size() < PlacementPoolConfiguration.POSITIONS.size()) {
+        if (selected.size() < positions.size()) {
             LOGGER.warn("Placement pool has only {} questions out of {} positions",
-                selected.size(), PlacementPoolConfiguration.POSITIONS.size());
+                selected.size(), positions.size());
         }
         return selected;
     }
 
     private void addPlacementPosition(
             List<Challenge> selected,
-            PlacementPoolConfiguration.PlacementPosition position,
+            ProfilePlacementPosition position,
+            Profile profile,
+            Set<String> allowedCategories,
             Set<Long> excluded) {
-        Set<String> otherCategories = otherCategories(position.categories());
+        Set<String> categories = categoriesOf(position);
+        Set<String> otherCategories = otherCategories(categories, allowedCategories);
         Challenge challenge = drawPlacementChallenge(
-            selected, excluded, position.type(), position.difficulty(), position.categories());
+            selected, excluded, profile, position.getChallengeType(), position.getDifficulty(), categories);
         if (challenge == null && !otherCategories.isEmpty()) {
             challenge = drawPlacementChallenge(
-                selected, excluded, position.type(), position.difficulty(), otherCategories);
+                selected, excluded, profile, position.getChallengeType(), position.getDifficulty(), otherCategories);
         }
-        if (challenge == null && position.type() != ChallengeType.SITUATIONAL_QCM) {
+        if (challenge == null && position.getChallengeType() != ChallengeType.SITUATIONAL_QCM) {
             challenge = drawPlacementChallenge(
-                selected, excluded, ChallengeType.SITUATIONAL_QCM,
-                position.difficulty(), position.categories());
+                selected, excluded, profile, ChallengeType.SITUATIONAL_QCM,
+                position.getDifficulty(), categories);
             if (challenge == null && !otherCategories.isEmpty()) {
                 challenge = drawPlacementChallenge(
-                    selected, excluded, ChallengeType.SITUATIONAL_QCM,
-                    position.difficulty(), otherCategories);
+                    selected, excluded, profile, ChallengeType.SITUATIONAL_QCM,
+                    position.getDifficulty(), otherCategories);
             }
         }
         if (challenge == null) {
             LOGGER.warn("Placement position without candidate: difficulty={}, type={}, categories={}",
-                position.difficulty(), position.type(), position.categories());
+                position.getDifficulty(), position.getChallengeType(), categories);
             return;
         }
         selected.add(challenge);
@@ -259,6 +294,7 @@ public class SimulationService {
     private Challenge drawPlacementChallenge(
             List<Challenge> selected,
             Set<Long> excluded,
+            Profile profile,
             ChallengeType type,
             DifficultyLevel difficulty,
             Set<String> categories) {
@@ -266,7 +302,7 @@ public class SimulationService {
             return null;
         }
         List<Challenge> candidates = challengeRepository
-            .findPlacementFallbackCandidates(type, difficulty, categories)
+            .findPlacementFallbackCandidates(profile, type, difficulty, categories)
             .stream()
             .filter(candidate -> !excluded.contains(candidate.getId()))
             .filter(candidate -> selected.stream()
@@ -278,8 +314,15 @@ public class SimulationService {
         return candidates.get(SECURE_RANDOM.nextInt(candidates.size()));
     }
 
-    private Set<String> otherCategories(Set<String> categories) {
-        Set<String> others = new LinkedHashSet<>(PlacementPoolConfiguration.ALLOWED_CATEGORIES);
+    private Set<String> categoriesOf(ProfilePlacementPosition position) {
+        return Arrays.stream(position.getCategories().split(","))
+            .map(String::trim)
+            .filter(category -> !category.isEmpty())
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    private Set<String> otherCategories(Set<String> categories, Set<String> allowedCategories) {
+        Set<String> others = new LinkedHashSet<>(allowedCategories);
         others.removeAll(categories);
         return others;
     }
@@ -631,7 +674,7 @@ public class SimulationService {
             level = "JUNIOR";
         }
 
-        updateUserLevel(simulation.getUser());
+        updateUserLevel(simulation.getUser(), simulation.getProfile());
 
         int totalQuestions = simulation.getSimulationChallenges().size();
 
@@ -819,6 +862,7 @@ public class SimulationService {
                 ));
 
         int claimed = 0;
+        Set<Profile> claimedProfiles = new LinkedHashSet<>();
         for (String token : request.tokens()) {
             Simulation simulation = simulationRepository
                     .findByGuestAccessTokenHash(hashGuestAccessToken(token))
@@ -829,22 +873,32 @@ public class SimulationService {
             }
             simulation.setUser(user);
             simulation.setGuestAccessTokenHash(null);
+            Profile profile = simulationProfile(simulation);
+            if (profile != null) {
+                claimedProfiles.add(profile);
+            }
             claimed++;
         }
-        updateUserLevel(user);
+        claimedProfiles.forEach(profile -> updateUserLevel(user, profile));
         return new ClaimSimulationsResponse(claimed);
     }
 
     /** Recalcul « au mieux » du niveau : jamais d'échec de la fin de simulation ni du rattachement. */
-    private void updateUserLevel(User user) {
-        if (user == null || UserResolver.GUEST_USERNAME.equals(user.getUsername())) {
+    private void updateUserLevel(User user, Profile profile) {
+        if (user == null || UserResolver.GUEST_USERNAME.equals(user.getUsername()) || profile == null) {
             return;
         }
         try {
-            userLevelService.updateStoredLevel(user);
+            userLevelService.updateStoredLevel(user, profile);
         } catch (RuntimeException exception) {
             LOGGER.warn("Mise à jour du niveau impossible pour l'utilisateur {}.", user.getId(), exception);
         }
+    }
+
+    private Profile simulationProfile(Simulation simulation) {
+        return simulation.getProfile() != null
+                ? simulation.getProfile()
+                : profileRepository.findByCode(AuthService.DEFAULT_PROFILE_CODE).orElse(null);
     }
 
     @Transactional

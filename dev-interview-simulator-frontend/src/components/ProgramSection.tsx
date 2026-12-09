@@ -9,23 +9,23 @@ const CHALLENGES: readonly Challenge[] = [
     id: 'qcm',
     title: 'QCM',
     description:
-      'Des questions à choix multiples pour vérifier tes bases en Java, Spring Boot et bases de données.',
+      'Des questions à choix multiples sur les fondamentaux de ton domaine : langages, frameworks et données.',
   },
   {
     id: 'code-review',
     title: 'Code review',
     description:
-      'Analyse du code inspiré de situations réelles et repère ce qui cloche.',
+      'Analyse un extrait de code ou de configuration inspiré du terrain et repère ce qui cloche.',
   },
   {
     id: 'mises-en-situation',
     title: 'Mises en situation',
-    description: 'Des scénarios proches de ceux des vrais entretiens techniques.',
+    description: 'Des scénarios proches des vrais entretiens, dans ton domaine et à ton niveau.',
   },
   {
     id: 'raisonnement-sequentiel',
     title: 'Raisonnement séquentiel',
-    description: 'Remets les étapes dans le bon ordre pour montrer ta logique.',
+    description: "Remets les étapes d'une procédure dans le bon ordre pour montrer ta logique.",
   },
 ];
 

@@ -6,6 +6,7 @@ type Rank = 'silver' | 'gold' | 'diamond';
 
 interface Props {
   level: DifficultyLevel;
+  size?: 'sm' | 'md';
 }
 
 const RANK_BY_LEVEL: Record<DifficultyLevel, Rank> = {
@@ -63,7 +64,7 @@ const RANK_ICONS: Record<Rank, ReactNode> = {
   ),
 };
 
-export const LevelRankTag = ({ level }: Props) => {
+export const LevelRankTag = ({ level, size = 'md' }: Props) => {
   const rank = RANK_BY_LEVEL[level];
   const label = DIFFICULTY_LABELS[level];
 
@@ -71,9 +72,9 @@ export const LevelRankTag = ({ level }: Props) => {
     <span
       role="img"
       aria-label={`Niveau : ${label}`}
-      className={`level-rank--${rank} relative inline-flex flex-shrink-0 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-[6px] border-2 border-[#0a2342] px-2.5 py-[5px] font-mono text-xs font-bold uppercase tracking-[0.06em] text-[#0a2342] shadow-[2px_2px_0_#0a2342]`}
+      className={`level-rank--${rank} relative inline-flex flex-shrink-0 items-center overflow-hidden whitespace-nowrap font-mono font-bold uppercase text-[#0a2342] ${size === 'sm' ? 'gap-0 rounded border border-[#0a2342] px-2.5 py-1 text-xs tracking-[0.03em]' : 'gap-1.5 rounded-[6px] border-2 border-[#0a2342] px-2.5 py-[5px] text-xs tracking-[0.06em] shadow-[2px_2px_0_#0a2342]'}`}
     >
-      {RANK_ICONS[rank]}
+      {size === 'md' && RANK_ICONS[rank]}
       <span>{label}</span>
     </span>
   );

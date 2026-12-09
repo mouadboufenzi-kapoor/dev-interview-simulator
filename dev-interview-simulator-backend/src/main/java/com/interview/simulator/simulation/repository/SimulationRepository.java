@@ -27,24 +27,38 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
 
     Optional<Simulation> findByGuestAccessTokenHash(String guestAccessTokenHash);
 
+    @Query("SELECT DISTINCT s.profile.id FROM Simulation s WHERE s.user.id = :userId AND s.profile IS NOT NULL")
+    List<Long> findDistinctProfileIdsByUserId(@Param("userId") Long userId);
+
     @Query("SELECT COUNT(DISTINCT s.user.id) FROM Simulation s WHERE s.user.username <> :guestUsername")
     long countDistinctRegisteredUsersWithSimulations(@Param("guestUsername") String guestUsername);
+
+    @Query("""
+        SELECT s.profile.id, s.status, COUNT(s.id),
+               SUM(CASE WHEN s.placement = true THEN 1 ELSE 0 END)
+        FROM Simulation s
+        WHERE s.profile IS NOT NULL
+        GROUP BY s.profile.id, s.status
+    """)
+    List<Object[]> countByProfileAndStatus();
 
     @Query(value = """
         SELECT COUNT(s.id), COUNT(CASE WHEN s.status = 'COMPLETED' THEN 1 END)
         FROM simulations s
-        WHERE s.user_id = :userId
+        WHERE s.user_id = :userId AND s.profile_id = :profileId
         """, nativeQuery = true)
-    Object[] findUserSimulationCounts(@Param("userId") Long userId);
+    Object[] findUserSimulationCounts(@Param("userId") Long userId,
+                                      @Param("profileId") Long profileId);
 
     @Query(value = """
         SELECT COUNT(a.id), COUNT(CASE WHEN a.is_correct THEN 1 END)
         FROM simulations s
         JOIN simulation_challenges sc ON sc.simulation_id = s.id
         JOIN simulation_answers a ON a.simulation_challenge_id = sc.id
-        WHERE s.user_id = :userId
+        WHERE s.user_id = :userId AND s.profile_id = :profileId
         """, nativeQuery = true)
-    Object[] findUserAnswerCounts(@Param("userId") Long userId);
+    Object[] findUserAnswerCounts(@Param("userId") Long userId,
+                                  @Param("profileId") Long profileId);
 
     @Query(value = """
         SELECT c.type, COUNT(a.id), COUNT(CASE WHEN a.is_correct THEN 1 END)
@@ -52,10 +66,11 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
         JOIN simulation_challenges sc ON sc.simulation_id = s.id
         JOIN challenges c ON c.id = sc.challenge_id
         JOIN simulation_answers a ON a.simulation_challenge_id = sc.id
-        WHERE s.user_id = :userId
+        WHERE s.user_id = :userId AND s.profile_id = :profileId
         GROUP BY c.type
         """, nativeQuery = true)
-    List<Object[]> findUserTypeStats(@Param("userId") Long userId);
+    List<Object[]> findUserTypeStats(@Param("userId") Long userId,
+                                     @Param("profileId") Long profileId);
 
     /**
      * Statut correct/incorrect des N dernières réponses d'un utilisateur à des
@@ -71,22 +86,26 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
         JOIN challenges c ON c.id = sc.challenge_id
         JOIN simulations s ON s.id = sc.simulation_id
         WHERE s.user_id = :userId AND s.status = 'COMPLETED' AND c.difficulty = :difficulty
+          AND s.profile_id = :profileId
         ORDER BY a.answered_at DESC
         LIMIT :limit
         """, nativeQuery = true)
     List<Boolean> findRecentAnswerCorrectness(@Param("userId") Long userId,
                                               @Param("difficulty") String difficulty,
-                                              @Param("limit") int limit);
+                                              @Param("limit") int limit,
+                                              @Param("profileId") Long profileId);
 
     @Query(value = """
         SELECT s.difficulty, COUNT(a.id), COUNT(CASE WHEN a.is_correct THEN 1 END)
         FROM simulations s
         JOIN simulation_challenges sc ON sc.simulation_id = s.id
         JOIN simulation_answers a ON a.simulation_challenge_id = sc.id
-        WHERE s.user_id = :userId AND s.status = 'COMPLETED' AND s.difficulty IS NOT NULL
+        WHERE s.user_id = :userId AND s.profile_id = :profileId
+          AND s.status = 'COMPLETED' AND s.difficulty IS NOT NULL
         GROUP BY s.difficulty
         """, nativeQuery = true)
-    List<Object[]> findUserDifficultyStats(@Param("userId") Long userId);
+    List<Object[]> findUserDifficultyStats(@Param("userId") Long userId,
+                                           @Param("profileId") Long profileId);
 
     @Query(value = """
         SELECT cat.id, cat.name, COUNT(a.id), COUNT(CASE WHEN a.is_correct THEN 1 END)
@@ -96,10 +115,11 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
         JOIN simulation_answers a ON a.simulation_challenge_id = sc.id
         JOIN challenge_categories cc ON cc.challenge_id = c.id
         JOIN categories cat ON cat.id = cc.category_id
-        WHERE s.user_id = :userId
+        WHERE s.user_id = :userId AND s.profile_id = :profileId
         GROUP BY cat.id, cat.name
         """, nativeQuery = true)
-    List<Object[]> findUserCategoryStats(@Param("userId") Long userId);
+    List<Object[]> findUserCategoryStats(@Param("userId") Long userId,
+                                        @Param("profileId") Long profileId);
 
     @Query(value = """
         SELECT skill.id, skill.name, COUNT(a.id), COUNT(CASE WHEN a.is_correct THEN 1 END)
@@ -109,10 +129,11 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
         JOIN simulation_answers a ON a.simulation_challenge_id = sc.id
         JOIN challenge_skills cs ON cs.challenge_id = c.id
         JOIN skills skill ON skill.id = cs.skill_id
-        WHERE s.user_id = :userId
+        WHERE s.user_id = :userId AND s.profile_id = :profileId
         GROUP BY skill.id, skill.name
         """, nativeQuery = true)
-    List<Object[]> findUserSkillStats(@Param("userId") Long userId);
+    List<Object[]> findUserSkillStats(@Param("userId") Long userId,
+                                     @Param("profileId") Long profileId);
 
     @Query(value = """
         SELECT AVG(CASE WHEN session.total_questions = 0 THEN 0.0
@@ -125,23 +146,27 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
             FROM simulations s
             LEFT JOIN simulation_challenges sc ON sc.simulation_id = s.id
             LEFT JOIN simulation_answers a ON a.simulation_challenge_id = sc.id
-            WHERE s.user_id = :userId AND s.status = 'COMPLETED'
+            WHERE s.user_id = :userId AND s.profile_id = :profileId
+              AND s.status = 'COMPLETED'
             GROUP BY s.id
         ) session
         """, nativeQuery = true)
-    Object[] findCompletedSimulationRateSummary(@Param("userId") Long userId);
+    Object[] findCompletedSimulationRateSummary(@Param("userId") Long userId,
+                                                @Param("profileId") Long profileId);
 
     @Query(value = """
         SELECT COUNT(a.id), COUNT(CASE WHEN a.is_correct THEN 1 END)
         FROM simulations s
         LEFT JOIN simulation_challenges sc ON sc.simulation_id = s.id
         LEFT JOIN simulation_answers a ON a.simulation_challenge_id = sc.id
-        WHERE s.user_id = :userId AND s.status = 'COMPLETED'
+        WHERE s.user_id = :userId AND s.profile_id = :profileId
+          AND s.status = 'COMPLETED'
         GROUP BY s.id, s.started_at
         ORDER BY s.started_at DESC, s.id DESC
         LIMIT 6
         """, nativeQuery = true)
-    List<Object[]> findRecentCompletedSimulationRates(@Param("userId") Long userId);
+    List<Object[]> findRecentCompletedSimulationRates(@Param("userId") Long userId,
+                                                      @Param("profileId") Long profileId);
 
     @Query(value = """
         SELECT s.id, s.mode, s.difficulty, COUNT(sc.id),
@@ -150,9 +175,12 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
         FROM simulations s
         LEFT JOIN simulation_challenges sc ON sc.simulation_id = s.id
         LEFT JOIN simulation_answers a ON a.simulation_challenge_id = sc.id
-        WHERE s.user_id = :userId
+        WHERE s.user_id = :userId AND s.profile_id = :profileId
         GROUP BY s.id, s.mode, s.difficulty, s.total_score, s.status, s.started_at
         ORDER BY s.started_at DESC, s.id DESC
-        """, countQuery = "SELECT COUNT(*) FROM simulations WHERE user_id = :userId", nativeQuery = true)
-    Page<Object[]> findRecentSimulationsByUserId(@Param("userId") Long userId, Pageable pageable);
+        """, countQuery = "SELECT COUNT(*) FROM simulations WHERE user_id = :userId AND profile_id = :profileId",
+        nativeQuery = true)
+    Page<Object[]> findRecentSimulationsByUserId(@Param("userId") Long userId,
+                                                 @Param("profileId") Long profileId,
+                                                 Pageable pageable);
 }

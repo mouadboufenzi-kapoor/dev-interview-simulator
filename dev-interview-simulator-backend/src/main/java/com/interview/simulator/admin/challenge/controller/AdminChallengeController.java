@@ -3,8 +3,11 @@ package com.interview.simulator.admin.challenge.controller;
 import com.interview.simulator.admin.challenge.dto.AdminChallengeRequest;
 import com.interview.simulator.admin.challenge.dto.AdminChallengeResponse;
 import com.interview.simulator.admin.challenge.dto.BackfillIdentityReport;
+import com.interview.simulator.admin.challenge.dto.ChallengeExportManifest;
 import com.interview.simulator.admin.challenge.dto.ChallengeImportReport;
+import com.interview.simulator.admin.challenge.dto.ChallengeImportRequest;
 import com.interview.simulator.admin.challenge.service.AdminChallengeService;
+import com.interview.simulator.admin.challenge.service.ChallengeExportService;
 import com.interview.simulator.admin.challenge.service.ChallengeImportService;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.challenge.entity.ContentStatus;
@@ -32,12 +35,15 @@ public class AdminChallengeController {
 
     private final AdminChallengeService adminChallengeService;
     private final ChallengeImportService challengeImportService;
+    private final ChallengeExportService challengeExportService;
 
     public AdminChallengeController(
             AdminChallengeService adminChallengeService,
-            ChallengeImportService challengeImportService) {
+            ChallengeImportService challengeImportService,
+            ChallengeExportService challengeExportService) {
         this.adminChallengeService = adminChallengeService;
         this.challengeImportService = challengeImportService;
+        this.challengeExportService = challengeExportService;
     }
 
     @GetMapping
@@ -81,14 +87,37 @@ public class AdminChallengeController {
         return adminChallengeService.backfillIdentity();
     }
 
+    @GetMapping("/export")
+    public ResponseEntity<ChallengeImportRequest> exportQuestions(
+            @RequestParam(required = false) String profileCodes,
+            @RequestParam(defaultValue = "VALIDATED") ContentStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "100") int size) {
+        ChallengeExportService.ExportPage export =
+                challengeExportService.export(profileCodes, status, page, size);
+        return ResponseEntity.ok()
+                .header("X-Total", String.valueOf(export.total()))
+                .header("X-Page", String.valueOf(page))
+                .body(new ChallengeImportRequest(export.questions()));
+    }
+
+    @GetMapping("/export/manifest")
+    public ChallengeExportManifest exportManifest(
+            @RequestParam(required = false) String profileCodes,
+            @RequestParam(defaultValue = "VALIDATED") ContentStatus status) {
+        return challengeExportService.manifest(profileCodes, status);
+    }
+
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ChallengeImportReport importQuestions(
             @RequestParam("file") MultipartFile file,
             @RequestParam(name = "status", defaultValue = "DRAFT") ContentStatus status,
-            @RequestParam(name = "dryRun", defaultValue = "true") boolean dryRun) {
+            @RequestParam(name = "dryRun", defaultValue = "true") boolean dryRun,
+            @RequestParam(name = "allowInactiveProfiles", defaultValue = "false")
+            boolean allowInactiveProfiles) {
         if (Arrays.stream(IMPORT_STATUSES).noneMatch(allowed -> allowed == status)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Le statut doit être DRAFT ou VALIDATED.");
         }
-        return challengeImportService.importQuestions(file, status, dryRun);
+        return challengeImportService.importQuestions(file, status, dryRun, allowInactiveProfiles);
     }
 }

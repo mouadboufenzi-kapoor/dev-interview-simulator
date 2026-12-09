@@ -10,5 +10,8 @@ public record AdminProfileResponse(
         String name,
         String description,
         boolean active,
-        Set<ChallengeType> allowedTypes
+        Set<ChallengeType> allowedTypes,
+        int displayOrder,
+        boolean announced,
+        String generationGuidelines
 ) {}

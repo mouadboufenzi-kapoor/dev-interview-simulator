@@ -1,16 +1,20 @@
 package com.interview.simulator.profile.entity;
 
+import com.interview.simulator.category.entity.Category;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
 
 @Entity
 @Table(name = "profiles")
 public class Profile {
+
+    public static final Set<String> FROZEN_CODES = Set.of("DEVELOPER", "DEVOPS_CLOUD");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -30,6 +34,15 @@ public class Profile {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(name = "display_order", nullable = false)
+    private int displayOrder;
+
+    @Column(nullable = false)
+    private boolean announced;
+
+    @Column(name = "generation_guidelines", columnDefinition = "TEXT")
+    private String generationGuidelines;
+
     /**
      * Types de challenges autorisés pour ce profil.
      * Vide = aucun type restreint (tous les types sont autorisés, comportement historique).
@@ -39,6 +52,13 @@ public class Profile {
     @Enumerated(EnumType.STRING)
     @Column(name = "challenge_type", nullable = false, length = 30)
     private Set<ChallengeType> allowedTypes = new HashSet<>();
+
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "profile_categories",
+            joinColumns = @JoinColumn(name = "profile_id"),
+            inverseJoinColumns = @JoinColumn(name = "category_id"))
+    private Set<Category> categories = new LinkedHashSet<>();
 
     public Profile() {
     }
@@ -58,8 +78,20 @@ public class Profile {
     public void setDescription(String description) { this.description = description; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
+    public int getDisplayOrder() { return displayOrder; }
+    public void setDisplayOrder(int displayOrder) { this.displayOrder = displayOrder; }
+    public boolean isAnnounced() { return announced; }
+    public void setAnnounced(boolean announced) { this.announced = announced; }
+    public String getGenerationGuidelines() { return generationGuidelines; }
+    public void setGenerationGuidelines(String generationGuidelines) { this.generationGuidelines = generationGuidelines; }
     public Set<ChallengeType> getAllowedTypes() { return allowedTypes; }
+    public static boolean allowsType(Profile profile, ChallengeType type) {
+        Set<ChallengeType> allowed = profile.getAllowedTypes();
+        return allowed == null || allowed.isEmpty() || allowed.contains(type);
+    }
     public void setAllowedTypes(Set<ChallengeType> allowedTypes) { this.allowedTypes = allowedTypes; }
+    public Set<Category> getCategories() { return categories; }
+    public void setCategories(Set<Category> categories) { this.categories = categories; }
 
     @Override
     public boolean equals(Object o) {

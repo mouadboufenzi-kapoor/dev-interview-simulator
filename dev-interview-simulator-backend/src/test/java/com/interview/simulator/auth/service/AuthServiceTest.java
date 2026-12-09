@@ -3,7 +3,9 @@ package com.interview.simulator.auth.service;
 import com.interview.simulator.auth.dto.AuthResponse;
 import com.interview.simulator.auth.dto.LoginRequest;
 import com.interview.simulator.auth.dto.RegisterRequest;
+import com.interview.simulator.profile.entity.Profile;
 import com.interview.simulator.profile.repository.ProfileRepository;
+import com.interview.simulator.profile.service.ProfileService;
 import com.interview.simulator.user.entity.User;
 import com.interview.simulator.user.entity.UserRole;
 import com.interview.simulator.user.repository.UserRepository;
@@ -18,6 +20,7 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
@@ -43,6 +46,9 @@ class AuthServiceTest {
 
     @Mock
     private ProfileRepository profileRepository;
+
+    @Mock
+    private ProfileService profileService;
 
     @Mock
     private GoogleIdTokenVerifier googleIdTokenVerifier;
@@ -105,6 +111,52 @@ class AuthServiceTest {
         assertNotNull(response);
         assertEquals("mock_token", response.token());
         assertEquals("testuser", response.username());
+    }
+
+    @Test
+    void login_ShouldFallBackToDeveloperWhenActiveProfileIsInactive() {
+        LoginRequest request = new LoginRequest("testuser", "password123");
+        Authentication auth = mock(Authentication.class);
+        Profile developer = profile(1L, "DEVELOPER");
+        Profile inactive = profile(2L, "DATA");
+        inactive.setActive(false);
+        mockUser.setActiveProfile(inactive);
+
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class))).thenReturn(auth);
+        when(auth.getName()).thenReturn("testuser");
+        when(userRepository.findByUsername("testuser")).thenReturn(Optional.of(mockUser));
+        when(profileService.resolveLoginProfile(mockUser)).thenReturn(developer);
+        when(jwtService.generateToken(mockUser)).thenReturn("mock_token");
+
+        AuthResponse response = authService.login(request);
+
+        assertEquals("DEVELOPER", response.activeProfile());
+        assertEquals("DEVELOPER", mockUser.getActiveProfile().getCode());
+        verify(userRepository).save(mockUser);
+    }
+
+    @Test
+    void login_ShouldNotWriteWhenActiveProfileIsValid() {
+        LoginRequest request = new LoginRequest("testuser", "password123");
+        Authentication auth = mock(Authentication.class);
+        Profile developer = profile(1L, "DEVELOPER");
+        mockUser.setActiveProfile(developer);
+
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class))).thenReturn(auth);
+        when(auth.getName()).thenReturn("testuser");
+        when(userRepository.findByUsername("testuser")).thenReturn(Optional.of(mockUser));
+        when(profileService.resolveLoginProfile(mockUser)).thenReturn(developer);
+        when(jwtService.generateToken(mockUser)).thenReturn("mock_token");
+
+        authService.login(request);
+
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    private Profile profile(Long id, String code) {
+        Profile profile = new Profile(code, code, null);
+        ReflectionTestUtils.setField(profile, "id", id);
+        return profile;
     }
 
     // ---------------------------------------------------------------------

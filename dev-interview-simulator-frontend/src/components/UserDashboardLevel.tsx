@@ -3,6 +3,7 @@ import type { UserLevelProgress } from '../types';
 import type { UserStats } from '../api/userStatsApi';
 import { DIFFICULTY_LABELS } from '../utils/resultAnalysis';
 import { Badge } from './common/Badge';
+import { LevelRankTag } from './LevelRankTag';
 
 interface Props {
   level: UserLevelProgress | null;
@@ -35,10 +36,17 @@ export const UserDashboardLevel = ({ level, loading, error, stats, statsLoading,
 
   return (
     <div className={`${panelCard} p-4 sm:p-6`}>
-      <div className="flex items-center justify-between gap-2 sm:gap-3">
-        <h2 className="shrink-0 whitespace-nowrap font-serif text-base font-bold text-ink sm:text-xl">
-          Ma progression
-        </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 className="shrink-0 whitespace-nowrap font-serif text-base font-bold text-ink sm:text-xl">
+            Ma progression
+          </h2>
+          {level && (
+            <span className="hidden md:inline-flex">
+              <LevelRankTag level={level.currentLevel} size="sm" />
+            </span>
+          )}
+        </div>
         {level && !loading && (
           <Badge variant="navy" size="sm" className="shrink-0 whitespace-nowrap">
             <span className="text-[10px] sm:text-[11px]">

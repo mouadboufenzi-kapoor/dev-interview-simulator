@@ -6,10 +6,13 @@ import type {
   Skill,
   StartSimulationRequest,
 } from '../types';
+import { SETUP_MODES } from '../types';
 import { simulationApi } from '../api/simulationApi';
 import { trackEvent } from '../api/events';
 import { SetupProfileStep } from './SetupProfileStep';
 import { SetupConfigStep } from './SetupConfigStep';
+import type { Profile } from '../api/profileApi';
+import type { ActiveProfile } from '../api/activeProfile';
 
 interface Props {
   onStart: (request: StartSimulationRequest) => void;
@@ -19,10 +22,18 @@ interface Props {
   initialCategoryIds?: number[];
   initialSkillIds?: number[];
   skipProfileSelection?: boolean;
+  showProfileSelection?: boolean;
   initialDifficulty?: DifficultyLevel;
   accountDifficulty?: DifficultyLevel;
+  activeProfileId?: number;
+  activeProfileCode?: string;
+  profiles: Profile[];
+  allowedTypes?: string[];
+  onSelectProfile: (profile: ActiveProfile) => boolean | Promise<boolean>;
+  profilesReady: boolean;
   onBack: () => void;
   isGuest: boolean;
+  onConfigurationChange?: (showConfiguration: boolean) => void;
 }
 export const SetupScreen = ({
   onStart,
@@ -33,12 +44,25 @@ export const SetupScreen = ({
   initialSkillIds,
   initialDifficulty,
   accountDifficulty,
+  showProfileSelection,
+  activeProfileId,
+  activeProfileCode,
+  profiles,
+  allowedTypes,
+  onSelectProfile,
+  profilesReady,
   onBack,
   isGuest,
+  onConfigurationChange,
 }: Props) => {
   const [showConfiguration, setShowConfiguration] = useState(
-    Boolean(initialDifficulty) || !isGuest
+    Boolean(initialDifficulty) || (!isGuest && !showProfileSelection)
   );
+
+  // Le bandeau des profils de App.tsx ne doit apparaître que hors configuration.
+  useEffect(() => {
+    onConfigurationChange?.(showConfiguration);
+  }, [showConfiguration, onConfigurationChange]);
   const [selectedMode, setSelectedMode] = useState<ChallengeType>(
     activeMode || 'SITUATIONAL_QCM'
   );
@@ -60,7 +84,14 @@ export const SetupScreen = ({
     setSelectedDifficulty(accountDifficulty);
   }, [accountDifficulty, initialDifficulty, difficultyTouched]);
 
+  const modeAllowed = !allowedTypes || allowedTypes.length === 0
+    || allowedTypes.includes(selectedMode);
+  const effectiveMode = modeAllowed
+    ? selectedMode
+    : SETUP_MODES.find((mode) => allowedTypes?.includes(mode)) ?? selectedMode;
+
   useEffect(() => {
+    if (!profilesReady) return;
     let isMounted = true;
 
     const loadTopics = async () => {
@@ -68,17 +99,44 @@ export const SetupScreen = ({
       setTopicsError(null);
 
       try {
-        const [categoryData, skillData] = await Promise.all([
-          simulationApi.getCategories(),
-          simulationApi.getSkills(),
-        ]);
+        let categoryData: Category[];
+        let skillData: Skill[];
+        if (activeProfileId !== undefined) {
+          try {
+            const topics = await simulationApi.getProfileTopics(activeProfileId, {
+              type: effectiveMode,
+              difficulty: selectedDifficulty,
+            });
+            categoryData = topics.categories;
+            skillData = topics.skills;
+          } catch {
+            const [fallbackCategories, fallbackSkills] = await Promise.all([
+              simulationApi.getCategories(),
+              simulationApi.getSkills(),
+            ]);
+            categoryData = fallbackCategories;
+            skillData = fallbackSkills;
+          }
+        } else {
+          const [loadedCategories, loadedSkills] = await Promise.all([
+            simulationApi.getCategories(),
+            simulationApi.getSkills(),
+          ]);
+          categoryData = loadedCategories;
+          skillData = loadedSkills;
+        }
 
         if (isMounted) {
           setCategories(categoryData);
           setSkills(skillData);
+          setSelectedCategoryIds((current) =>
+            current.filter((id) => categoryData.some((category) => category.id === id))
+          );
+          setSelectedSkillIds((current) =>
+            current.filter((id) => skillData.some((skill) => skill.id === id))
+          );
         }
-      } catch (error) {
-        console.error(error);
+      } catch {
         if (isMounted) {
           setTopicsError('Les technologies et sujets ne sont pas disponibles pour le moment.');
         }
@@ -94,12 +152,12 @@ export const SetupScreen = ({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [activeProfileId, profilesReady, effectiveMode, selectedDifficulty]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onStart({
-      mode: selectedMode,
+      mode: effectiveMode,
       difficulty: selectedDifficulty,
       categoryIds: selectedCategoryIds.length > 0 ? selectedCategoryIds : undefined,
       skillIds: selectedSkillIds.length > 0 ? selectedSkillIds : undefined,
@@ -136,7 +194,7 @@ export const SetupScreen = ({
   const handleBackToHome = () => {
     setShowConfiguration(false);
     scrollToTopAfterRender();
-    onBack();
+    if (!showProfileSelection) onBack();
   };  
 
   if (!showConfiguration) {
@@ -145,9 +203,13 @@ export const SetupScreen = ({
         key="profiles"
         isGuest={isGuest}
         onLogin={onLogin}
-        onPlacement={() => onStart({
+        profiles={profiles}
+        activeProfileCode={activeProfileCode}
+        onSelectProfile={onSelectProfile}
+        onPlacement={(profile) => onStart({
           mode: 'SITUATIONAL_QCM',
           placement: true,
+          profileId: profile.id,
         })}
         onPersonalize={() => {
           trackEvent('config_personalize_opened', {});
@@ -168,8 +230,9 @@ export const SetupScreen = ({
       loading={loading}
       onSubmit={handleSubmit}
       onBack={handleBackToHome}
-      selectedMode={selectedMode}
+      selectedMode={effectiveMode}
       onSelectMode={setSelectedMode}
+      allowedTypes={allowedTypes}
       selectedDifficulty={selectedDifficulty}
       onSelectDifficulty={(difficulty) => {
         setDifficultyTouched(true);

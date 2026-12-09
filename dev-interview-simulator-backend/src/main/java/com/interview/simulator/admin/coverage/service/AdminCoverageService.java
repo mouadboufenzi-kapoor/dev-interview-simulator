@@ -7,6 +7,7 @@ import com.interview.simulator.admin.coverage.dto.CoverageOptionsResponse.Taxono
 import com.interview.simulator.admin.coverage.dto.CoverageReport;
 import com.interview.simulator.admin.coverage.dto.CoverageSummary;
 import com.interview.simulator.admin.coverage.dto.CoverageReport.CoverageCell;
+import com.interview.simulator.admin.coverage.dto.CoverageReport.PositionCoverage;
 import com.interview.simulator.category.repository.CategoryRepository;
 import com.interview.simulator.challenge.entity.Challenge;
 import com.interview.simulator.challenge.entity.ChallengeType;
@@ -17,8 +18,12 @@ import com.interview.simulator.challenge.repository.ChallengeRepository;
 import com.interview.simulator.challenge.repository.InterviewScenarioRepository;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.profile.entity.Profile;
+import com.interview.simulator.profile.entity.ProfilePlacementPosition;
+import com.interview.simulator.profile.repository.ProfilePlacementPositionRepository;
 import com.interview.simulator.profile.repository.ProfileRepository;
+import com.interview.simulator.profile.service.ProfileCoverageService;
 import com.interview.simulator.skill.repository.SkillRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -26,6 +31,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,18 +49,27 @@ public class AdminCoverageService {
     private final CategoryRepository categoryRepository;
     private final SkillRepository skillRepository;
     private final InterviewScenarioRepository scenarioRepository;
+    private final ProfilePlacementPositionRepository placementPositionRepository;
+    private final ProfileCoverageService profileCoverageService;
+    private final int minQuestionsPerCell;
 
     public AdminCoverageService(
             ChallengeRepository challengeRepository,
             ProfileRepository profileRepository,
             CategoryRepository categoryRepository,
             SkillRepository skillRepository,
-            InterviewScenarioRepository scenarioRepository) {
+            InterviewScenarioRepository scenarioRepository,
+            ProfilePlacementPositionRepository placementPositionRepository,
+            ProfileCoverageService profileCoverageService,
+            @Value("${app.profiles.min-questions-per-cell:20}") int minQuestionsPerCell) {
         this.challengeRepository = challengeRepository;
         this.profileRepository = profileRepository;
         this.categoryRepository = categoryRepository;
         this.skillRepository = skillRepository;
         this.scenarioRepository = scenarioRepository;
+        this.placementPositionRepository = placementPositionRepository;
+        this.profileCoverageService = profileCoverageService;
+        this.minQuestionsPerCell = minQuestionsPerCell;
     }
 
     @Transactional(readOnly = true)
@@ -163,7 +178,28 @@ public class AdminCoverageService {
                         ((Number) row[6]).longValue()));
             }
         });
-        return new CoverageReport(cells.values().stream().toList());
+        List<PositionCoverage> positions = new ArrayList<>();
+        if (profileId != null && "CATEGORY".equals(dimension)) {
+            Profile profile = activeProfile(profileId);
+            for (ProfilePlacementPosition position : placementPositionRepository
+                    .findByIdProfileIdOrderByIdDisplayOrderAsc(profileId)) {
+                Map<String, Long> totals = profileCoverageService.countByCategory(profile, position.getDifficulty());
+                for (String rawCategory : position.getCategories().split(",")) {
+                    String category = rawCategory.trim();
+                    if (category.isEmpty()) {
+                        continue;
+                    }
+                    positions.add(new PositionCoverage(
+                            position.getId().getDisplayOrder(),
+                            position.getDifficulty(),
+                            category,
+                            totals.getOrDefault(category, 0L),
+                            profileCoverageService.countByCategoryAndType(profile, position.getDifficulty(),
+                                    position.getChallengeType(), category)));
+                }
+            }
+        }
+        return new CoverageReport(cells.values().stream().toList(), minQuestionsPerCell, positions);
     }
 
     @Transactional(readOnly = true)

@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
 import java.util.List;
 import java.util.Set;
@@ -26,7 +27,7 @@ public record ChallengeImportRequest(
             String context,
             @NotBlank String question,
             String codeSnippet,
-            String codeLanguage,
+            @Size(max = 30) String codeLanguage,
             String explanation,
             String revealedInformation,
             String tradeoff,

@@ -10,6 +10,8 @@
   --font-sans: "Space Grotesk", system-ui, -apple-system, sans-serif;
   --font-mono: "Space Mono", ui-monospace, SFMono-Regular, monospace;
   --font-serif: "Space Grotesk", system-ui, sans-serif;
+  /* Police de lecture : paragraphe d'accroche de la landing. */
+  --font-reading: "Inter", system-ui, -apple-system, sans-serif;
 
   /* ===== Tokens structurels « Contraste » ===== */
   --bw: 2px;
@@ -498,6 +500,71 @@
   animation: screen-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Ouverture du panneau de l'assistant (200 ms, désactivée en mouvement réduit
+   par la règle globale prefers-reduced-motion plus bas). */
+.assistant-panel {
+  animation: assistant-panel-in 200ms ease-out both;
+}
+
+/* Bulle collée au bord droit (mobile) : elle dépasse de temps en temps pour
+   signaler sa présence. Neutralisée par prefers-reduced-motion plus bas. */
+@keyframes assistant-nudge {
+  0%, 72%, 100% { transform: translateX(0); }
+  80% { transform: translateX(9px); }
+  88% { transform: translateX(-2px); }
+  94% { transform: translateX(0); }
+}
+
+.assistant-bubble {
+  animation: assistant-nudge 7s ease-in-out infinite;
+}
+
+.assistant-backdrop {
+  animation: assistant-fade-in 200ms ease-out both;
+}
+
+@keyframes assistant-fade-in {
+  from { opacity: 0; }
+}
+
+@keyframes assistant-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Bandeau des profils (mobile) : défilement horizontal continu et lent.
+   Une seule animation de transform, composée par le GPU, sans JS : la liste
+   est dupliquée dans le DOM pour une boucle sans trou. */
+@keyframes profile-ribbon-scroll {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+
+.profile-ribbon-track {
+  animation: profile-ribbon-scroll 34s linear infinite;
+  will-change: transform;
+}
+
+/* ===== Coloration syntaxique des extraits « code review » =====
+   Le fond des blocs est --color-card : blanc en thème clair, sombre en thème
+   sombre, quel que soit le thème. Deux jeux de teintes suffisent donc ;
+   contraste vérifié sur #FFFFFF et sur les cartes sombres. */
+.code-token-comment { color: #6B7280; font-style: italic; }
+.code-token-string  { color: #1E6B3F; }
+.code-token-number  { color: #9A4B0F; }
+.code-token-keyword { color: #B93A18; font-weight: 700; }
+.code-token-type    { color: #0B4A7F; font-weight: 600; }
+.code-token-func    { color: #1D4ED8; }
+
+[data-mode="dark"] .code-token-comment { color: #9CA3AF; }
+[data-mode="dark"] .code-token-string  { color: #7FDBA0; }
+[data-mode="dark"] .code-token-number  { color: #F5C26B; }
+[data-mode="dark"] .code-token-keyword { color: #FF9B7A; }
+[data-mode="dark"] .code-token-type    { color: #8FC7FF; }
+[data-mode="dark"] .code-token-func    { color: #A8B8FF; }
+
 @keyframes screen-enter {
   from {
     opacity: 0;
@@ -520,6 +587,11 @@
   /* Aucun translate sous mouvement réduit : les boutons restent plats. */
   button, a, .translate-cta {
     transform: none !important;
+  }
+  /* Le bandeau des profils redevient statique (début de liste). */
+  .profile-ribbon-track {
+    animation: none;
+    transform: none;
   }
 }
 
@@ -617,6 +689,7 @@
   .hero-hl {
     border-width: 3px;
     box-shadow: 5px 5px 0 #0a2342;
-    white-space: normal;
+    /* Ordinateur : le bloc orange tient sur une seule ligne. */
+    white-space: nowrap;
   }
 }

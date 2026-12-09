@@ -9,5 +9,8 @@ public record ProfileResponse(
     String code,
     String name,
     String description,
-    Set<ChallengeType> allowedTypes
+    Set<ChallengeType> allowedTypes,
+    boolean available,
+    boolean announced,
+    int displayOrder
 ) {}

@@ -1,8 +1,6 @@
 import { useState, useEffect } from 'react';
-import type { AdminChallengeRequest, AdminScenario } from '../api/adminApi';
-import { adminApi, scenarioApi } from '../api/adminApi';
-import { profileApi } from '../api/profileApi';
-import type { Profile } from '../api/profileApi';
+import type { AdminChallengeRequest, AdminProfile, AdminScenario } from '../api/adminApi';
+import { adminApi, adminProfileApi, scenarioApi } from '../api/adminApi';
 import { simulationApi } from '../api/simulationApi';
 import type { Category, Skill, ChallengeType } from '../types';
 import { Button } from './common/Button';
@@ -18,12 +16,12 @@ interface Props {
   onSaved: () => void;
 }
 
-const ALL_CHALLENGE_TYPES: ChallengeType[] = ['SITUATIONAL_QCM', 'CODE_REVIEW', 'ARCHITECTURE', 'SEQUENTIAL_REASONING'];
+const ALL_CHALLENGE_TYPES: ChallengeType[] = ['SITUATIONAL_QCM', 'PROBLEM_SOLVING', 'CODE_REVIEW', 'ARCHITECTURE', 'SEQUENTIAL_REASONING'];
 
 export const AdminChallengeForm = ({ challengeId, onBack, onSaved }: Props) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [profiles, setProfiles] = useState<AdminProfile[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [skills, setSkills] = useState<Skill[]>([]);
   const [scenarios, setScenarios] = useState<AdminScenario[]>([]);
@@ -45,7 +43,7 @@ export const AdminChallengeForm = ({ challengeId, onBack, onSaved }: Props) => {
   });
 
   useEffect(() => {
-    profileApi.getProfiles()
+    adminProfileApi.getProfiles()
       .then(setProfiles)
       .catch(() => setProfiles([]));
     simulationApi.getCategories()
@@ -64,6 +62,10 @@ export const AdminChallengeForm = ({ challengeId, onBack, onSaved }: Props) => {
       loadChallenge(challengeId);
     }
   }, [challengeId]);
+
+  const selectableProfiles = profiles.filter(
+    profile => profile.active || formData.profileIds.includes(profile.id)
+  );
 
   // Types autorisés : union des types des profils sélectionnés (vide = tous autorisés)
   const restrictedTypes = profiles
@@ -169,7 +171,7 @@ export const AdminChallengeForm = ({ challengeId, onBack, onSaved }: Props) => {
         <AdminTaxonomyFields
           formData={formData}
           setFormData={setFormData}
-          profiles={profiles}
+          profiles={selectableProfiles}
           categories={categories}
           skills={skills}
         />

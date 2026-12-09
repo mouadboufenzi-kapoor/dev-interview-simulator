@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 
 // Polices auto-hébergées via @fontsource (aucun appel Google Fonts — spec §6).
 // Space Grotesk : textes + titres ; Space Mono : labels/numéros/badges/minuteur.
+import '@fontsource/inter/400.css'
+import '@fontsource/inter/700.css'
 import '@fontsource/space-grotesk/400.css'
 import '@fontsource/space-grotesk/500.css'
 import '@fontsource/space-grotesk/700.css'

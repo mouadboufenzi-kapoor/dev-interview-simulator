@@ -4,8 +4,10 @@ import com.interview.simulator.challenge.entity.Challenge;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.challenge.entity.ContentStatus;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
+import com.interview.simulator.category.entity.Category;
 import com.interview.simulator.challenge.entity.InterviewScenario;
 import com.interview.simulator.profile.entity.Profile;
+import com.interview.simulator.skill.entity.Skill;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.domain.Page;
@@ -34,13 +36,16 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
     @Query("""
         SELECT DISTINCT c FROM Challenge c
         JOIN c.categories cat
+        JOIN c.profiles p
         WHERE c.active = true
           AND c.status = com.interview.simulator.challenge.entity.ContentStatus.VALIDATED
           AND c.type = :type
           AND c.difficulty = :difficulty
+          AND p = :profile
           AND cat.name IN :categories
     """)
     List<Challenge> findPlacementFallbackCandidates(
+        @Param("profile") Profile profile,
         @Param("type") ChallengeType type,
         @Param("difficulty") DifficultyLevel difficulty,
         @Param("categories") Collection<String> categories
@@ -51,6 +56,13 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
     long countByType(ChallengeType type);
 
     @Query("""
+        SELECT p.id, c.status, COUNT(DISTINCT c.id)
+        FROM Challenge c JOIN c.profiles p
+        GROUP BY p.id, c.status
+    """)
+    List<Object[]> countByProfileAndStatus();
+
+    @Query("""
         SELECT p.id, p.code, p.name, c.difficulty, COUNT(DISTINCT c.id)
         FROM Challenge c JOIN c.profiles p
         WHERE c.active = true AND c.status = :status AND p.active = true
@@ -59,6 +71,9 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
         GROUP BY p.id, p.code, p.name, c.difficulty
     """)
     List<Object[]> countAvailableChallengesByProfileAndDifficulty(@Param("status") ContentStatus status);
+
+    @Query("SELECT COUNT(c) FROM Challenge c JOIN c.categories category WHERE category.id = :categoryId")
+    long countByCategoryId(@Param("categoryId") Long categoryId);
 
     @Query("""
         SELECT p.id, p.code, p.name, c.difficulty, COUNT(DISTINCT sc.id)
@@ -88,6 +103,23 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
         GROUP BY p.id, p.name, c.difficulty, c.type, cat.id, cat.name
     """)
     List<Object[]> countCoverageByCategory(
+            @Param("profileId") Long profileId,
+            @Param("difficulty") DifficultyLevel difficulty,
+            @Param("type") ChallengeType type,
+            @Param("status") ContentStatus status);
+
+    @Query("""
+        SELECT p.id, p.name, c.difficulty, c.type, cat.id, cat.name, COUNT(DISTINCT c.id)
+        FROM Challenge c JOIN c.categories cat JOIN c.profiles p
+        WHERE c.active = true AND c.status = :status
+          AND (:profileId IS NULL OR p.id = :profileId)
+          AND (:difficulty IS NULL OR c.difficulty = :difficulty)
+          AND (:type IS NULL OR c.type = :type)
+          AND (SIZE(p.allowedTypes) = 0 OR c.type MEMBER OF p.allowedTypes)
+          AND c.type <> com.interview.simulator.challenge.entity.ChallengeType.ARCHITECTURE
+        GROUP BY p.id, p.name, c.difficulty, c.type, cat.id, cat.name
+    """)
+    List<Object[]> countCoverageByCategoryIncludingInactiveProfiles(
             @Param("profileId") Long profileId,
             @Param("difficulty") DifficultyLevel difficulty,
             @Param("type") ChallengeType type,
@@ -127,6 +159,27 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
         GROUP BY p.id, p.name, c.difficulty, c.type, cat.id, cat.name
     """)
     List<Object[]> countArchitectureCoverageByCategory(
+            @Param("profileId") Long profileId,
+            @Param("difficulty") DifficultyLevel difficulty,
+            @Param("status") ContentStatus status);
+
+    @Query("""
+        SELECT p.id, p.name, c.difficulty, c.type, cat.id, cat.name, COUNT(DISTINCT sc.id)
+        FROM InterviewScenario sc JOIN Challenge c ON c.scenario = sc
+             JOIN c.categories cat JOIN c.profiles p
+        WHERE c.active = true AND c.status = :status
+          AND c.type = com.interview.simulator.challenge.entity.ChallengeType.ARCHITECTURE
+          AND (SIZE(p.allowedTypes) = 0 OR c.type MEMBER OF p.allowedTypes)
+          AND sc.active = true AND sc.mode = com.interview.simulator.challenge.entity.ChallengeType.ARCHITECTURE
+          AND (:profileId IS NULL OR p.id = :profileId)
+          AND (:difficulty IS NULL OR c.difficulty = :difficulty)
+          AND EXISTS (SELECT 1 FROM Challenge step JOIN step.profiles stepProfile
+              WHERE step.scenario = sc AND step.type = com.interview.simulator.challenge.entity.ChallengeType.ARCHITECTURE
+                AND step.active = true AND step.status = :status AND step.difficulty = c.difficulty
+                AND stepProfile.id = p.id)
+        GROUP BY p.id, p.name, c.difficulty, c.type, cat.id, cat.name
+    """)
+    List<Object[]> countArchitectureCoverageByCategoryIncludingInactiveProfiles(
             @Param("profileId") Long profileId,
             @Param("difficulty") DifficultyLevel difficulty,
             @Param("status") ContentStatus status);
@@ -183,6 +236,18 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
     List<Challenge> findByScenarioIdOrderByStepOrderAsc(Long scenarioId);
 
     long countByScenarioId(Long scenarioId);
+
+    @Query("""
+        SELECT DISTINCT c FROM Challenge c
+        JOIN c.profiles p
+        WHERE p.code IN :codes
+          AND c.status = :status
+        ORDER BY c.id
+    """)
+    List<Challenge> findForExport(
+        @Param("codes") Collection<String> codes,
+        @Param("status") ContentStatus status
+    );
 
     @Query("""
         SELECT c FROM Challenge c
@@ -361,6 +426,64 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
         ORDER BY c.id
     """)
     List<ChallengeTitleView> findIdTitleByContentHash(@Param("contentHash") String contentHash);
+
+    @Query("""
+        SELECT DISTINCT cat
+        FROM Challenge c
+        JOIN c.categories cat
+        JOIN c.profiles p
+        WHERE p.id = :profileId
+          AND c.active = true
+          AND c.status = com.interview.simulator.challenge.entity.ContentStatus.VALIDATED
+        ORDER BY cat.id
+    """)
+    List<Category> findValidatedCategoriesByProfile(@Param("profileId") Long profileId);
+
+    @Query("""
+        SELECT DISTINCT s
+        FROM Challenge c
+        JOIN c.skills s
+        JOIN c.profiles p
+        WHERE p.id = :profileId
+          AND c.active = true
+          AND c.status = com.interview.simulator.challenge.entity.ContentStatus.VALIDATED
+        ORDER BY s.id
+    """)
+    List<Skill> findValidatedSkillsByProfile(@Param("profileId") Long profileId);
+
+    @Query("""
+        SELECT DISTINCT cat
+        FROM Challenge c
+        JOIN c.categories cat
+        JOIN c.profiles p
+        WHERE p.id = :profileId
+          AND c.active = true
+          AND c.status = com.interview.simulator.challenge.entity.ContentStatus.VALIDATED
+          AND (:type IS NULL OR c.type = :type)
+          AND (:difficulty IS NULL OR c.difficulty = :difficulty)
+        ORDER BY cat.id
+    """)
+    List<Category> findValidatedCategoriesByProfileAndFilters(
+        @Param("profileId") Long profileId,
+        @Param("type") ChallengeType type,
+        @Param("difficulty") DifficultyLevel difficulty);
+
+    @Query("""
+        SELECT DISTINCT s
+        FROM Challenge c
+        JOIN c.skills s
+        JOIN c.profiles p
+        WHERE p.id = :profileId
+          AND c.active = true
+          AND c.status = com.interview.simulator.challenge.entity.ContentStatus.VALIDATED
+          AND (:type IS NULL OR c.type = :type)
+          AND (:difficulty IS NULL OR c.difficulty = :difficulty)
+        ORDER BY s.id
+    """)
+    List<Skill> findValidatedSkillsByProfileAndFilters(
+        @Param("profileId") Long profileId,
+        @Param("type") ChallengeType type,
+        @Param("difficulty") DifficultyLevel difficulty);
 
     interface ChallengeTitleView {
         Long getId();

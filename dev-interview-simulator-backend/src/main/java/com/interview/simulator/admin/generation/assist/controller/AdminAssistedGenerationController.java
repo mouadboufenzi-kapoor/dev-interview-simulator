@@ -32,11 +32,11 @@ public class AdminAssistedGenerationController {
 
     @PostMapping("/analyze")
     public AssistedAnalysisResponse analyze(@Valid @RequestBody AssistedJsonRequest request) {
-        return assistedGenerationService.analyze(request.json());
+        return assistedGenerationService.analyze(request.json(), request.profileIds());
     }
 
     @PostMapping("/import")
     public ChallengeImportReport importQuestions(@Valid @RequestBody AssistedJsonRequest request) {
-        return assistedGenerationService.importJson(request.json(), request.status());
+        return assistedGenerationService.importJson(request.json(), request.status(), request.profileIds());
     }
 }

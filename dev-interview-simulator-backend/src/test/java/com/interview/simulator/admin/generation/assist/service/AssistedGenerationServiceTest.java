@@ -1,6 +1,7 @@
 package com.interview.simulator.admin.generation.assist.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.challenge.repository.InterviewScenarioRepository;
 import com.interview.simulator.challenge.entity.ContentStatus;
 import com.interview.simulator.admin.challenge.dto.ChallengeImportReport;
@@ -319,12 +320,105 @@ class AssistedGenerationServiceTest {
                 + "{\"content\":\"wrong C\",\"correct\":false,\"displayOrder\":3}]}]}";
     }
 
+    @Test
+    void analyze_AvecProfilsDemandes_RefuseUneQuestionHorsSelection() {
+        when(categoryRepository.findByNameIn(any())).thenReturn(Set.of(new Category("Java", null)));
+        when(skillRepository.findByNameIn(any())).thenReturn(Set.of(new Skill("Tests unitaires", null)));
+        when(profileRepository.findByCodeIn(any()))
+                .thenReturn(Set.of(new Profile("DEVOPS_CLOUD", "DevOps & Cloud", null)));
+        Profile developer = profile(3L, "DEVELOPER");
+        when(profileRepository.findAllById(Set.of(3L))).thenReturn(List.of(developer));
+        String json = qcmQuestionJson("""
+                "categories":["Java"],"skills":["Tests unitaires"],"profiles":["DEVOPS_CLOUD"]""");
+
+        AssistedAnalysisResponse response = service(importService()).analyze(json, Set.of(3L));
+
+        assertEquals(1, response.errors());
+        String reason = response.questions().get(0).reason();
+        assertTrue(reason.contains("Question #0 : aucun des profils demandés (DEVELOPER)"), reason);
+        assertTrue(reason.contains("n'est présent dans « profiles » (DEVOPS_CLOUD)."), reason);
+    }
+
+    @Test
+    void analyze_AvecProfilsDemandes_AccepteUneQuestionDansLaSelection() {
+        when(categoryRepository.findByNameIn(any())).thenReturn(Set.of(new Category("Java", null)));
+        when(skillRepository.findByNameIn(any())).thenReturn(Set.of(new Skill("Tests unitaires", null)));
+        when(profileRepository.findByCodeIn(any())).thenReturn(Set.of(new Profile("DEVELOPER", "Développeur", null)));
+        Profile developer = profile(3L, "DEVELOPER");
+        when(profileRepository.findAllById(Set.of(3L))).thenReturn(List.of(developer));
+        String json = qcmQuestionJson("""
+                "categories":["Java"],"skills":["Tests unitaires"],"profiles":["DEVELOPER"]""");
+
+        AssistedAnalysisResponse response = service(importService()).analyze(json, Set.of(3L));
+
+        assertEquals("VALID", response.questions().get(0).status(), response.questions().get(0).reason());
+    }
+
+    @Test
+    void importJson_AvecProfilsDemandes_RefuseUneQuestionHorsSelection() {
+        when(categoryRepository.findByNameIn(any())).thenReturn(Set.of(new Category("Java", null)));
+        when(skillRepository.findByNameIn(any())).thenReturn(Set.of(new Skill("Tests unitaires", null)));
+        when(profileRepository.findByCodeIn(any()))
+                .thenReturn(Set.of(new Profile("DEVOPS_CLOUD", "DevOps & Cloud", null)));
+        Profile developer = profile(3L, "DEVELOPER");
+        when(profileRepository.findAllById(Set.of(3L))).thenReturn(List.of(developer));
+        String json = qcmQuestionJson("""
+                "categories":["Java"],"skills":["Tests unitaires"],"profiles":["DEVOPS_CLOUD"]""");
+
+        ChallengeImportReport report = service(importService())
+                .importJson(json, ContentStatus.DRAFT, Set.of(3L));
+
+        assertEquals(1, report.errors().size());
+        assertEquals(0, report.planned().created());
+        assertTrue(report.errors().get(0).reason()
+                .contains("Question #0 : aucun des profils demandés (DEVELOPER)"));
+    }
+
+    @Test
+    void analyze_TypeNotAllowedForProfile_IsReportedAsError() {
+        when(categoryRepository.findByNameIn(any())).thenReturn(Set.of(new Category("Java", null)));
+        when(skillRepository.findByNameIn(any())).thenReturn(Set.of(new Skill("Tests unitaires", null)));
+        Profile tester = profile(3L, "TEST");
+        when(tester.getAllowedTypes()).thenReturn(Set.of(ChallengeType.CODE_REVIEW));
+        when(profileRepository.findByCodeIn(any())).thenReturn(Set.of(tester));
+        when(profileRepository.findAllById(Set.of(3L))).thenReturn(List.of(tester));
+        String json = qcmQuestionJson("""
+                "categories":["Java"],"skills":["Tests unitaires"],"profiles":["TEST"]""");
+
+        AssistedAnalysisResponse response = service(importService()).analyze(json, Set.of(3L));
+
+        assertEquals(1, response.errors());
+        assertTrue(response.questions().get(0).reason().contains("SITUATIONAL_QCM"));
+        assertTrue(response.questions().get(0).reason().contains("TEST"));
+    }
+
+    @Test
+    void importJson_SansProfilsDemandes_ConserveLeComportementActuel() {
+        when(categoryRepository.findByNameIn(any())).thenReturn(Set.of(new Category("Java", null)));
+        when(skillRepository.findByNameIn(any())).thenReturn(Set.of(new Skill("Tests unitaires", null)));
+        String json = qcmQuestionJson("""
+                "categories":["Java"],"skills":["Tests unitaires"],"profiles":["NOPE"]""");
+
+        ChallengeImportReport report = service(importService()).importJson(json, ContentStatus.DRAFT);
+
+        assertEquals(1, report.errors().size());
+        assertTrue(report.errors().get(0).reason().contains("Profil(s) inconnu(s) : NOPE"));
+    }
+
+    private Profile profile(Long id, String code) {
+        Profile profile = mock(Profile.class);
+        when(profile.getId()).thenReturn(id);
+        when(profile.getCode()).thenReturn(code);
+        when(profile.isActive()).thenReturn(true);
+        return profile;
+    }
+
     private AssistedGenerationService parseOnlyService() {
         return service(mock(ChallengeImportService.class));
     }
 
     private AssistedGenerationService service(ChallengeImportService importService) {
-        return new AssistedGenerationService(promptService, importService, identityService, 20);
+        return new AssistedGenerationService(promptService, importService, identityService, profileRepository, 20);
     }
 
     private ChallengeImportService importService() {

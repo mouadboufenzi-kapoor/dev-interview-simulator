@@ -1,10 +1,12 @@
 package com.interview.simulator.admin.stats.service;
 
 import com.interview.simulator.admin.stats.dto.AdminStatsResponse;
+import com.interview.simulator.admin.stats.dto.ProfileStatsResponse;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.challenge.entity.ContentStatus;
 import com.interview.simulator.challenge.repository.ChallengeRepository;
 import com.interview.simulator.challenge.repository.InterviewScenarioRepository;
+import com.interview.simulator.profile.entity.Profile;
 import com.interview.simulator.profile.repository.ProfileRepository;
 import com.interview.simulator.simulation.entity.SimulationStatus;
 import com.interview.simulator.simulation.repository.SimulationRepository;
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -86,8 +89,73 @@ public class AdminStatsService {
                 average(registeredSimulations, activeUsers),
                 placementSimulations,
                 placementCompleted,
-                guestPlacementSimulations
+                guestPlacementSimulations,
+                buildProfileStats()
         );
+    }
+
+    private List<ProfileStatsResponse> buildProfileStats() {
+        List<Profile> profiles = profileRepository.findAllByOrderByNameAsc();
+        Map<Long, ProfileTotals> totals = new LinkedHashMap<>();
+        for (Profile profile : profiles) {
+            totals.put(profile.getId(), new ProfileTotals());
+        }
+        for (Object[] row : challengeRepository.countByProfileAndStatus()) {
+            ProfileTotals stats = totals.get(((Number) row[0]).longValue());
+            if (stats == null) {
+                continue;
+            }
+            long count = ((Number) row[2]).longValue();
+            switch ((ContentStatus) row[1]) {
+                case DRAFT -> stats.challengesDraft += count;
+                case VALIDATED -> stats.challengesValidated += count;
+                case ARCHIVED -> stats.challengesArchived += count;
+            }
+        }
+        for (Object[] row : simulationRepository.countByProfileAndStatus()) {
+            ProfileTotals stats = totals.get(((Number) row[0]).longValue());
+            if (stats == null) {
+                continue;
+            }
+            long count = ((Number) row[2]).longValue();
+            stats.placementSimulations += row[3] == null ? 0L : ((Number) row[3]).longValue();
+            switch ((SimulationStatus) row[1]) {
+                case COMPLETED -> stats.completedSimulations += count;
+                case IN_PROGRESS -> stats.inProgressSimulations += count;
+                case ABANDONED -> stats.abandonedSimulations += count;
+            }
+        }
+        return profiles.stream()
+                .map(profile -> totals.get(profile.getId()).toResponse(profile))
+                .toList();
+    }
+
+    private static final class ProfileTotals {
+
+        private long challengesDraft;
+        private long challengesValidated;
+        private long challengesArchived;
+        private long completedSimulations;
+        private long inProgressSimulations;
+        private long abandonedSimulations;
+        private long placementSimulations;
+
+        private ProfileStatsResponse toResponse(Profile profile) {
+            return new ProfileStatsResponse(
+                    profile.getId(),
+                    profile.getCode(),
+                    profile.getName(),
+                    challengesDraft + challengesValidated + challengesArchived,
+                    challengesDraft,
+                    challengesValidated,
+                    challengesArchived,
+                    completedSimulations + inProgressSimulations + abandonedSimulations,
+                    completedSimulations,
+                    inProgressSimulations,
+                    abandonedSimulations,
+                    placementSimulations
+            );
+        }
     }
 
     private Double percentage(long part, long total) {

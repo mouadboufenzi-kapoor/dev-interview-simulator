@@ -171,6 +171,23 @@ class ChallengeGenerationServiceTest {
     }
 
     @Test
+    void generate_ShouldRejectTypeNotAllowedForSelectedProfileBeforeCallingProvider() {
+        Profile tester = new Profile("TEST", "Test", null);
+        tester.getAllowedTypes().add(ChallengeType.CODE_REVIEW);
+        when(geminiGenerationClient.isConfigured()).thenReturn(true);
+        when(categoryRepository.findAllById(Set.of(1L))).thenReturn(List.of(new Category("Java", null)));
+        when(skillRepository.findAllById(Set.of(2L))).thenReturn(List.of(new Skill("Spring", null)));
+        when(profileRepository.findAllById(Set.of(3L))).thenReturn(List.of(tester));
+
+        ApiException exception = assertThrows(ApiException.class,
+                () -> challengeGenerationService.generate(request(1, null, null, Set.of(3L))));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+        assertTrue(exception.getMessage().contains("TEST"));
+        verify(geminiGenerationClient, never()).generateText(anyString());
+    }
+
+    @Test
     void generate_ShouldRejectMissingCategoryOrSkillBeforeCallingProvider() {
         when(geminiGenerationClient.isConfigured()).thenReturn(true);
 
@@ -408,6 +425,74 @@ class ChallengeGenerationServiceTest {
         String prompt = promptCaptor.getValue();
         assertTrue(prompt.contains("- Spring — Framework applicatif Java"));
         assertFalse(prompt.contains("Règle Fundamentals"));
+    }
+
+    @Test
+    void generate_ProfilDeveloper_ConserveLesExemplesDeDeveloppement() {
+        when(geminiGenerationClient.isConfigured()).thenReturn(true);
+        stubDefaultTaxonomy();
+        when(geminiGenerationClient.generateText(anyString())).thenReturn(VALID_ANSWER);
+        when(challengeImportService.importQuestions(anyList(), eq(ContentStatus.DRAFT), eq(false)))
+                .thenReturn(report());
+
+        challengeGenerationService.generate(request(1, null, null, null));
+
+        verify(geminiGenerationClient).generateText(promptCaptor.capture());
+        String prompt = promptCaptor.getValue();
+        assertTrue(prompt.contains("« Une requête PostgreSQL trop lente »"));
+        assertTrue(prompt.contains("« Corriger une transaction Spring »"));
+        assertTrue(prompt.contains("corps de la CTE dans la requête principale (inlining)"));
+        assertFalse(prompt.contains("Domaine professionnel du lot"));
+        assertFalse(prompt.contains("Consignes spécifiques au profil"));
+    }
+
+    @Test
+    void generate_ProfilNonDeveloper_UtiliseLeDomaineEtNeutraliseLesExemples() {
+        when(geminiGenerationClient.isConfigured()).thenReturn(true);
+        when(categoryRepository.findAllById(Set.of(1L)))
+                .thenReturn(List.of(new Category("Java", null)));
+        when(skillRepository.findAllById(Set.of(2L)))
+                .thenReturn(List.of(new Skill("Spring", null)));
+        when(profileRepository.findAllById(Set.of(3L))).thenReturn(List.of(new Profile(
+                "DEVOPS_CLOUD", "DevOps & Cloud",
+                "Industrialisation, déploiement et exploitation des applications.")));
+        when(geminiGenerationClient.generateText(anyString())).thenReturn(VALID_ANSWER);
+        when(challengeImportService.importQuestions(anyList(), eq(ContentStatus.DRAFT), eq(false)))
+                .thenReturn(report());
+
+        challengeGenerationService.generate(request(1, null, null, null));
+
+        verify(geminiGenerationClient).generateText(promptCaptor.capture());
+        String prompt = promptCaptor.getValue();
+        assertTrue(prompt.contains("Domaine professionnel du lot (nom — description) :"));
+        assertTrue(prompt.contains(
+                "DevOps & Cloud — Industrialisation, déploiement et exploitation des applications."));
+        assertFalse(prompt.contains("Une requête PostgreSQL trop lente"));
+        assertFalse(prompt.contains("d'un développeur"));
+        assertFalse(prompt.contains("CTE"));
+        assertTrue(prompt.contains("« Une étape bloquée trop longtemps »"));
+    }
+
+    @Test
+    void generate_ConsignesDuProfil_AjouteesQuandNonVides() {
+        Profile devops = new Profile("DEVOPS_CLOUD", "DevOps & Cloud",
+                "Industrialisation, déploiement et exploitation des applications.");
+        devops.setGenerationGuidelines("Commande de base au niveau Junior.");
+        when(geminiGenerationClient.isConfigured()).thenReturn(true);
+        when(categoryRepository.findAllById(Set.of(1L)))
+                .thenReturn(List.of(new Category("Java", null)));
+        when(skillRepository.findAllById(Set.of(2L)))
+                .thenReturn(List.of(new Skill("Spring", null)));
+        when(profileRepository.findAllById(Set.of(3L))).thenReturn(List.of(devops));
+        when(geminiGenerationClient.generateText(anyString())).thenReturn(VALID_ANSWER);
+        when(challengeImportService.importQuestions(anyList(), eq(ContentStatus.DRAFT), eq(false)))
+                .thenReturn(report());
+
+        challengeGenerationService.generate(request(1, null, null, null));
+
+        verify(geminiGenerationClient).generateText(promptCaptor.capture());
+        assertTrue(promptCaptor.getValue()
+                .contains("Consignes spécifiques au profil :\nCommande de base au niveau Junior."));
     }
 
     @Test

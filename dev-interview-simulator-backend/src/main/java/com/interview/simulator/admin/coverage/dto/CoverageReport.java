@@ -5,7 +5,7 @@ import com.interview.simulator.challenge.entity.DifficultyLevel;
 
 import java.util.List;
 
-public record CoverageReport(List<CoverageCell> cells) {
+public record CoverageReport(List<CoverageCell> cells, int threshold, List<PositionCoverage> positions) {
     public record CoverageCell(
             Long profileId,
             String profileName,
@@ -14,5 +14,13 @@ public record CoverageReport(List<CoverageCell> cells) {
             Long taxonomyId,
             String taxonomyName,
             long count
+    ) {}
+
+    public record PositionCoverage(
+            int displayOrder,
+            DifficultyLevel difficulty,
+            String category,
+            long count,
+            long sameTypeCount
     ) {}
 }

@@ -1,6 +1,7 @@
 import { apiClient } from './client';
 import { clearStoredAuth } from './authStorage';
 import { clearGuestSimulations, readGuestSimulationTokens } from './guestSimulations';
+import { DEFAULT_PROFILE_CODE, readStoredProfileCode } from './activeProfile';
 import { simulationApi } from './simulationApi';
 
 export interface LoginRequest {
@@ -32,11 +33,12 @@ const persistAuth = (authResponse: AuthResponse) => {
 };
 
 const claimGuestSimulations = async () => {
-  const tokens = readGuestSimulationTokens().slice(-50);
+  const profileCode = readStoredProfileCode() ?? DEFAULT_PROFILE_CODE;
+  const tokens = readGuestSimulationTokens(profileCode).slice(-50);
   if (tokens.length === 0) return;
   try {
     await simulationApi.claimSimulations(tokens);
-    clearGuestSimulations();
+    clearGuestSimulations(profileCode);
   } catch (error) {
     console.error('Rattachement des simulations invité impossible', error);
   }

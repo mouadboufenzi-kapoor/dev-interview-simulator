@@ -1,5 +1,6 @@
 package com.interview.simulator.admin.stats.dto;
 
+import java.util.List;
 import java.util.Map;
 
 public record AdminStatsResponse(
@@ -23,5 +24,6 @@ public record AdminStatsResponse(
         Double averageSimulationsPerActiveUser,
         long placementSimulations,
         long placementCompleted,
-        long guestPlacementSimulations
+        long guestPlacementSimulations,
+        List<ProfileStatsResponse> byProfile
 ) {}

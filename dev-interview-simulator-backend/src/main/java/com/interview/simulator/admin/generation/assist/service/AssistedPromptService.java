@@ -1,5 +1,7 @@
 package com.interview.simulator.admin.generation.assist.service;
 
+import com.interview.simulator.admin.challenge.validation.CodeLanguages;
+import com.interview.simulator.admin.generation.ProfilePromptDomain;
 import com.interview.simulator.admin.generation.assist.dto.AssistedPromptRequest;
 import com.interview.simulator.category.entity.Category;
 import com.interview.simulator.category.repository.CategoryRepository;
@@ -78,7 +80,23 @@ public class AssistedPromptService {
         List<String> categoryNames = requireCategoryNames(request.categoryIds());
         List<Skill> skills = requireSkills(request.skillIds());
         List<String> skillNames = skills.stream().map(Skill::getName).toList();
-        List<String> profileCodes = requireProfileCodes(request.profileIds());
+        List<Profile> profiles = requireProfiles(request.profileIds());
+        List<String> disallowedTypes = profiles.stream()
+                .filter(profile -> !Profile.allowsType(profile, request.type()))
+                .map(Profile::getCode)
+                .sorted()
+                .toList();
+        if (!disallowedTypes.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Le type " + request.type() + " n'est pas autorisé pour le(s) profil(s) : "
+                            + String.join(", ", disallowedTypes) + ".");
+        }
+        List<String> profileCodes = profiles.stream().map(Profile::getCode).toList();
+        boolean developerPrompt = ProfilePromptDomain.isDeveloperOnly(profiles);
+        String profileDomain = developerPrompt || profiles.isEmpty()
+                ? null
+                : ProfilePromptDomain.describe(profiles);
+        String profileGuidelines = ProfilePromptDomain.guidelines(profiles);
 
         StringBuilder prompt = new StringBuilder();
         prompt.append("Tu prépares un lot de questions pour InterviewLab, une plateforme de préparation aux entretiens techniques. Réponds UNIQUEMENT avec un objet JSON de forme {\"questions\": [...]} : ni texte avant ou après, ni balises markdown, ni commentaire.\n\n");
@@ -97,6 +115,15 @@ public class AssistedPromptService {
         }
         if (!profileCodes.isEmpty()) {
             prompt.append("Profils destinataires (codes exacts) : ").append(String.join(", ", profileCodes)).append(".\n");
+        }
+        if (profileDomain != null) {
+            prompt.append("Domaine professionnel du lot (nom — description) :\n");
+            prompt.append(profileDomain).append('\n');
+            prompt.append("- Chaque question reste dans ce domaine : vocabulaire, situations, exemples et options s'y rapportent.\n");
+        }
+        if (profileGuidelines != null) {
+            prompt.append("Consignes spécifiques au profil :\n");
+            prompt.append(profileGuidelines).append('\n');
         }
         prompt.append("\nTaxonomie :\n");
         prompt.append("- Une catégorie = le sujet technique de la question ; une compétence = la capacité que la question évalue.\n");
@@ -121,7 +148,7 @@ public class AssistedPromptService {
             prompt.append("Consigne complémentaire de l'administrateur à respecter : ")
                     .append(request.instructions().trim()).append('\n');
         }
-        prompt.append("\n").append(exampleSection(request, categoryNames, skillNames, profileCodes)).append("\n");
+        prompt.append("\n").append(exampleSection(request, categoryNames, skillNames, profileCodes, developerPrompt)).append("\n");
         prompt.append(CLOSING_RULE);
         return prompt.toString();
     }
@@ -130,23 +157,24 @@ public class AssistedPromptService {
             AssistedPromptRequest request,
             List<String> categoryNames,
             List<String> skillNames,
-            List<String> profileCodes) {
+            List<String> profileCodes,
+            boolean developerPrompt) {
         String example = EXAMPLE_TEMPLATE.formatted(
                 request.type().name(),
                 request.difficulty().name(),
                 selectionTypeJson(request.type()),
-                contextJson(request.type()),
+                contextJson(request.type(), developerPrompt),
                 codeSnippetJson(request.type()),
                 codeLanguageJson(request.type()),
-                revealedInformationJson(request.type()),
+                revealedInformationJson(request.type(), developerPrompt),
                 tradeoffJson(request.type()),
                 ChallengeTimePolicy.normalize(request.type(), ChallengeTimePolicy.DEFAULT_SECONDS),
                 jsonArray(categoryNames),
                 jsonArray(skillNames),
                 jsonArray(profileCodes),
-                scenarioJson(request.type()),
+                scenarioJson(request.type(), developerPrompt),
                 stepOrderJson(request.type()),
-                optionsJson(request.type()));
+                optionsJson(request.type(), developerPrompt));
         return EXAMPLE_MARKER + "\n" + example;
     }
 
@@ -164,12 +192,11 @@ public class AssistedPromptService {
                     """;
             case CODE_REVIEW -> """
                     Règles du type CODE_REVIEW : selectionType vaut MULTIPLE_CHOICE ; codeSnippet obligatoire \
-                    (extrait de code Java ou TypeScript de 5 à 20 lignes contenant des défauts réels) et \
-                    codeLanguage correspondant ("java" ou "typescript") ; de 4 à 6 options dont au moins deux \
-                    avec correct=true ; chaque option porte une severity parmi BUG, PERFORMANCE, SECURITY, \
-                    CODE_QUALITY, ARCHITECTURE, MAINTAINABILITY, TESTING, DATABASE ; \
-                    scenario=null et stepOrder=null.\n
-                    """;
+                    (extrait de code de 5 à 20 lignes contenant des défauts réels) et codeLanguage \
+                    correspondant, parmi : %s ; de 4 à 6 options dont au moins deux avec correct=true ; \
+                    chaque option porte une severity parmi BUG, PERFORMANCE, SECURITY, CODE_QUALITY, \
+                    ARCHITECTURE, MAINTAINABILITY, TESTING, DATABASE ; scenario=null et stepOrder=null.\n
+                    """.formatted(CodeLanguages.promptList());
             case ARCHITECTURE -> """
                     Règles du type ARCHITECTURE : scenario et stepOrder sont obligatoires (jamais null) ; \
                     toutes les questions du lot forment les étapes d'un même scénario ; chaque question porte \
@@ -194,10 +221,12 @@ public class AssistedPromptService {
         return selectionType.name();
     }
 
-    private String contextJson(ChallengeType type) {
+    private String contextJson(ChallengeType type, boolean developerPrompt) {
         return switch (type) {
             case SITUATIONAL_QCM -> "\"Une mise en situation professionnelle en 2 à 5 phrases courtes.\"";
-            case PROBLEM_SOLVING -> "\"Un problème concret rencontré par une équipe de développement.\"";
+            case PROBLEM_SOLVING -> developerPrompt
+                    ? "\"Un problème concret rencontré par une équipe de développement.\""
+                    : "\"Un problème concret rencontré dans un contexte professionnel réaliste.\"";
             default -> "null";
         };
     }
@@ -219,10 +248,13 @@ public class AssistedPromptService {
         return type == ChallengeType.CODE_REVIEW ? "\"java\"" : "null";
     }
 
-    private String revealedInformationJson(ChallengeType type) {
-        return type == ChallengeType.ARCHITECTURE
+    private String revealedInformationJson(ChallengeType type, boolean developerPrompt) {
+        if (type != ChallengeType.ARCHITECTURE) {
+            return "null";
+        }
+        return developerPrompt
                 ? "\"Repère concret : l'existant traite déjà 1 200 commandes par nuit.\""
-                : "null";
+                : "\"Repère concret : l'existant traite déjà 1 200 demandes par nuit.\"";
     }
 
     private String tradeoffJson(ChallengeType type) {
@@ -231,22 +263,25 @@ public class AssistedPromptService {
                 : "null";
     }
 
-    private String scenarioJson(ChallengeType type) {
-        return type == ChallengeType.ARCHITECTURE
+    private String scenarioJson(ChallengeType type, boolean developerPrompt) {
+        if (type != ChallengeType.ARCHITECTURE) {
+            return "null";
+        }
+        return developerPrompt
                 ? "\"Refonte de l'API de facturation\""
-                : "null";
+                : "\"Refonte du processus de facturation\"";
     }
 
     private String stepOrderJson(ChallengeType type) {
         return type == ChallengeType.ARCHITECTURE ? "1" : "null";
     }
 
-    private String optionsJson(ChallengeType type) {
+    private String optionsJson(ChallengeType type, boolean developerPrompt) {
         return switch (type) {
             case SITUATIONAL_QCM -> situationalQcmOptions();
             case PROBLEM_SOLVING -> problemSolvingOptions();
             case CODE_REVIEW -> codeReviewOptions();
-            case ARCHITECTURE -> architectureOptions();
+            case ARCHITECTURE -> architectureOptions(developerPrompt);
             case SEQUENTIAL_REASONING -> sequentialReasoningOptions();
         };
     }
@@ -282,7 +317,19 @@ public class AssistedPromptService {
                 + "]";
     }
 
-    private String architectureOptions() {
+    private String architectureOptions(boolean developerPrompt) {
+        if (!developerPrompt) {
+            return "["
+                    + option("Découper le processus en étapes par domaine.", true, null,
+                            "Réduit le couplage entre les équipes.", 0)
+                    + ", " + option("Conserver un processus unique avec des étapes internes.", false, null,
+                            "Renforce le couplage global.", 1)
+                    + ", " + option("Confier chaque étape à une équipe distincte sans besoin de montée en charge.", false, null,
+                            "Ajoute des coûts opérationnels sans bénéfice établi.", 2)
+                    + ", " + option("Choisir l'outil avant de clarifier les contraintes de cohérence.", false, null,
+                            "Le choix ne découle pas des besoins exprimés.", 3)
+                    + "]";
+        }
         return "["
                 + option("Découper le service en modules par domaine.", true, null,
                         "Réduit le couplage entre les équipes.", 0)
@@ -366,7 +413,7 @@ public class AssistedPromptService {
         return value == null || value.isBlank();
     }
 
-    private List<String> requireProfileCodes(Set<Long> ids) {
+    private List<Profile> requireProfiles(Set<Long> ids) {
         if (ids == null || ids.isEmpty()) {
             return List.of();
         }
@@ -381,7 +428,7 @@ public class AssistedPromptService {
         if (!inactive.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Profil(s) inactif(s) : " + String.join(", ", inactive));
         }
-        return found.stream().map(Profile::getCode).sorted().toList();
+        return found.stream().sorted(Comparator.comparing(Profile::getCode)).toList();
     }
 
     private void rejectMissing(Set<Long> requested, Set<Long> found, String messagePrefix) {

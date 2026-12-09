@@ -7,6 +7,15 @@ import type {
   DifficultyLevel,
 } from './types';
 import { simulationApi } from './api/simulationApi';
+import { profileApi } from './api/profileApi';
+import {
+  DEFAULT_PROFILE_CODE,
+  findProfileByCode,
+  readStoredProfileCode,
+  writeStoredProfileCode,
+  type ActiveProfile,
+} from './api/activeProfile';
+import type { Profile } from './api/profileApi';
 import { userStatsApi } from './api/userStatsApi';
 import {
   markGuestTestCompleted,
@@ -19,12 +28,15 @@ import { useEffect } from 'react';
 import { authApi } from './api/authApi';
 import { ResultScreen } from './components/ResultScreen';
 import { Navbar } from './components/common/Navbar';
+import { ProfileRibbon } from './components/ProfileRibbon';
 import { Footer } from './components/common/Footer';
 import { AlertCircle, X } from 'lucide-react';
 import { UserDashboard } from './components/UserDashboard';
+import { ProfileIntroModal } from './components/ProfileIntroModal';
 import { UserAccessModal, type AuthUser } from './components/UserAccessModal';
 import { AdminDashboard } from './components/AdminDashboard';
 import { SettingsScreen } from './components/SettingsScreen';
+import { PrivacyPolicy } from './components/PrivacyPolicy';
 import { LoadingNotice } from './components/common/LoadingNotice';
 import { estimateLevel } from './utils/levelEstimation';
 import {
@@ -33,7 +45,7 @@ import {
 } from './api/placementSeen';
 import { trackEvent } from './api/events';
 
-type ScreenState = 'SETUP' | 'QUIZ' | 'RESULT' | 'DASHBOARD' | 'ADMIN' | 'SETTINGS';
+type ScreenState = 'SETUP' | 'QUIZ' | 'RESULT' | 'DASHBOARD' | 'ADMIN' | 'SETTINGS' | 'PRIVACY';
 
 type LoadingAction = { message: string; detail: string };
 
@@ -87,10 +99,36 @@ export default function App() {
   // Niveau stocké du compte : sert à présélectionner la difficulté et à cibler
   // la révision. Reste nul pour un invité ou si l'appel échoue.
   const [accountLevel, setAccountLevel] = useState<DifficultyLevel | null>(null);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [activeProfile, setActiveProfile] = useState<ActiveProfile | null>(null);
+  const [simulationProfileCode, setSimulationProfileCode] = useState(DEFAULT_PROFILE_CODE);
+  const [profilesReady, setProfilesReady] = useState(false);
+  const [profileSelectionMode, setProfileSelectionMode] = useState(false);
+  // Vrai dès que l'écran SETUP affiche la configuration (et non le choix du profil).
+  const [setupOnConfiguration, setSetupOnConfiguration] = useState(false);
+  const [dashboardRefreshKey, setDashboardRefreshKey] = useState(0);
+  const [showProfileIntro, setShowProfileIntro] = useState(false);
+  const introFetchedFor = useRef<number | null>(null);
+  const profileEntryHandled = useRef(false);
   // Garde anti double-clic sur « Réviser » : évite deux démarrages simultanés.
   const reviseInFlight = useRef(false);
   const resultInFlight = useRef(false);
   const landingTracked = useRef(false);
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  // Une erreur de lancement s'affiche dans un bandeau en haut de la page ;
+  // on y amène l'utilisateur pour qu'il ne reste pas devant l'écran de config.
+  useEffect(() => {
+    if (!error) return;
+    window.requestAnimationFrame(() => {
+      errorRef.current?.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'auto'
+          : 'smooth',
+        block: 'center',
+      });
+    });
+  }, [error]);
   const questionIndexRef = useRef<number | null>(null);
   const handleQuestionIndexChange = useCallback((index: number) => {
     questionIndexRef.current = index;
@@ -106,12 +144,25 @@ export default function App() {
     }
   });
 
+  const openProfileSelection = useCallback(() => {
+    setSimulation(null);
+    setSummary(null);
+    setError(null);
+    setSetupInitialDifficulty(undefined);
+    setSkipProfileStepOnSetup(false);
+    setProfileSelectionMode(true);
+    setScreen('SETUP');
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    });
+  }, []);
+
   useEffect(() => {
     if (!landingTracked.current) {
       landingTracked.current = true;
       trackEvent('landing_viewed');
     }
-    pruneGuestSimulations();
+    pruneGuestSimulations(readStoredProfileCode() ?? DEFAULT_PROFILE_CODE);
     const storedUser = localStorage.getItem('user');
     const token = localStorage.getItem('jwt_token');
     if (storedUser && token) {
@@ -163,6 +214,58 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!authReady) return;
+    let isMounted = true;
+    const loadProfiles = async () => {
+      let list: Profile[] = [];
+      try {
+        list = await profileApi.getProfiles();
+      } catch {
+        list = [];
+      }
+      if (!isMounted) return;
+      setProfiles(list);
+      if (user && !profileEntryHandled.current) {
+        profileEntryHandled.current = true;
+        if (window.location.hash === '#profils'
+          && list.filter((profile) => profile.available).length >= 2) {
+          window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+          openProfileSelection();
+        }
+      }
+      if (user) {
+        const serverProfile = await profileApi.getActiveProfile().catch(() => null);
+        if (!isMounted) return;
+        setActiveProfile(serverProfile ?? findProfileByCode(list, readStoredProfileCode()));
+      } else {
+        const resolved = findProfileByCode(list, readStoredProfileCode());
+        if (!isMounted) return;
+        setActiveProfile(resolved);
+        if (resolved && readStoredProfileCode() !== resolved.code) {
+          writeStoredProfileCode(resolved.code);
+        }
+      }
+      if (isMounted) setProfilesReady(true);
+    };
+    loadProfiles();
+    return () => {
+      isMounted = false;
+    };
+  }, [authReady, user, openProfileSelection]);
+
+  useEffect(() => {
+    if (!user || screen !== 'DASHBOARD' || user.id === undefined) return;
+    if (profiles.filter((profile) => profile.available).length < 2) return;
+    if (introFetchedFor.current === user.id) return;
+    introFetchedFor.current = user.id;
+    profileApi.getProfileIntro()
+      .then((intro) => {
+        if (!intro.seen) setShowProfileIntro(true);
+      })
+      .catch(() => {});
+  }, [user, screen, profiles]);
+
+  useEffect(() => {
     if (!user) {
       setAccountLevel(null);
       return;
@@ -193,22 +296,32 @@ export default function App() {
     setLoading(true);
     setError(null);
     try {
-      const placementRequest = request.placement
-        ? {
-            ...request,
-            excludeChallengeIds: readPlacementSeenChallengeIds(),
-          }
+      const profileId = request.profileId ?? activeProfile?.id;
+      const profileCode = profiles.find((profile) => profile.id === profileId)?.code
+        ?? activeProfile?.code
+        ?? readStoredProfileCode()
+        ?? DEFAULT_PROFILE_CODE;
+      const profileRequest = profileId !== undefined
+        ? { ...request, profileId }
         : request;
+      const placementRequest = profileRequest.placement
+        ? {
+            ...profileRequest,
+            excludeChallengeIds: readPlacementSeenChallengeIds(profileCode),
+          }
+        : profileRequest;
       const data = await simulationApi.startSimulation(placementRequest);
 
       if (!Array.isArray(data.challenges) || data.challenges.length === 0) {
         throw new Error('La session reçue ne contient aucune question.');
       }
 
-      saveGuestSimulation(data);
+      saveGuestSimulation(data, profileCode);
+      setSimulationProfileCode(profileCode);
       if (placementRequest.placement) {
         savePlacementSeenChallengeIds(
-          data.challenges.map((challenge) => challenge.challengeId)
+          data.challenges.map((challenge) => challenge.challengeId),
+          profileCode
         );
       }
       trackEvent('simulation_started', {
@@ -272,7 +385,7 @@ export default function App() {
         difficulty: simulation.difficulty,
       });
       setSummary(data);
-      if (!user) markGuestTestCompleted();
+      if (!user) markGuestTestCompleted(simulationProfileCode);
       setScreen('RESULT');
       if (!user) {
         setGuestSimulationCount((current) => {
@@ -298,6 +411,16 @@ export default function App() {
   // pour que les compteurs du dashboard reflètent la réalité. Seules les
   // sessions encore IN_PROGRESS basculent (jamais un bilan déjà consulté).
   const handleQuit = () => {
+    if (screen === 'SETUP' && profileSelectionMode) {
+      setProfileSelectionMode(false);
+      setSimulation(null);
+      setSummary(null);
+      setError(null);
+      setScreen('DASHBOARD');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     if (screen === 'QUIZ' && simulation?.status === 'IN_PROGRESS') {
       simulationApi.abandonSimulation(simulation.id, simulation.guestAccessToken).catch((err) => {
         console.error('Abandon de la simulation impossible', err);
@@ -335,6 +458,7 @@ export default function App() {
     setSimulation(null);
     setSummary(null);
     setError(null);
+    setProfileSelectionMode(false);
     setSkipProfileStepOnSetup(skipProfile);
     setScreen('SETUP');
     scrollToTopAfterRender();
@@ -344,6 +468,7 @@ export default function App() {
   const handleRestart = () => goToSetup({ skipProfile: true });
 
   const handleHome = () => {
+    setProfileSelectionMode(false);
     if (user) {
       setSimulation(null);
       setSummary(null);
@@ -399,6 +524,11 @@ export default function App() {
   };
 
   // Page Paramètres (profil + apparence) — accessible depuis le menu utilisateur.
+  const handleOpenPrivacy = () => {
+    setScreen('PRIVACY');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleOpenSettings = () => {
     setScreen('SETTINGS');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -433,6 +563,57 @@ export default function App() {
     } finally {
       reviseInFlight.current = false;
     }
+  };
+
+  const activateProfile = async (profileId: number): Promise<Profile | null> => {
+    const updated = await profileApi.updateActiveProfile(profileId).catch(() => null);
+    if (!updated) return null;
+    setActiveProfile(updated);
+    setProfiles((current) => current.map((item) => (
+      item.id === updated.id ? updated : item
+    )));
+    setDashboardRefreshKey((current) => current + 1);
+    return updated;
+  };
+
+  const handleSelectProfile = async (profile: ActiveProfile): Promise<boolean> => {
+    if (user) {
+      if (profile.id === undefined) return false;
+      const updated = await activateProfile(profile.id);
+      if (!updated) {
+        setError('Impossible d\'activer ce profil. Veuillez réessayer.');
+        return false;
+      }
+      trackEvent('profile_selected', {
+        metadata: { profileId: profile.id, profileCode: profile.code, source: 'carousel' },
+      });
+      return true;
+    }
+    writeStoredProfileCode(profile.code);
+    setActiveProfile(profile);
+    trackEvent('profile_selected', {
+      metadata: { profileId: profile.id ?? null, profileCode: profile.code, source: 'carousel' },
+    });
+    return true;
+  };
+
+  const handleSwitchProfile = async (profileId: number): Promise<boolean> => {
+    const updated = await activateProfile(profileId);
+    if (!updated) return false;
+    trackEvent('profile_selected', {
+      metadata: {
+        profileId,
+        profileCode: profiles.find((profile) => profile.id === profileId)?.code ?? null,
+        source: 'switcher',
+      },
+    });
+    return true;
+  };
+
+  const closeProfileIntro = () => {
+    setShowProfileIntro(false);
+    if (user?.id === undefined) return;
+    profileApi.markProfileIntroSeen().catch(() => {});
   };
 
   const handleOpenResult = async (simulationId: number) => {
@@ -502,11 +683,16 @@ export default function App() {
         onOpenAdmin={() => setScreen('ADMIN')}
       />
 
+      {screen === 'SETUP' && !setupOnConfiguration && <ProfileRibbon profiles={profiles} />}
+
       {/* Main Content Area */}
       <main className={`relative z-10 flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex flex-col ${screen === 'QUIZ' ? 'lg:max-w-6xl' : ''}`}>
         {/* Soft Error Banner */}
         {error && (
-          <div className="mb-6 p-4 rounded-2xl bg-danger-soft border border-danger-border text-danger text-sm flex items-start justify-between gap-3 shadow-[0_2px_10px_rgba(172,59,97,0.08)] animate-in fade-in duration-200">
+          <div
+            ref={errorRef}
+            className="mb-6 p-4 rounded-2xl bg-danger-soft border border-danger-border text-danger text-sm flex items-start justify-between gap-3 shadow-[0_2px_10px_rgba(172,59,97,0.08)] animate-in fade-in duration-200"
+          >
             <div className="flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-crimson-700 flex-shrink-0 mt-0.5" />
               <div>
@@ -533,6 +719,7 @@ export default function App() {
         <div key={screen} className="screen-transition flex-1 flex flex-col min-w-0">
           {screen === 'SETUP' && (
             <SetupScreen
+              key={profileSelectionMode ? 'setup-profile-selection' : 'setup'}
               onStart={handleStartSimulation}
               onLogin={() => {
                 setAccessModalInitialMode('login');
@@ -544,16 +731,30 @@ export default function App() {
               initialCategoryIds={reviseCategoryIds ?? undefined}
               initialSkillIds={reviseSkillIds ?? undefined}
               skipProfileSelection={user !== null || skipProfileStepOnSetup}
+              showProfileSelection={profileSelectionMode}
               initialDifficulty={setupInitialDifficulty}
               accountDifficulty={accountLevel ?? undefined}
               onBack={handleHome}
               isGuest={user === null}
+              activeProfileId={activeProfile?.id}
+              activeProfileCode={activeProfile?.code}
+              allowedTypes={profiles.find((profile) => profile.id === activeProfile?.id)?.allowedTypes}
+              profiles={profiles}
+              onSelectProfile={handleSelectProfile}
+              profilesReady={profilesReady}
+              onConfigurationChange={setSetupOnConfiguration}
             />
           )}
 
           {screen === 'DASHBOARD' && user && (
             <UserDashboard
+              key={dashboardRefreshKey}
               user={user}
+              activeProfileName={activeProfile?.name}
+              activeProfileId={activeProfile?.id}
+              availableProfileCount={profiles.filter((profile) => profile.available).length}
+              onSwitchProfile={handleSwitchProfile}
+              onAddProfile={openProfileSelection}
               onStartSimulation={handleOpenSetup}
               onRevise={handleRevise}
               onOpenResult={handleOpenResult}
@@ -567,6 +768,8 @@ export default function App() {
           {screen === 'SETTINGS' && user && (
             <SettingsScreen user={user} />
           )}
+
+          {screen === 'PRIVACY' && <PrivacyPolicy onBack={handleHome} />}
 
           {screen === 'QUIZ' && simulation && (
             <QuizScreen
@@ -618,8 +821,19 @@ export default function App() {
         />
       )}
 
+      <ProfileIntroModal
+        open={showProfileIntro && screen === 'DASHBOARD'}
+        onClose={closeProfileIntro}
+      />
+
       {/* Discreet Editorial Footer */}
-      <Footer />
+      {/* Pendant une simulation : footer sans liens, pour ne pas offrir une sortie
+          vers la landing en plein test. */}
+      <Footer
+        minimal={screen === 'QUIZ'}
+        onNavigateHome={handleHome}
+        onOpenPrivacy={handleOpenPrivacy}
+      />
     </div>
   );
 }

@@ -51,6 +51,9 @@ public class User {
     @Column(nullable = false)
     private boolean enabled = true;
 
+    @Column(name = "profile_intro_seen", nullable = false)
+    private boolean profileIntroSeen = true;
+
     /**
      * Niveau atteint, nullable : null vaut JUNIOR.
      * Calculé par UserLevelService, il ne peut que monter.
@@ -117,6 +120,8 @@ public class User {
     public void setRole(UserRole role) { this.role = role; }
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    public boolean isProfileIntroSeen() { return profileIntroSeen; }
+    public void setProfileIntroSeen(boolean profileIntroSeen) { this.profileIntroSeen = profileIntroSeen; }
     public DifficultyLevel getLevel() { return level; }
     public void setLevel(DifficultyLevel level) { this.level = level; }
     public LocalDateTime getCreatedAt() { return createdAt; }

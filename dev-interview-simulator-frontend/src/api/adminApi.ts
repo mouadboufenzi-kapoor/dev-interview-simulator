@@ -1,5 +1,5 @@
 import { apiClient  } from './client'; 
-import type { ChallengeType, DifficultyLevel } from '../types';
+import type { Category, ChallengeType, DifficultyLevel } from '../types';
 
 export type GenerationDifficulty = 'JUNIOR' | 'INTERMEDIATE' | 'ADVANCED';
 
@@ -161,6 +161,22 @@ export interface AdminStats {
   placementSimulations: number;
   placementCompleted: number;
   guestPlacementSimulations: number;
+  byProfile: AdminProfileStats[];
+}
+
+export interface AdminProfileStats {
+  profileId: number;
+  profileCode: string;
+  profileName: string;
+  totalChallenges: number;
+  challengesDraft: number;
+  challengesValidated: number;
+  challengesArchived: number;
+  totalSimulations: number;
+  completedSimulations: number;
+  inProgressSimulations: number;
+  abandonedSimulations: number;
+  placementSimulations: number;
 }
 
 export interface AdminUser {
@@ -209,6 +225,20 @@ export interface CoverageCell {
   count: number;
 }
 
+export interface CoveragePosition {
+  displayOrder: number;
+  difficulty: DifficultyLevel;
+  category: string;
+  count: number;
+  sameTypeCount: number;
+}
+
+export interface CoverageReport {
+  cells: CoverageCell[];
+  threshold: number;
+  positions: CoveragePosition[];
+}
+
 export interface CoverageSummaryRow {
   profileId: number;
   profileCode: string;
@@ -243,7 +273,7 @@ export const coverageApi = {
     difficulty?: DifficultyLevel;
     type?: ChallengeType;
     dimension: 'CATEGORY' | 'SKILL';
-  }): Promise<{ cells: CoverageCell[] }> => {
+  }): Promise<CoverageReport> => {
     const { data } = await apiClient.get('/admin/coverage', { params });
     return data;
   },
@@ -284,6 +314,9 @@ export interface AdminProfile {
   description?: string;
   active: boolean;
   allowedTypes: string[];
+  displayOrder: number;
+  announced: boolean;
+  generationGuidelines?: string;
 }
 
 export interface AdminProfileRequest {
@@ -292,11 +325,87 @@ export interface AdminProfileRequest {
   description?: string;
   active?: boolean;
   allowedTypes: string[];
+  displayOrder?: number;
+  announced?: boolean;
+  generationGuidelines?: string;
+}
+
+export interface AdminCategory {
+  id: number;
+  name: string;
+  description?: string;
+  profileIds: number[];
+  challengeCount: number;
+  placementCount: number;
+}
+
+export interface AdminCategoryRequest {
+  name: string;
+  description?: string;
+  profileIds?: number[];
+}
+
+export const adminCategoryApi = {
+  getAll: async (): Promise<AdminCategory[]> => {
+    const { data } = await apiClient.get('/admin/categories');
+    return data;
+  },
+
+  create: async (request: AdminCategoryRequest): Promise<AdminCategory> => {
+    const { data } = await apiClient.post('/admin/categories', request);
+    return data;
+  },
+
+  update: async (id: number, request: AdminCategoryRequest): Promise<AdminCategory> => {
+    const { data } = await apiClient.put(`/admin/categories/${id}`, request);
+    return data;
+  },
+
+  remove: async (id: number): Promise<void> => {
+    await apiClient.delete(`/admin/categories/${id}`);
+  }
+};
+
+export interface AdminPlacementCategoryCount {
+  name: string;
+  count: number;
+  required: number;
+  missing: boolean;
+}
+
+export interface AdminPlacementPosition {
+  displayOrder: number;
+  difficulty: string;
+  challengeType: string;
+  categories: AdminPlacementCategoryCount[];
+}
+
+export interface AdminPlacementPositions {
+  profileId: number;
+  available: boolean;
+  positionCount: number;
+  positions: AdminPlacementPosition[];
+  warnings: string[];
+}
+
+export interface AdminPlacementPositionRequest {
+  difficulty: string;
+  challengeType: string;
+  categories: string[];
+}
+
+export interface AdminPlacementPositionsRequest {
+  positions: AdminPlacementPositionRequest[];
 }
 
 export const adminProfileApi = {
   getProfiles: async (): Promise<AdminProfile[]> => {
     const { data } = await apiClient.get('/admin/profiles');
+    return data;
+  },
+
+  getProfileCategories: async (id: number): Promise<Category[]> => {
+    const { data } = await apiClient.get(`/admin/profiles/${id}/categories`);
     return data;
   },
 
@@ -312,6 +421,19 @@ export const adminProfileApi = {
 
   setActive: async (id: number, active: boolean): Promise<AdminProfile> => {
     const { data } = await apiClient.patch(`/admin/profiles/${id}/active`, null, { params: { active } });
+    return data;
+  },
+
+  getPlacementPositions: async (id: number): Promise<AdminPlacementPositions> => {
+    const { data } = await apiClient.get(`/admin/profiles/${id}/placement-positions`);
+    return data;
+  },
+
+  replacePlacementPositions: async (
+    id: number,
+    request: AdminPlacementPositionsRequest
+  ): Promise<AdminPlacementPositions> => {
+    const { data } = await apiClient.put(`/admin/profiles/${id}/placement-positions`, request);
     return data;
   }
 };
@@ -406,12 +528,16 @@ export const assistApi = {
     const { data } = await apiClient.post('/admin/generation/assist/prompt', request);
     return data;
   },
-  analyze: async (json: string): Promise<AssistedAnalysis> => {
-    const { data } = await apiClient.post('/admin/generation/assist/analyze', { json });
+  analyze: async (json: string, profileIds?: number[]): Promise<AssistedAnalysis> => {
+    const { data } = await apiClient.post('/admin/generation/assist/analyze', { json, profileIds });
     return data;
   },
-  importJson: async (json: string, status: 'DRAFT' | 'VALIDATED' = 'DRAFT'): Promise<GenerationReport> => {
-    const { data } = await apiClient.post('/admin/generation/assist/import', { json, status });
+  importJson: async (
+    json: string,
+    status: 'DRAFT' | 'VALIDATED' = 'DRAFT',
+    profileIds?: number[],
+  ): Promise<GenerationReport> => {
+    const { data } = await apiClient.post('/admin/generation/assist/import', { json, status, profileIds });
     return data;
   },
 };

@@ -1,3 +1,18 @@
 *.dump
 CONSIGNES.md
 THEME_ENCRE_PLAN.md
+
+# --- Secrets et configuration locale (jamais versionnés) ---
+.env
+.env.*
+!.env.example
+
+# --- Artefacts de répétition : état, exports, sorties du runner ---
+docs/**/state.json
+docs/**/tmp/
+docs/**/export*.json
+docs/**/report*.json
+docs/**/*.log
+
+# --- Sorties locales d'outils ---
+*.log

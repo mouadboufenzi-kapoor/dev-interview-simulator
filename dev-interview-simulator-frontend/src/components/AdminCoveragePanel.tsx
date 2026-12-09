@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Eye } from 'lucide-react';
 import { coverageApi } from '../api/adminApi';
-import type { CoverageCell, CoverageContentItem, CoverageOptions, CoverageSummaryRow } from '../api/adminApi';
+import type { CoverageCell, CoverageContentItem, CoverageOptions, CoveragePosition, CoverageSummaryRow } from '../api/adminApi';
 import type { ChallengeType, DifficultyLevel } from '../types';
 import { DEFAULT_COVERAGE_THRESHOLDS } from '../utils/coverageThresholds';
 import { DIFFICULTY_LABELS, MODE_LABELS } from '../utils/resultAnalysis';
@@ -11,7 +11,6 @@ const PAGE_SIZE = 10;
 type Dimension = 'CATEGORY' | 'SKILL';
 type SortOrder = 'asc' | 'desc';
 const SUMMARY_DIFFICULTY_ORDER: DifficultyLevel[] = ['ADVANCED', 'INTERMEDIATE', 'JUNIOR'];
-const SUMMARY_PROFILE_CODE = 'DEVELOPER';
 
 const rowKey = (cell: CoverageCell) =>
   `${cell.profileId}:${cell.difficulty}:${cell.type}:${cell.taxonomyId}`;
@@ -22,10 +21,13 @@ export const AdminCoveragePanel = () => {
   const [summary, setSummary] = useState<CoverageSummaryRow[] | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [profileId, setProfileId] = useState('');
+  const [summaryProfileId, setSummaryProfileId] = useState<number | null>(null);
   const [difficulty, setDifficulty] = useState<DifficultyLevel | ''>('');
   const [type, setType] = useState<ChallengeType | ''>('');
   const [dimension, setDimension] = useState<Dimension>('CATEGORY');
   const [cells, setCells] = useState<CoverageCell[] | null>(null);
+  const [positions, setPositions] = useState<CoveragePosition[]>([]);
+  const [threshold, setThreshold] = useState(0);
   const [coverageLoading, setCoverageLoading] = useState(true);
   const [coverageError, setCoverageError] = useState<string | null>(null);
   const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
@@ -45,7 +47,13 @@ export const AdminCoveragePanel = () => {
 
   useEffect(() => {
     coverageApi.getOptions()
-      .then(setOptions)
+      .then(result => {
+        setOptions(result);
+        setSummaryProfileId(current => current ?? (
+          result.profiles.find(profile => profile.code === 'DEVELOPER')?.id
+          ?? result.profiles[0]?.id
+          ?? null));
+      })
       .catch(() => setOptionsError('Impossible de charger les options de filtre.'));
   }, []);
 
@@ -58,15 +66,15 @@ export const AdminCoveragePanel = () => {
   const detailsActive = profileId !== '' || difficulty !== '' || type !== '';
   const summaryProfileRows = useMemo(() => {
     const rows = summary ?? [];
-    const developerRows = rows.filter(row => row.profileCode === SUMMARY_PROFILE_CODE);
-    const scoped = developerRows.length > 0 ? developerRows : rows;
-    const profileIdToShow = scoped[0]?.profileId;
-    return scoped
-      .filter(row => row.profileId === profileIdToShow)
+    const scoped = summaryProfileId === null
+      ? rows
+      : rows.filter(row => row.profileId === summaryProfileId);
+    return [...scoped]
       .sort((a, b) =>
         SUMMARY_DIFFICULTY_ORDER.indexOf(a.difficulty) - SUMMARY_DIFFICULTY_ORDER.indexOf(b.difficulty));
-  }, [summary]);
+  }, [summary, summaryProfileId]);
   const summaryTotal = summaryProfileRows.reduce((total, row) => total + row.contentCount, 0);
+  const positionsTotal = positions.reduce((total, position) => total + position.count, 0);
 
   const selectedProfile = options?.profiles.find(profile => String(profile.id) === profileId);
   const availableTypes = useMemo(() => (options?.types ?? []).filter(candidate =>
@@ -79,12 +87,14 @@ export const AdminCoveragePanel = () => {
     let cancelled = false;
     if (!detailsActive) {
       setCells(null);
+      setPositions([]);
       setCoverageLoading(false);
       setCoverageError(null);
       setExpandedKey(null);
       return;
     }
     setCells(null);
+    setPositions([]);
     setTablePage(0);
     setCoverageError(null);
     setExpandedKey(null);
@@ -98,7 +108,11 @@ export const AdminCoveragePanel = () => {
       dimension,
     })
       .then(result => {
-        if (!cancelled) setCells(result.cells);
+        if (!cancelled) {
+          setCells(result.cells);
+          setPositions(result.positions);
+          setThreshold(result.threshold);
+        }
       })
       .catch(() => {
         if (!cancelled) setCoverageError('Impossible de charger la couverture. Réessayez.');
@@ -190,9 +204,23 @@ export const AdminCoveragePanel = () => {
   return (
     <div className="space-y-4">
       <div className={panel}>
-        <div className="px-6 py-4 border-b border-border-subtle">
-          <h3 className="font-serif font-bold text-lg text-navy-900">Vue globale par niveau</h3>
-          <p className="text-xs text-ink-secondary">Contenus validés, toutes catégories, compétences et types confondus.</p>
+        <div className="flex flex-wrap items-start justify-between gap-3 px-6 py-4 border-b border-border-subtle">
+          <div>
+            <h3 className="font-serif font-bold text-lg text-navy-900">Vue globale par niveau</h3>
+            <p className="text-xs text-ink-secondary">Contenus validés, toutes catégories, compétences et types confondus.</p>
+          </div>
+          {(options?.profiles.length ?? 0) > 1 && (
+            <select
+              aria-label="Profil de la synthèse"
+              value={summaryProfileId ?? ''}
+              onChange={event => setSummaryProfileId(Number(event.target.value))}
+              className={filterSelect}
+            >
+              {(options?.profiles ?? []).map(profile => (
+                <option key={profile.id} value={profile.id}>{profile.name}</option>
+              ))}
+            </select>
+          )}
         </div>
         {summaryError ? (
           <div className={`${emptyState} text-danger`} role="alert">{summaryError}</div>
@@ -262,6 +290,46 @@ export const AdminCoveragePanel = () => {
       </div>
 
       {optionsError && <p className="text-sm text-danger" role="alert">{optionsError} Les filtres ne sont pas disponibles.</p>}
+
+      {positions.length > 0 && (
+        <div className={panel}>
+          <div className="flex flex-wrap items-start justify-between gap-3 px-6 py-4 border-b border-border-subtle">
+            <div>
+              <h3 className="font-serif font-bold text-lg text-navy-900">Mini-test du profil</h3>
+              <p className="text-xs text-ink-secondary">
+                Questions validées réellement tirables par position, seuil de {threshold} par couple niveau / catégorie.
+              </p>
+            </div>
+            <span className="font-mono text-sm font-semibold text-navy-900">
+              Total : {positionsTotal} / {positions.length * threshold}
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className={tableHead}>
+                <tr>
+                  <th className="px-6 py-3 font-medium">Position</th>
+                  <th className="px-6 py-3 font-medium">Niveau</th>
+                  <th className="px-6 py-3 font-medium">Catégorie</th>
+                  <th className="px-6 py-3 font-medium text-right">Questions</th>
+                  <th className="px-6 py-3 font-medium text-right">dont type de la position</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border-subtle">
+                {positions.map(position => (
+                  <tr key={`${position.displayOrder}:${position.category}`} className="hover:bg-surface-elevated transition">
+                    <td className="px-6 py-3 font-mono text-ink-muted">#{position.displayOrder}</td>
+                    <td className="px-6 py-3 text-ink-secondary">{DIFFICULTY_LABELS[position.difficulty]}</td>
+                    <td className="px-6 py-3 font-medium text-ink">{position.category}</td>
+                    <td className="px-6 py-3 text-right font-mono font-semibold text-navy-900">{position.count} / {threshold}</td>
+                    <td className="px-6 py-3 text-right font-mono text-ink-secondary">{position.sameTypeCount}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       <div className={panel}>
         {!detailsActive ? (

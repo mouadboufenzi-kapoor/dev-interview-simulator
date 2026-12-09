@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { GenerationRequest, GenerationDifficulty, GenerationOptions } from '../api/adminApi';
 import { generationApi } from '../api/adminApi';
 import { adminProfileApi, type AdminProfile } from '../api/adminApi';
@@ -43,7 +43,10 @@ const parseCount = (raw: string): number | null => {
 export const AdminGeneration = () => {
   const [profiles, setProfiles] = useState<AdminProfile[]>([]);
   const [profilesLoading, setProfilesLoading] = useState(true);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [profileCategories, setProfileCategories] = useState<Category[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(false);
+  const [categoriesError, setCategoriesError] = useState<string | null>(null);
+  const categoryRequest = useRef(0);
   const [skills, setSkills] = useState<Skill[]>([]);
   const [taxonomyLoading, setTaxonomyLoading] = useState(true);
   const [options, setOptions] = useState<GenerationOptions | null>(null);
@@ -77,10 +80,7 @@ export const AdminGeneration = () => {
 
   useEffect(() => {
     const loadProfiles = adminProfileApi.getProfiles().then(setProfiles).finally(() => setProfilesLoading(false));
-    const loadTaxonomy = Promise.all([
-      simulationApi.getCategories().then(setCategories),
-      simulationApi.getSkills().then(setSkills),
-    ]).finally(() => setTaxonomyLoading(false));
+    const loadTaxonomy = simulationApi.getSkills().then(setSkills).finally(() => setTaxonomyLoading(false));
     const loadOptions = generationApi
       .options()
       .then((opts) => {
@@ -99,7 +99,6 @@ export const AdminGeneration = () => {
     Promise.all([loadProfiles, loadTaxonomy, loadOptions]).catch(() => {
       if (!cancelled) {
         setProfiles([]);
-        setCategories([]);
         setSkills([]);
       }
     });
@@ -115,6 +114,7 @@ export const AdminGeneration = () => {
   const isGenerating = result.kind === 'loading';
 
   const countValue = parseCount(countInput);
+  const selectedProfile = profiles.find((p) => p.id === (form.profileIds ?? [])[0]);
 
   // Paramètres minimums : type, difficulté, nombre (1–10), au moins un profil et une catégorie.
   const missingFields: string[] = [];
@@ -155,6 +155,44 @@ export const AdminGeneration = () => {
     if (result.kind === 'error') {
       setResult({ kind: 'idle' });
     }
+  };
+
+  const loadProfileCategories = (profileId: number) => {
+    const request = ++categoryRequest.current;
+    setProfileCategories([]);
+    setCategoriesError(null);
+    setCategoriesLoading(true);
+    adminProfileApi
+      .getProfileCategories(profileId)
+      .then((loaded) => {
+        if (categoryRequest.current === request) setProfileCategories(loaded);
+      })
+      .catch(() => {
+        if (categoryRequest.current === request) {
+          setCategoriesError('Impossible de charger les catégories de ce profil.');
+        }
+      })
+      .finally(() => {
+        if (categoryRequest.current === request) setCategoriesLoading(false);
+      });
+  };
+
+  const handleProfileChange = (ids: number[]) => {
+    const profileId = ids[0];
+    setForm((prev) => ({
+      ...prev,
+      profileIds: profileId === undefined ? [] : [profileId],
+      categoryIds: [],
+    }));
+    if (result.kind === 'error') setResult({ kind: 'idle' });
+    if (profileId === undefined) {
+      categoryRequest.current += 1;
+      setProfileCategories([]);
+      setCategoriesError(null);
+      setCategoriesLoading(false);
+      return;
+    }
+    loadProfileCategories(profileId);
   };
 
   const handleGenerate = async () => {
@@ -308,8 +346,9 @@ export const AdminGeneration = () => {
               label="Profils métier"
               options={selectOptions(profiles)}
               selectedIds={form.profileIds ?? []}
-              onChange={(ids) => setField('profileIds', ids)}
+              onChange={handleProfileChange}
               emptyMessage="Aucun profil actif disponible."
+              single
             />
             {profiles.length > 0 && (!form.profileIds || form.profileIds.length === 0) && (
               <p className="text-xs text-ink-muted">
@@ -317,17 +356,46 @@ export const AdminGeneration = () => {
               </p>
             )}
 
-            <MultiSelect
-              label="Catégories"
-              options={selectOptions(categories)}
-              selectedIds={form.categoryIds ?? []}
-              onChange={(ids) => setField('categoryIds', ids)}
-              emptyMessage="Aucune catégorie disponible."
-            />
-            {categories.length > 0 && (!form.categoryIds || form.categoryIds.length === 0) && (
+            {!selectedProfile && (
               <p className="text-xs text-ink-muted">
-                Sélection obligatoire : au moins une catégorie pour cadrer la génération.
+                Sélectionnez un profil pour afficher ses catégories.
               </p>
+            )}
+            {categoriesLoading && (
+              <p className="text-xs text-ink-muted">Chargement des catégories…</p>
+            )}
+            {categoriesError && (
+              <div className="space-y-2">
+                <p className="text-xs text-danger">{categoriesError}</p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => selectedProfile && loadProfileCategories(selectedProfile.id)}
+                >
+                  Réessayer
+                </Button>
+              </div>
+            )}
+            {!categoriesLoading && !categoriesError && selectedProfile && profileCategories.length === 0 && (
+              <p className="text-xs text-ink-muted">
+                Aucune catégorie associée à ce profil (associations ajoutées par migration)
+              </p>
+            )}
+            {!categoriesLoading && !categoriesError && profileCategories.length > 0 && (
+              <>
+                <MultiSelect
+                  label="Catégories"
+                  options={selectOptions(profileCategories)}
+                  selectedIds={form.categoryIds ?? []}
+                  onChange={(ids) => setField('categoryIds', ids)}
+                  emptyMessage="Aucune catégorie disponible."
+                />
+                {(form.categoryIds ?? []).length === 0 && (
+                  <p className="text-xs text-ink-muted">
+                    Sélection obligatoire : au moins une catégorie pour cadrer la génération.
+                  </p>
+                )}
+              </>
             )}
 
             <MultiSelect

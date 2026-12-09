@@ -30,6 +30,7 @@ interface Props {
   onSelectDifficulty: (difficulty: DifficultyLevel) => void;
   topics: TopicsProps;
   onBack: () => void;
+  allowedTypes?: string[];
 }
 
 const DIFFICULTIES: { id: DifficultyLevel; label: string }[] = [
@@ -57,6 +58,7 @@ export const SetupConfigStep = ({
   onSelectDifficulty,
   topics,
   onBack,
+  allowedTypes,
 }: Props) => {
   const selectedTechnologyNames = [
     ...topics.categories
@@ -133,6 +135,7 @@ export const SetupConfigStep = ({
                   trackEvent('config_mode_selected', { mode });
                   onSelectMode(mode);
                 }}
+                allowedTypes={allowedTypes}
               />
             </div>
 
@@ -141,7 +144,8 @@ export const SetupConfigStep = ({
             </div>
 
             <p className="mt-3 border-t border-border pt-3 text-xs text-muted sm:mt-5">
-              {PERSONALIZED_QUESTION_COUNT} questions · {MODE_LABELS[selectedMode]} · {difficultyLabel} · {technologySummary}
+              {selectedMode !== 'ARCHITECTURE' && `${PERSONALIZED_QUESTION_COUNT} questions · `}
+              {MODE_LABELS[selectedMode]} · {difficultyLabel} · {technologySummary}
             </p>
             <div ref={submitRef} className="mt-3 flex justify-center sm:mt-5">
               <Button

@@ -6,6 +6,8 @@ import com.interview.simulator.admin.challenge.dto.ChallengeImportReport;
 import com.interview.simulator.admin.challenge.dto.ChallengeImportRequest;
 import com.interview.simulator.admin.challenge.dto.ChallengeImportRequest.ImportedQuestion;
 import com.interview.simulator.admin.challenge.service.ChallengeImportService;
+import com.interview.simulator.admin.challenge.validation.CodeLanguages;
+import com.interview.simulator.admin.generation.ProfilePromptDomain;
 import com.interview.simulator.admin.generation.dto.ChallengeGenerationRequest;
 import com.interview.simulator.admin.generation.provider.GenerationProviderRegistry;
 import com.interview.simulator.admin.generation.provider.LLMGenerationProvider;
@@ -85,6 +87,28 @@ public class ChallengeGenerationService {
             problème, du raisonnement nécessaire, des options, des compromis et des connaissances — jamais \
             d'un vocabulaire inutilement compliqué. Inversement, une question Junior ne devient pas plus \
             facile si on lui retire tout son contexte.\n""";
+    private static final String GENERIC_TITLE_RULE = """
+            Règle du titre : court et immédiatement compréhensible, il identifie le sujet ou le problème \
+            principal. Évite les titres qui ressemblent à des titres de documentation ou de cours, du type \
+            « Analyse et résolution d'un problème complexe concernant... ». Préfère des titres simples et \
+            directs comme « Une étape bloquée trop longtemps », « Un contrôle oublié avant validation », \
+            « Un problème de coordination » ou « Un processus manuel trop lent ». Le titre reste informatif : \
+            ce n'est pas une deuxième mise en situation.\n""";
+    private static final String GENERIC_JUNIOR_VOCABULARY = """
+            Vocabulaire Junior : simple et professionnel — on teste les fondamentaux et le raisonnement, \
+            pas la capacité à décoder du jargon. Évite le jargon inutile ; lorsqu'un terme technique \
+            avancé est réellement nécessaire, explique-le brièvement dans le contexte ou utilise une \
+            formulation plus accessible. N'empile pas plusieurs termes spécialisés non expliqués dans \
+            une même phrase. Par exemple, au lieu de « Comment forcer le moteur à appliquer le filtre \
+            au plus tôt dans le traitement ? », préfère « Le traitement devient lent sur de gros volumes ; \
+            le filtre semble appliqué trop tard. Quelle approche permet de réduire plus tôt le nombre \
+            d'éléments traités ? ».\n""";
+    private static final String GENERIC_INTERMEDIATE_VOCABULARY = """
+            Vocabulaire Intermediate : le niveau professionnel attendu d'une personne ayant déjà une \
+            expérience pratique du domaine. Le jargon technique est autorisé lorsqu'il est pertinent, mais \
+            n'empile pas plusieurs termes spécialisés dans une seule phrase sans utilité pour le \
+            raisonnement : le candidat doit comprendre la question sans avoir à décoder une \
+            formulation inutilement sophistiquée.\n""";
     private static final String TITLE_RULE = """
             Règle du titre : court et immédiatement compréhensible, il identifie le sujet ou le problème \
             principal. Évite les titres qui ressemblent à des titres de documentation ou de cours, du type \
@@ -236,11 +260,30 @@ public class ChallengeGenerationService {
         if (!inactive.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Profil(s) inactif(s) : " + String.join(", ", inactive));
         }
+        List<String> disallowedTypes = profiles.stream()
+                .filter(profile -> !Profile.allowsType(profile, request.type()))
+                .map(Profile::getCode)
+                .sorted()
+                .toList();
+        if (!disallowedTypes.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Le type " + request.type() + " n'est pas autorisé pour le(s) profil(s) : "
+                            + String.join(", ", disallowedTypes) + ".");
+        }
+        List<Profile> sortedProfiles = profiles.stream()
+                .sorted(Comparator.comparing(Profile::getCode))
+                .toList();
+        boolean developerProfile = ProfilePromptDomain.isDeveloperOnly(sortedProfiles);
         return new Relations(
                 categories.stream().map(Category::getName).collect(Collectors.toCollection(LinkedHashSet::new)),
                 skills.stream().map(Skill::getName).collect(Collectors.toCollection(LinkedHashSet::new)),
                 skillDescriptions(skills),
-                profiles.stream().map(Profile::getCode).collect(Collectors.toCollection(LinkedHashSet::new)));
+                profiles.stream().map(Profile::getCode).collect(Collectors.toCollection(LinkedHashSet::new)),
+                developerProfile,
+                developerProfile || sortedProfiles.isEmpty()
+                        ? null
+                        : ProfilePromptDomain.describe(sortedProfiles),
+                ProfilePromptDomain.guidelines(sortedProfiles));
     }
 
     private void requireGenerationTaxonomy(Relations relations) {
@@ -278,10 +321,19 @@ public class ChallengeGenerationService {
                 + "rédige une consigne sans ambiguïté, une réponse défendable et une explication factuelle.\n");
         prompt.append("Répartis les bonnes réponses entre les displayOrder disponibles ; ne place pas systématiquement la bonne réponse au même rang.\n");
         appendTopics(prompt, relations);
+        if (relations.profileDomain() != null) {
+            prompt.append("Domaine professionnel du lot (nom — description) :\n")
+                    .append(relations.profileDomain()).append('\n')
+                    .append("- Chaque question reste dans ce domaine : vocabulaire, situations, exemples et options s'y rapportent.\n");
+        }
+        if (relations.profileGuidelines() != null) {
+            prompt.append("Consignes spécifiques au profil :\n")
+                    .append(relations.profileGuidelines()).append('\n');
+        }
         prompt.append(typeRules(request.type()));
         prompt.append(ChallengeTimePolicy.promptRule(request.type()));
         prompt.append("Chaque question doit exploiter un angle ou un piège différent des autres.\n");
-        prompt.append(editorialRules(request.difficulty()));
+        prompt.append(editorialRules(request.difficulty(), relations.developerProfile()));
         prompt.append(LANGUAGE_INSTRUCTION).append('\n');
         if (request.instructions() != null && !request.instructions().isBlank()) {
             prompt.append("Consigne complémentaire de l'administrateur à respecter : ")
@@ -323,10 +375,11 @@ public class ChallengeGenerationService {
                     problème concret à résoudre.\n""";
             case CODE_REVIEW -> """
                     Règles du type CODE_REVIEW : selectionType vaut MULTIPLE_CHOICE ; codeSnippet obligatoire \
-                    (extrait de code Java ou TypeScript de 5 à 20 lignes contenant des défauts réels) et \
-                    codeLanguage correspondant ; de 4 à 6 options dont au moins deux avec correct=true ; \
-                    chaque option porte une severity parmi BUG, PERFORMANCE, SECURITY, CODE_QUALITY, \
-                    ARCHITECTURE, MAINTAINABILITY, TESTING, DATABASE.\n""";
+                    (extrait de code de 5 à 20 lignes contenant des défauts réels, écrit dans l'un des \
+                    langages autorisés : %s) et codeLanguage correspondant ; de 4 à 6 options dont au moins \
+                    deux avec correct=true ; chaque option porte une severity parmi BUG, PERFORMANCE, \
+                    SECURITY, CODE_QUALITY, ARCHITECTURE, MAINTAINABILITY, TESTING, DATABASE.\n"""
+                    .formatted(CodeLanguages.promptList());
             case ARCHITECTURE -> """
                     Règles du type ARCHITECTURE : les questions forment les étapes d'un même scénario ; \
                     chaque question porte le même champ scenario (titre du scénario) et un stepOrder unique \
@@ -341,13 +394,30 @@ public class ChallengeGenerationService {
         };
     }
 
-    private String editorialRules(DifficultyLevel difficulty) {
+    private String editorialRules(DifficultyLevel difficulty, boolean developerProfile) {
         return MOBILE_FIRST_RULE
-                + TITLE_RULE
+                + (developerProfile ? TITLE_RULE : GENERIC_TITLE_RULE)
                 + CONTEXT_RULE
                 + QUESTION_RULE
                 + OPTIONS_RULE
-                + vocabularyRules(difficulty);
+                + vocabularyRules(difficulty, developerProfile);
+    }
+
+    private String vocabularyRules(DifficultyLevel difficulty, boolean developerProfile) {
+        return developerProfile ? vocabularyRules(difficulty) : genericVocabularyRules(difficulty);
+    }
+
+    private String genericVocabularyRules(DifficultyLevel difficulty) {
+        return switch (difficulty) {
+            case JUNIOR -> GENERIC_JUNIOR_VOCABULARY;
+            case INTERMEDIATE -> GENERIC_INTERMEDIATE_VOCABULARY;
+            case ADVANCED -> """
+                    Vocabulaire Advanced : la précision technique est autorisée et peut faire partie de la \
+                    difficulté ; les notions avancées sont bienvenues lorsqu'elles correspondent \
+                    réellement au problème, et la question peut y être plus dense et plus précise. Même à \
+                    ce niveau, évite le jargon décoratif et les phrases inutilement longues : chaque terme \
+                    technique doit avoir une utilité dans le problème posé.\n""";
+        };
     }
 
     private String vocabularyRules(DifficultyLevel difficulty) {
@@ -626,7 +696,10 @@ public class ChallengeGenerationService {
             Set<String> categoryNames,
             Set<String> skillNames,
             Map<String, String> skillDescriptions,
-            Set<String> profileCodes) {
+            Set<String> profileCodes,
+            boolean developerProfile,
+            String profileDomain,
+            String profileGuidelines) {
     }
 
     private record ResolvedTaxonomy(Set<String> categoryNames, Set<String> skillNames) {
