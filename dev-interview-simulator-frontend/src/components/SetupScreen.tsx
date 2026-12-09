@@ -33,6 +33,7 @@ interface Props {
   profilesReady: boolean;
   onBack: () => void;
   isGuest: boolean;
+  onConfigurationChange?: (showConfiguration: boolean) => void;
 }
 export const SetupScreen = ({
   onStart,
@@ -52,10 +53,16 @@ export const SetupScreen = ({
   profilesReady,
   onBack,
   isGuest,
+  onConfigurationChange,
 }: Props) => {
   const [showConfiguration, setShowConfiguration] = useState(
     Boolean(initialDifficulty) || (!isGuest && !showProfileSelection)
   );
+
+  // Le bandeau des profils de App.tsx ne doit apparaître que hors configuration.
+  useEffect(() => {
+    onConfigurationChange?.(showConfiguration);
+  }, [showConfiguration, onConfigurationChange]);
   const [selectedMode, setSelectedMode] = useState<ChallengeType>(
     activeMode || 'SITUATIONAL_QCM'
   );

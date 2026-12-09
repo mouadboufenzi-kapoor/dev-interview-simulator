@@ -104,6 +104,8 @@ export default function App() {
   const [simulationProfileCode, setSimulationProfileCode] = useState(DEFAULT_PROFILE_CODE);
   const [profilesReady, setProfilesReady] = useState(false);
   const [profileSelectionMode, setProfileSelectionMode] = useState(false);
+  // Vrai dès que l'écran SETUP affiche la configuration (et non le choix du profil).
+  const [setupOnConfiguration, setSetupOnConfiguration] = useState(false);
   const [dashboardRefreshKey, setDashboardRefreshKey] = useState(0);
   const [showProfileIntro, setShowProfileIntro] = useState(false);
   const introFetchedFor = useRef<number | null>(null);
@@ -681,7 +683,7 @@ export default function App() {
         onOpenAdmin={() => setScreen('ADMIN')}
       />
 
-      {screen === 'SETUP' && <ProfileRibbon profiles={profiles} />}
+      {screen === 'SETUP' && !setupOnConfiguration && <ProfileRibbon profiles={profiles} />}
 
       {/* Main Content Area */}
       <main className={`relative z-10 flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex flex-col ${screen === 'QUIZ' ? 'lg:max-w-6xl' : ''}`}>
@@ -740,6 +742,7 @@ export default function App() {
               profiles={profiles}
               onSelectProfile={handleSelectProfile}
               profilesReady={profilesReady}
+              onConfigurationChange={setSetupOnConfiguration}
             />
           )}
 
