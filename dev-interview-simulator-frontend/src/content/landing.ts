@@ -53,9 +53,10 @@ export const FAQ_ITEMS: readonly FaqItem[] = [
       'Non : le test de niveau se fait sans inscription. Un compte gratuit sert à sauvegarder tes résultats et suivre ta progression.',
   },
   {
-    id: 'duree',
-    question: 'Combien de temps dure un test ?',
-    answer: 'Environ 4 minutes pour 6 questions.',
+    id: 'contenu',
+    question: 'Combien de questions dans la base ?',
+    answer:
+      "Plus de 10 000 questions et mises en situation, enrichies chaque jour : le contenu grandit en permanence, donc tu ne retombes jamais sur les mêmes questions.",
   },
   {
     id: 'profils',
@@ -92,7 +93,13 @@ export const ASSISTANT_REPLIES: readonly AssistantReply[] = [
     id: 'fonctionnement',
     question: 'Comment ça marche ?',
     answer:
-      "Tu choisis un profil, tu fais un test de 6 questions en 4 minutes, sans inscription, puis tu peux t'entraîner sur tes points faibles.",
+      "Tu choisis un profil, tu fais un test de 6 questions sans inscription, puis tu t'entraînes sur une base de plus de 10 000 questions et mises en situation, enrichie chaque jour.",
+  },
+  {
+    id: 'contenu',
+    question: 'Combien de questions ?',
+    answer:
+      "Plus de 10 000 questions et mises en situation, enrichies chaque jour : la base grandit en permanence, donc les questions changent d'une session à l'autre.",
   },
   {
     id: 'niveaux',

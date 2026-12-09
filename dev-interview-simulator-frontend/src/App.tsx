@@ -28,6 +28,7 @@ import { useEffect } from 'react';
 import { authApi } from './api/authApi';
 import { ResultScreen } from './components/ResultScreen';
 import { Navbar } from './components/common/Navbar';
+import { ProfileRibbon } from './components/ProfileRibbon';
 import { Footer } from './components/common/Footer';
 import { AlertCircle, X } from 'lucide-react';
 import { UserDashboard } from './components/UserDashboard';
@@ -111,6 +112,21 @@ export default function App() {
   const reviseInFlight = useRef(false);
   const resultInFlight = useRef(false);
   const landingTracked = useRef(false);
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  // Une erreur de lancement s'affiche dans un bandeau en haut de la page ;
+  // on y amène l'utilisateur pour qu'il ne reste pas devant l'écran de config.
+  useEffect(() => {
+    if (!error) return;
+    window.requestAnimationFrame(() => {
+      errorRef.current?.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'auto'
+          : 'smooth',
+        block: 'center',
+      });
+    });
+  }, [error]);
   const questionIndexRef = useRef<number | null>(null);
   const handleQuestionIndexChange = useCallback((index: number) => {
     questionIndexRef.current = index;
@@ -665,11 +681,16 @@ export default function App() {
         onOpenAdmin={() => setScreen('ADMIN')}
       />
 
+      {screen === 'SETUP' && <ProfileRibbon profiles={profiles} />}
+
       {/* Main Content Area */}
       <main className={`relative z-10 flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex flex-col ${screen === 'QUIZ' ? 'lg:max-w-6xl' : ''}`}>
         {/* Soft Error Banner */}
         {error && (
-          <div className="mb-6 p-4 rounded-2xl bg-danger-soft border border-danger-border text-danger text-sm flex items-start justify-between gap-3 shadow-[0_2px_10px_rgba(172,59,97,0.08)] animate-in fade-in duration-200">
+          <div
+            ref={errorRef}
+            className="mb-6 p-4 rounded-2xl bg-danger-soft border border-danger-border text-danger text-sm flex items-start justify-between gap-3 shadow-[0_2px_10px_rgba(172,59,97,0.08)] animate-in fade-in duration-200"
+          >
             <div className="flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-crimson-700 flex-shrink-0 mt-0.5" />
               <div>

@@ -1,6 +1,8 @@
 import { apiBaseUrl, apiClient } from './client';
 import type {
   Category,
+  ChallengeType,
+  DifficultyLevel,
   Skill,
   SimulationResponse,
   StartSimulationRequest,
@@ -51,8 +53,18 @@ export const simulationApi = {
     return response.data;
   },
 
-  getProfileTopics: async (profileId: number): Promise<ProfileTopics> => {
-    const response = await apiClient.get<ProfileTopics>(`/profiles/${profileId}/topics`);
+  getProfileTopics: async (
+    profileId: number,
+    filters?: { type?: ChallengeType; difficulty?: DifficultyLevel }
+  ): Promise<ProfileTopics> => {
+    // Sans filtre, aucun paramètre n'est ajouté : la réponse reste identique
+    // à celle d'avant le filtrage.
+    const response = await apiClient.get<ProfileTopics>(`/profiles/${profileId}/topics`, {
+      params: {
+        ...(filters?.type ? { type: filters.type } : {}),
+        ...(filters?.difficulty ? { difficulty: filters.difficulty } : {}),
+      },
+    });
     return response.data;
   },
 

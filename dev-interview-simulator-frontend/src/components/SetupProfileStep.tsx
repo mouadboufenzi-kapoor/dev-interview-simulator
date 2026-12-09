@@ -11,9 +11,9 @@ import type { Profile } from '../api/profileApi';
 import { FALLBACK_PROFILE, type ActiveProfile } from '../api/activeProfile';
 
 export const COMMERCIAL_STATS: readonly StatItem[] = [
-  { value: 9000, suffix: '+', label: 'Questions' },
+  { value: 10000, suffix: '+', label: 'Questions' },
   { value: 100, suffix: '+', label: 'Utilisateurs' },
-  { value: 4, label: 'Challenges' },
+  { value: 6, label: 'Profils IT' },
 ];
 
 interface Props {
@@ -57,9 +57,20 @@ export const SetupProfileStep = ({
           <h1 className="mx-auto font-serif font-bold text-brand text-center leading-[1.12] tracking-[-0.02em] text-[clamp(24px,8vw,58px)] [text-wrap:balance] mb-[0.95em] md:mb-0 md:text-left md:text-[clamp(32px,3.4vw,44px)] md:leading-[1.2]">
             Réussissez vos <span className="hero-hl md:text-[clamp(28px,3.2vw,40px)]">entretiens techniques.</span>
           </h1>
-          <p className="text-sm sm:text-base text-muted font-reading max-w-lg mx-auto leading-relaxed max-sm:-mt-2 md:mx-0 md:mt-[26px] md:max-w-[520px] md:text-[17px] md:leading-[1.6]">
-            Développeur, cloud, cybersécurité, data… Quel que soit ton profil IT, entraîne-toi sur de vraies situations d'entretien et découvre ton niveau en <b>4 minutes</b>.
-          </p>
+          <div className="mx-auto max-w-lg md:mx-0 md:mt-[26px] md:max-w-[540px]">
+            <p className="mt-2.5 font-sans text-[17px] font-medium leading-[1.5] tracking-[-0.01em] text-text [text-wrap:pretty] sm:text-[18px] md:mt-3 md:text-[20px] md:leading-[1.45]">
+              <span className="font-semibold text-brand dark:text-text">Du junior au senior</span>,
+              entraîne-toi sur{' '}
+              <span className="box-decoration-clone bg-[linear-gradient(transparent_58%,var(--color-selected)_58%)] font-bold">
+                de vraies situations d'entretien
+              </span>{' '}
+              et découvre ton niveau en{' '}
+              <span className="whitespace-nowrap font-mono text-[0.9em] font-bold text-brand dark:text-accent-text">
+                4 minutes
+              </span>
+              .
+            </p>
+          </div>
           <StatTiles items={[...COMMERCIAL_STATS]} className="my-6 sm:my-6 md:mt-[30px] md:max-w-[520px]" />
         </div>
         <div className="max-sm:mt-8">

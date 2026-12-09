@@ -58,7 +58,7 @@ export const AssistantWidget = () => {
         onClick={() => setOpen((current) => !current)}
         aria-label="Ouvrir l'assistant"
         aria-expanded={open}
-        className="assistant-bubble fixed bottom-4 -right-5 z-40 flex h-[58px] w-[58px] items-center justify-center rounded-full border-2 border-border bg-brand text-card shadow-[3px_3px_0_var(--color-accent)] motion-reduce:animate-none md:right-8 md:animate-none"
+        className="assistant-bubble fixed bottom-[68px] -right-5 z-40 flex h-[58px] w-[58px] items-center justify-center rounded-full border-2 border-border bg-brand text-card shadow-[3px_3px_0_var(--color-accent)] motion-reduce:animate-none md:right-8 md:animate-none"
       >
         <MessageCircle
           size={26}
@@ -91,7 +91,7 @@ export const AssistantWidget = () => {
               closePanel();
             }
           }}
-          className="assistant-panel fixed bottom-[86px] left-4 right-4 z-40 flex max-h-[70vh] flex-col overflow-hidden rounded-[8px] border-2 border-border bg-card shadow-[6px_6px_0_var(--color-accent)] md:bottom-[102px] md:left-auto md:right-8 md:w-[360px]"
+          className="assistant-panel fixed bottom-[138px] left-4 right-4 z-40 flex max-h-[70vh] flex-col overflow-hidden rounded-[8px] border-2 border-border bg-card shadow-[6px_6px_0_var(--color-accent)] md:bottom-[102px] md:left-auto md:right-8 md:w-[360px]"
         >
           <div className="flex items-center justify-between gap-3 border-b-2 border-border bg-nav px-3.5 py-2 text-nav-text md:px-4 md:py-2.5">
             <h2 className="text-[14px] font-bold md:text-[16px]">Assistant InterviewLab</h2>

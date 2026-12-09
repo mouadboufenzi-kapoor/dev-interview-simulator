@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Copy, Check, Code2 } from 'lucide-react';
+import { highlightCode, type CodeTokenKind } from '../../utils/highlightCode';
 
 /* Textes FR embarqués — regroupés ici comme points de bascule i18n (étape 12).
    Pour une locale EN, remplacer ces valeurs (ou les injecter via props/contexte). */
@@ -8,6 +9,17 @@ const SCROLL_HINT = '↔ glisser';
 const COPY_LABEL = 'Copier';
 const COPIED_LABEL = 'Copié';
 const COPY_TITLE = 'Copier le code';
+
+/* Couleurs de coloration : définies dans index.css, avec variante sombre. */
+const TOKEN_CLASS: Record<CodeTokenKind, string> = {
+  plain: '',
+  comment: 'code-token-comment',
+  string: 'code-token-string',
+  number: 'code-token-number',
+  keyword: 'code-token-keyword',
+  type: 'code-token-type',
+  func: 'code-token-func',
+};
 
 interface CodeBlockProps {
   code: string;
@@ -26,7 +38,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
 
-  const lines = code.trim().split('\n');
+  const lines = useMemo(() => highlightCode(code.trim(), language), [code, language]);
 
   const handleCopy = async () => {
     try {
@@ -45,7 +57,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
       {/* Editor Top Bar — flex-wrap : sur mobile étroit, le nom + badge + indice
           de scroll peuvent excéder la largeur ; le bouton Copier passe alors sur
           une seconde ligne au lieu d'être rogné par l'overflow-hidden du cadre. */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-2.5 bg-canvas-subtle border-b border-border select-none">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-2.5 bg-surface border-b border-border select-none">
         <div className="flex items-center gap-2 min-w-0">
           {/* Subtle dots — masqués sur le plus petit écran (gain de largeur) */}
           <div className="hidden xs:flex items-center gap-1.5 mr-2">
@@ -70,10 +82,12 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
           </span>
         </div>
 
+        {/* Bouton masqué sous sm : sur mobile il mangeait la largeur de la barre
+            de titre, et la copie reste possible via un appui long. */}
         <button
           onClick={handleCopy}
           type="button"
-          className="flex items-center gap-1.5 text-xs text-navy-900 hover:text-navy-950 dark:hover:text-white px-2.5 py-1 rounded-md bg-surface hover:bg-sand-100 border border-border transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-navy-900 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-canvas shadow-card"
+          className="hidden sm:flex items-center gap-1.5 text-xs text-navy-900 hover:text-navy-950 dark:hover:text-white px-2.5 py-1 rounded-md bg-surface hover:bg-canvas-subtle border border-border transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-navy-900 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-canvas shadow-card"
           title={COPY_TITLE}
         >
           {copied ? (
@@ -95,11 +109,13 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
           min-w-max = the <pre> is at least as wide as the longest line,
           so long lines trigger an internal scrollbar instead of stretching the page.
           The line-number gutter stays sticky (left-0) while scrolling. */}
-      <div className="w-full overflow-x-auto overscroll-x-contain p-4 text-xs sm:text-sm leading-relaxed text-ink bg-surface">
+      {/* Fond légèrement teinté (--color-bg) plutôt que blanc pur : le bloc se
+          détache de la carte sans sortir de la palette de l'application. */}
+      <div className="w-full overflow-x-auto overscroll-x-contain p-4 text-xs sm:text-sm leading-relaxed text-ink bg-canvas-subtle">
         <pre className="flex min-w-max">
           {showLineNumbers && (
             <div
-              className="sticky left-0 z-10 select-none bg-surface text-border-strong text-right pr-4 border-r border-border mr-4 font-mono text-xs flex flex-col"
+              className="hidden sm:flex sticky left-0 z-10 select-none bg-canvas-subtle text-border-strong text-right pr-4 border-r border-border mr-4 font-mono text-xs flex-col"
               aria-hidden="true"
             >
               {lines.map((_, i) => (
@@ -112,7 +128,17 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
           <code className="font-mono leading-relaxed text-ink">
             {lines.map((line, i) => (
               <div key={i} className="whitespace-pre">
-                {line || ' '}
+                {line.length === 0
+                  ? ' '
+                  : line.map((token, j) =>
+                      token.kind === 'plain' ? (
+                        <React.Fragment key={j}>{token.text}</React.Fragment>
+                      ) : (
+                        <span key={j} className={TOKEN_CLASS[token.kind]}>
+                          {token.text}
+                        </span>
+                      ),
+                    )}
               </div>
             ))}
           </code>

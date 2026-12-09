@@ -451,6 +451,40 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
     """)
     List<Skill> findValidatedSkillsByProfile(@Param("profileId") Long profileId);
 
+    @Query("""
+        SELECT DISTINCT cat
+        FROM Challenge c
+        JOIN c.categories cat
+        JOIN c.profiles p
+        WHERE p.id = :profileId
+          AND c.active = true
+          AND c.status = com.interview.simulator.challenge.entity.ContentStatus.VALIDATED
+          AND (:type IS NULL OR c.type = :type)
+          AND (:difficulty IS NULL OR c.difficulty = :difficulty)
+        ORDER BY cat.id
+    """)
+    List<Category> findValidatedCategoriesByProfileAndFilters(
+        @Param("profileId") Long profileId,
+        @Param("type") ChallengeType type,
+        @Param("difficulty") DifficultyLevel difficulty);
+
+    @Query("""
+        SELECT DISTINCT s
+        FROM Challenge c
+        JOIN c.skills s
+        JOIN c.profiles p
+        WHERE p.id = :profileId
+          AND c.active = true
+          AND c.status = com.interview.simulator.challenge.entity.ContentStatus.VALIDATED
+          AND (:type IS NULL OR c.type = :type)
+          AND (:difficulty IS NULL OR c.difficulty = :difficulty)
+        ORDER BY s.id
+    """)
+    List<Skill> findValidatedSkillsByProfileAndFilters(
+        @Param("profileId") Long profileId,
+        @Param("type") ChallengeType type,
+        @Param("difficulty") DifficultyLevel difficulty);
+
     interface ChallengeTitleView {
         Long getId();
         String getTitle();

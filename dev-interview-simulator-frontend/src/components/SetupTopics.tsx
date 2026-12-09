@@ -69,6 +69,10 @@ export const SetupTopics = ({
         </div>
       ) : error ? (
         <p className="mt-3 text-xs text-crimson-700">{error}</p>
+      ) : categories.length === 0 && skills.length === 0 ? (
+        <p className="mt-3 text-xs text-muted">
+          Aucun thème pour ce niveau : lance sans thème.
+        </p>
       ) : (
         <div className="mt-1.5 sm:mt-2">
           <div id="setup-technologies" className="flex flex-wrap gap-1.5 sm:gap-2">

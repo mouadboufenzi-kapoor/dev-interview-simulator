@@ -2,6 +2,7 @@ package com.interview.simulator.profile.service;
 
 import com.interview.simulator.auth.service.AuthService;
 import com.interview.simulator.category.dto.CategoryResponse;
+import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
 import com.interview.simulator.challenge.repository.ChallengeRepository;
 import com.interview.simulator.exception.ApiException;
@@ -75,14 +76,25 @@ public class ProfileService {
 
     @Transactional(readOnly = true)
     public ProfileTopicsResponse getProfileTopics(Long profileId) {
+        return getProfileTopics(profileId, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public ProfileTopicsResponse getProfileTopics(
+            Long profileId, ChallengeType type, DifficultyLevel difficulty) {
         Profile profile = resolveTopicsProfile(profileId);
-        List<CategoryResponse> categories = challengeRepository
-                .findValidatedCategoriesByProfile(profile.getId()).stream()
+        boolean filtered = type != null || difficulty != null;
+        List<CategoryResponse> categories = (filtered
+                ? challengeRepository.findValidatedCategoriesByProfileAndFilters(
+                        profile.getId(), type, difficulty)
+                : challengeRepository.findValidatedCategoriesByProfile(profile.getId())).stream()
                 .map(category -> new CategoryResponse(
                         category.getId(), category.getName(), category.getDescription()))
                 .toList();
-        List<SkillResponse> skills = challengeRepository
-                .findValidatedSkillsByProfile(profile.getId()).stream()
+        List<SkillResponse> skills = (filtered
+                ? challengeRepository.findValidatedSkillsByProfileAndFilters(
+                        profile.getId(), type, difficulty)
+                : challengeRepository.findValidatedSkillsByProfile(profile.getId())).stream()
                 .map(skill -> new SkillResponse(
                         skill.getId(), skill.getName(), skill.getDescription()))
                 .toList();

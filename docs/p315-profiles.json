@@ -1,0 +1,159 @@
+{
+  "version": 1,
+  "categories": [
+    { "name": "Fondamentaux sécu", "description": "Principes de sécurité, menaces courantes, défense en profondeur et hygiène opérationnelle." },
+    { "name": "Cryptographie", "description": "Chiffrement, hachage, signatures, gestion des clés et erreurs d'usage courantes." },
+    { "name": "Sécurité web", "description": "OWASP, injections, XSS, CSRF, contrôle d'accès et durcissement des applications web." },
+    { "name": "Sécurité réseau", "description": "Segmentation, pare-feu, TLS, DNS et détection des flux anormaux." },
+    { "name": "IAM & authent.", "description": "Authentification, autorisation, MFA, fédération d'identité et moindre privilège." },
+    { "name": "Sécurité cloud", "description": "Responsabilité partagée, IAM cloud, exposition des services et mauvaise configuration." },
+    { "name": "Détection & SOC", "description": "Journalisation, corrélation d'alertes, triage et indicateurs de compromission." },
+    { "name": "Réponse à incident", "description": "Qualification, confinement, éradication, restauration et retour d'expérience." },
+
+    { "name": "Python & pandas", "description": "Manipulation de données avec pandas : chargement, nettoyage, agrégation et jointures." },
+    { "name": "Statistiques", "description": "Distributions, tests d'hypothèses, intervalles de confiance et biais d'échantillonnage." },
+    { "name": "SQL & données", "description": "SQL analytique : agrégats, fenêtres, jointures de faits et requêtes sur entrepôt de données." },
+    { "name": "Visualisation", "description": "Choix du graphique, encodage visuel, lisibilité et pièges d'interprétation." },
+    { "name": "Machine learning", "description": "Algorithmes supervisés et non supervisés, features, biais-variance et surapprentissage." },
+    { "name": "Évaluation modèles", "description": "Découpage train/validation/test, métriques, validation croisée et déséquilibre de classes." },
+    { "name": "Deep learning", "description": "Réseaux de neurones, régularisation, entraînement et transfert d'apprentissage." },
+    { "name": "Mise en production", "description": "Industrialisation d'un modèle : packaging, monitoring, dérive et coûts d'inférence." },
+
+    { "name": "Fondamentaux projet", "description": "Cycle de vie projet, cadrage, périmètre, livrables et rôles." },
+    { "name": "Agile & Scrum", "description": "Itérations, rituels, backlog, estimation et amélioration continue." },
+    { "name": "Planification", "description": "Découpage des tâches, chemin critique, dépendances et jalons." },
+    { "name": "Gestion des risques", "description": "Identification, cotation, plan de mitigation et suivi des risques projet." },
+    { "name": "Budget & coûts", "description": "Estimation, suivi budgétaire, écarts et arbitrages de dépense." },
+    { "name": "Parties prenantes", "description": "Cartographie, attentes, communication et gestion des désaccords." },
+    { "name": "Qualité & recette", "description": "Critères d'acceptation, plan de test, recette utilisateur et définition de terminé." },
+    { "name": "Pilotage & KPI", "description": "Indicateurs de délai, qualité et avancement, tableaux de bord et reporting." },
+
+    { "name": "Fondamentaux IA", "description": "Bases des LLM : tokens, fenêtre de contexte, température, limites et hallucination." },
+    { "name": "Prompt engineering", "description": "Structuration des prompts, contraintes de format, few-shot et robustesse." },
+    { "name": "LLM & API", "description": "Appels API, streaming, coûts par token, limites de débit et gestion des erreurs." },
+    { "name": "RAG", "description": "Chunking, embeddings, recherche vectorielle, reranking et qualité des réponses." },
+    { "name": "Agents & outils", "description": "Boucles d'agent, appels d'outils, mémoire et garde-fous d'exécution." },
+    { "name": "Évaluation & tests", "description": "Jeux d'évaluation, métriques, régression de prompts et tests automatisés." },
+    { "name": "Sécurité IA", "description": "Injection de prompt, fuite de données, filtrage des sorties et permissions." },
+    { "name": "Déploiement & coûts", "description": "Mise en production d'un service IA, latence, cache, observabilité et coûts." }
+  ],
+  "skills": [
+    { "name": "Threat Modeling", "description": "Identifier les menaces, les surfaces d'attaque et les contre-mesures avant conception." },
+    { "name": "Incident Response", "description": "Qualifier, contenir et remédier à un incident de sécurité en temps contraint." },
+    { "name": "Risk Assessment", "description": "Coter un risque, estimer son impact et proposer une mitigation proportionnée." },
+    { "name": "Data Literacy", "description": "Lire, valider et interpréter des données sans conclure au-delà de ce qu'elles montrent." },
+    { "name": "Model Evaluation", "description": "Choisir les métriques et protocoles d'évaluation adaptés à l'objectif métier." },
+    { "name": "Communication", "description": "Restituer une décision technique ou un risque à un public non expert." },
+    { "name": "Prompt Design", "description": "Concevoir des prompts contraints, testables et robustes aux entrées imprévues." }
+  ],
+  "profiles": [
+    {
+      "code": "CYBERSECURITY",
+      "name": "Cybersécurité",
+      "description": "Sécurité applicative, réseau et cloud : teste tes réflexes de défense et de réponse à incident.",
+      "displayOrder": 2,
+      "announced": false,
+      "generationGuidelines": "Niveau Junior : fondamentaux, terminologie et réflexes de base. Niveau Confirmé : diagnostic, configuration et choix de contrôles. Niveau Senior : conception, arbitrages et gestion d'un incident majeur. Mises en situation réalistes et courtes, ancrées dans une entreprise française. Une seule bonne réponse par QCM sauf mention explicite du contraire. Éviter les questions de certification, les numéros de port à mémoriser et les détails propres à un éditeur. Ne jamais demander d'exploit offensif réel ni de contournement de contrôle. Pour les revues de code : extrait de 10 à 25 lignes, une seule faille principale (injection, contrôle d'accès manquant, secret en clair, validation absente), correction attendue explicitée. L'explication de la bonne réponse est obligatoire et cite le risque concret. Contexte : entretien technique en France.",
+      "allowedTypes": ["SITUATIONAL_QCM"],
+      "categories": [
+        "Fondamentaux sécu",
+        "Cryptographie",
+        "Sécurité web",
+        "Sécurité réseau",
+        "IAM & authent.",
+        "Sécurité cloud",
+        "Détection & SOC",
+        "Réponse à incident"
+      ],
+      "positions": [
+        { "displayOrder": 1, "difficulty": "JUNIOR", "challengeType": "SITUATIONAL_QCM", "categories": ["Fondamentaux sécu"] },
+        { "displayOrder": 2, "difficulty": "JUNIOR", "challengeType": "SITUATIONAL_QCM", "categories": ["Sécurité réseau"] },
+        { "displayOrder": 3, "difficulty": "INTERMEDIATE", "challengeType": "SITUATIONAL_QCM", "categories": ["Sécurité web"] },
+        { "displayOrder": 4, "difficulty": "INTERMEDIATE", "challengeType": "SITUATIONAL_QCM", "categories": ["IAM & authent."] },
+        { "displayOrder": 5, "difficulty": "INTERMEDIATE", "challengeType": "SITUATIONAL_QCM", "categories": ["Détection & SOC"] },
+        { "displayOrder": 6, "difficulty": "ADVANCED", "challengeType": "SITUATIONAL_QCM", "categories": ["Réponse à incident"] }
+      ]
+    },
+    {
+      "code": "DATA_SCIENCE",
+      "name": "Data Science",
+      "description": "Python, statistiques et modèles : teste ta capacité à tirer des conclusions fiables des données.",
+      "displayOrder": 3,
+      "announced": false,
+      "generationGuidelines": "Niveau Junior : concepts statistiques, pandas et SQL de base. Niveau Confirmé : préparation des données, choix de modèle et interprétation. Niveau Senior : évaluation, industrialisation et arbitrages coût/qualité. Mises en situation réalistes, avec un extrait de données tabulaire de 10 lignes maximum si utile. Éviter les formules à réciter, la théorie sans application et les détails propres à une version de bibliothèque. Pièges à éviter : fuite de données, optimisation sur le jeu de test, corrélation prise pour causalité, métrique inadaptée au déséquilibre de classes. Une seule bonne réponse par QCM sauf mention explicite du contraire. Pour les revues de code : extrait de 10 à 25 lignes Python ou SQL, un défaut principal (fuite de données, jointure incorrecte, boucle inefficace, absence de graine aléatoire), correction attendue explicitée. L'explication de la bonne réponse est obligatoire et mentionne l'impact sur la fiabilité du résultat. Contexte : entretien technique en France.",
+      "allowedTypes": ["SITUATIONAL_QCM"],
+      "categories": [
+        "Python & pandas",
+        "Statistiques",
+        "SQL & données",
+        "Visualisation",
+        "Machine learning",
+        "Évaluation modèles",
+        "Deep learning",
+        "Mise en production"
+      ],
+      "positions": [
+        { "displayOrder": 1, "difficulty": "JUNIOR", "challengeType": "SITUATIONAL_QCM", "categories": ["Python & pandas"] },
+        { "displayOrder": 2, "difficulty": "JUNIOR", "challengeType": "SITUATIONAL_QCM", "categories": ["Statistiques"] },
+        { "displayOrder": 3, "difficulty": "INTERMEDIATE", "challengeType": "SITUATIONAL_QCM", "categories": ["SQL & données"] },
+        { "displayOrder": 4, "difficulty": "INTERMEDIATE", "challengeType": "SITUATIONAL_QCM", "categories": ["Machine learning"] },
+        { "displayOrder": 5, "difficulty": "INTERMEDIATE", "challengeType": "SITUATIONAL_QCM", "categories": ["Évaluation modèles"] },
+        { "displayOrder": 6, "difficulty": "ADVANCED", "challengeType": "SITUATIONAL_QCM", "categories": ["Deep learning"] }
+      ]
+    },
+    {
+      "code": "IT_PROJECT_MANAGER",
+      "name": "Chef de projet IT",
+      "description": "Agile, planification et pilotage : teste ta capacité à livrer un projet dans les délais et le budget.",
+      "displayOrder": 4,
+      "announced": false,
+      "generationGuidelines": "Niveau Junior : vocabulaire agile, rituels et suivi de tâches. Niveau Confirmé : planification, gestion des risques et animation d'équipe. Niveau Senior : arbitrages, gouvernance et pilotage multi-équipes. Mises en situation réalistes avec un contexte, une contrainte et une décision à prendre. Éviter les définitions de manuel, les questions sur un outil précis et les sigles non explicités. Pièges à éviter : choisir la réponse la plus bureaucratique, ignorer la contrainte de délai, masquer un risque pour rassurer le client. Une seule bonne réponse par QCM sauf mention explicite du contraire. Pas de revue de code pour ce profil. L'explication de la bonne réponse est obligatoire et relie la décision à son effet sur le délai, la qualité ou la relation avec les parties prenantes. Contexte : entretien en France.",
+      "allowedTypes": ["SITUATIONAL_QCM"],
+      "categories": [
+        "Fondamentaux projet",
+        "Agile & Scrum",
+        "Planification",
+        "Gestion des risques",
+        "Budget & coûts",
+        "Parties prenantes",
+        "Qualité & recette",
+        "Pilotage & KPI"
+      ],
+      "positions": [
+        { "displayOrder": 1, "difficulty": "JUNIOR", "challengeType": "SITUATIONAL_QCM", "categories": ["Agile & Scrum"] },
+        { "displayOrder": 2, "difficulty": "JUNIOR", "challengeType": "SITUATIONAL_QCM", "categories": ["Fondamentaux projet"] },
+        { "displayOrder": 3, "difficulty": "INTERMEDIATE", "challengeType": "SITUATIONAL_QCM", "categories": ["Planification"] },
+        { "displayOrder": 4, "difficulty": "INTERMEDIATE", "challengeType": "SITUATIONAL_QCM", "categories": ["Parties prenantes"] },
+        { "displayOrder": 5, "difficulty": "INTERMEDIATE", "challengeType": "SITUATIONAL_QCM", "categories": ["Qualité & recette"] },
+        { "displayOrder": 6, "difficulty": "ADVANCED", "challengeType": "SITUATIONAL_QCM", "categories": ["Gestion des risques"] }
+      ]
+    },
+    {
+      "code": "AI_ENGINEER",
+      "name": "AI Engineer",
+      "description": "LLM, RAG et agents : teste ta capacité à concevoir et industrialiser des applications IA.",
+      "displayOrder": 5,
+      "announced": false,
+      "generationGuidelines": "Niveau Junior : concepts LLM, API et prompt de base. Niveau Confirmé : RAG, outils, évaluation et coûts. Niveau Senior : architecture d'agents, sécurité et industrialisation. Mises en situation réalistes et courtes, ancrées dans une entreprise française. Éviter les questions sur un modèle ou un fournisseur précis, les benchmarks datés et les grilles tarifaires. Pièges à éviter : prompt sans contrainte de format, contexte trop long, absence d'évaluation, injection de prompt oubliée, coût non maîtrisé. Une seule bonne réponse par QCM sauf mention explicite du contraire. Pour les revues de code : extrait de 10 à 25 lignes (appel API, chaîne RAG, boucle d'agent), un défaut principal (prompt non borné, contextes non filtrés, absence de garde-fou, secret en clair), correction attendue explicitée. L'explication de la bonne réponse est obligatoire. Contexte : entretien technique en France.",
+      "allowedTypes": ["SITUATIONAL_QCM"],
+      "categories": [
+        "Fondamentaux IA",
+        "Prompt engineering",
+        "LLM & API",
+        "RAG",
+        "Agents & outils",
+        "Évaluation & tests",
+        "Sécurité IA",
+        "Déploiement & coûts"
+      ],
+      "positions": [
+        { "displayOrder": 1, "difficulty": "JUNIOR", "challengeType": "SITUATIONAL_QCM", "categories": ["Fondamentaux IA"] },
+        { "displayOrder": 2, "difficulty": "JUNIOR", "challengeType": "SITUATIONAL_QCM", "categories": ["Prompt engineering"] },
+        { "displayOrder": 3, "difficulty": "INTERMEDIATE", "challengeType": "SITUATIONAL_QCM", "categories": ["LLM & API"] },
+        { "displayOrder": 4, "difficulty": "INTERMEDIATE", "challengeType": "SITUATIONAL_QCM", "categories": ["RAG"] },
+        { "displayOrder": 5, "difficulty": "INTERMEDIATE", "challengeType": "SITUATIONAL_QCM", "categories": ["Agents & outils"] },
+        { "displayOrder": 6, "difficulty": "ADVANCED", "challengeType": "SITUATIONAL_QCM", "categories": ["Évaluation & tests"] }
+      ]
+    }
+  ]
+}

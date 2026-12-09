@@ -96,7 +96,10 @@ export const SetupScreen = ({
         let skillData: Skill[];
         if (activeProfileId !== undefined) {
           try {
-            const topics = await simulationApi.getProfileTopics(activeProfileId);
+            const topics = await simulationApi.getProfileTopics(activeProfileId, {
+              type: effectiveMode,
+              difficulty: selectedDifficulty,
+            });
             categoryData = topics.categories;
             skillData = topics.skills;
           } catch {
@@ -142,7 +145,7 @@ export const SetupScreen = ({
     return () => {
       isMounted = false;
     };
-  }, [activeProfileId, profilesReady]);
+  }, [activeProfileId, profilesReady, effectiveMode, selectedDifficulty]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
