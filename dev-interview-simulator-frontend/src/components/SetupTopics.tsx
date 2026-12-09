@@ -1,9 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Category, Skill } from '../types';
 import { Loader2 } from 'lucide-react';
 
-const INITIAL_TECHNOLOGY_COUNT = 5;
-const DESKTOP_TECHNOLOGY_COUNT = 6;
 const DESKTOP_QUERY = '(min-width: 1024px)';
 
 const isDesktopViewport = () =>
@@ -29,6 +27,16 @@ interface Props {
   onExpand?: () => void;
 }
 
+const chipClass = (selected: boolean) =>
+  `min-h-0 rounded-full border px-2 py-1 text-xs leading-4 transition cursor-pointer sm:min-h-11 sm:border-2 sm:px-3 sm:py-2 lg:min-h-8 lg:border lg:px-2.5 lg:py-1 lg:text-[11px] ${
+    selected
+      ? 'border-navy-900 bg-navy-100 font-semibold text-navy-900'
+      : 'border-border bg-surface text-ink-secondary'
+  }`;
+
+const moreClass =
+  'min-h-0 rounded-full border border-brand bg-brand px-2 py-1 text-xs leading-4 text-cta-text sm:min-h-11 sm:border-2 sm:px-3 sm:py-2 lg:min-h-8 lg:border lg:px-2.5 lg:py-1 lg:text-[11px]';
+
 export const SetupTopics = ({
   categories,
   skills,
@@ -42,6 +50,10 @@ export const SetupTopics = ({
 }: Props) => {
   const [expanded, setExpanded] = useState(false);
   const [isDesktop, setIsDesktop] = useState(isDesktopViewport);
+  // Nombre de puces affichées ; null = mesure en cours (tout est rendu).
+  const [visibleCount, setVisibleCount] = useState<number | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const moreMeasureRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia(DESKTOP_QUERY);
@@ -50,29 +62,14 @@ export const SetupTopics = ({
     return () => mediaQuery.removeEventListener('change', handleChange);
   }, []);
 
-  // Mobile : 5 catégories, les sélections restent visibles, compétences repliées.
-  const topCategories = categories.slice(0, INITIAL_TECHNOLOGY_COUNT);
-  const extraSelectedCategories = categories.filter(
-    (category) =>
-      selectedCategoryIds.includes(category.id) &&
-      !topCategories.some((top) => top.id === category.id)
-  );
-  const selectedSkills = skills.filter((skill) => selectedSkillIds.includes(skill.id));
-  const visibleCategories = expanded
-    ? categories
-    : [...topCategories, ...extraSelectedCategories];
-  const visibleSkills = expanded ? skills : selectedSkills;
-  const mobileRemainingCount = Math.max(
-    0,
-    categories.length +
-      skills.length -
-      topCategories.length -
-      extraSelectedCategories.length -
-      selectedSkills.length
-  );
+  // Un redimensionnement change la largeur disponible : on remesure.
+  useEffect(() => {
+    const handleResize = () => setVisibleCount(null);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
-  // Desktop : un seul plafond pour catégories + compétences.
-  const desktopItems: TechnologyItem[] = [
+  const items: TechnologyItem[] = [
     ...categories.map((category) => ({
       key: `category-${category.id}`,
       name: category.name,
@@ -86,31 +83,69 @@ export const SetupTopics = ({
       onToggle: () => onToggleSkill(skill.id),
     })),
   ];
-  const visibleDesktopItems = expanded
-    ? desktopItems
-    : desktopItems.slice(0, DESKTOP_TECHNOLOGY_COUNT);
-  const desktopRemainingCount = Math.max(0, desktopItems.length - visibleDesktopItems.length);
+  const signature = items.map((item) => item.key).join('|');
 
-  const remainingCount = isDesktop ? desktopRemainingCount : mobileRemainingCount;
+  // Nouvelle liste, nouveau breakpoint ou repli : on repart d'une mesure pleine.
+  useLayoutEffect(() => {
+    setVisibleCount(null);
+  }, [signature, isDesktop, expanded]);
 
-  const chipClass = (selected: boolean) =>
-    `min-h-0 rounded-full border px-2 py-1 text-xs leading-4 transition cursor-pointer sm:min-h-11 sm:border-2 sm:px-3 sm:py-2 lg:min-h-8 lg:border lg:px-2.5 lg:py-1 lg:text-[11px] ${
-      selected
-        ? 'border-navy-900 bg-navy-100 font-semibold text-navy-900'
-        : 'border-border bg-surface text-ink-secondary'
-    }`;
+  // Coupe la liste sur des lignes PLEINES : le bouton « + N autres » doit tenir
+  // à la fin de la dernière ligne affichée, jamais après une ligne incomplète.
+  useLayoutEffect(() => {
+    if (expanded || visibleCount !== null) return;
+    const container = containerRef.current;
+    if (!container || items.length === 0) return;
+    const chips = Array.from(container.querySelectorAll<HTMLElement>('[data-chip]'));
+    if (chips.length === 0) return;
 
-  const renderChip = (item: TechnologyItem) => (
-    <button
-      key={item.key}
-      type="button"
-      onClick={item.onToggle}
-      aria-pressed={item.selected}
-      className={chipClass(item.selected)}
-    >
-      {item.name}
-    </button>
-  );
+    const gap = Number.parseFloat(getComputedStyle(container).columnGap || '0') || 0;
+    const available = container.clientWidth;
+    const maxRows = isDesktop ? 1 : 2;
+    const moreWidth = moreMeasureRef.current?.offsetWidth ?? 0;
+
+    // Répartition réelle des puces en lignes.
+    const rows: number[][] = [[]];
+    let rowWidth = 0;
+    chips.forEach((chip, index) => {
+      const chipWidth = chip.offsetWidth;
+      const row = rows[rows.length - 1];
+      const nextWidth = row.length === 0 ? chipWidth : rowWidth + gap + chipWidth;
+      if (nextWidth > available && row.length > 0) {
+        rows.push([index]);
+        rowWidth = chipWidth;
+      } else {
+        row.push(index);
+        rowWidth = nextWidth;
+      }
+    });
+
+    const kept = rows.slice(0, maxRows);
+    const lastRow = kept[kept.length - 1];
+    let lastRowWidth = lastRow.reduce(
+      (sum, index, position) => sum + chips[index].offsetWidth + (position > 0 ? gap : 0),
+      0
+    );
+    // On retire des puces de la fin de la dernière ligne tant que le bouton
+    // n'y tient pas (on garde toujours au moins une puce).
+    while (lastRow.length > 1 && lastRowWidth + gap + moreWidth > available) {
+      const removed = lastRow.pop();
+      if (removed === undefined) break;
+      lastRowWidth -= chips[removed].offsetWidth + gap;
+    }
+
+    const count = kept.reduce((sum, row) => sum + row.length, 0);
+    setVisibleCount(Math.max(1, count));
+  }, [visibleCount, expanded, isDesktop, items.length, signature]);
+
+  const shownCount = visibleCount ?? items.length;
+  const hiddenCount = Math.max(0, items.length - shownCount);
+
+  const toggleExpanded = () => {
+    const next = !expanded;
+    setExpanded(next);
+    if (next) onExpand?.();
+  };
 
   return (
     <div className="w-full text-left">
@@ -130,49 +165,63 @@ export const SetupTopics = ({
           Aucun thème pour ce niveau : lance sans thème.
         </p>
       ) : (
-        <div className="mt-1.5 sm:mt-2">
-          <div id="setup-technologies" className="flex flex-wrap gap-1.5 sm:gap-2">
-            {isDesktop
-              ? visibleDesktopItems.map(renderChip)
-              : (
-                <>
-                  {visibleCategories.map((category) =>
-                    renderChip({
-                      key: `category-${category.id}`,
-                      name: category.name,
-                      selected: selectedCategoryIds.includes(category.id),
-                      onToggle: () => onToggleCategory(category.id),
-                    })
-                  )}
-                  {visibleSkills.map((skill) =>
-                    renderChip({
-                      key: `skill-${skill.id}`,
-                      name: skill.name,
-                      selected: selectedSkillIds.includes(skill.id),
-                      onToggle: () => onToggleSkill(skill.id),
-                    })
-                  )}
-                </>
-              )}
+        <div className="relative mt-1.5 sm:mt-2">
+          {/* Gabarit invisible : donne la largeur réelle du bouton « + N autres »
+              avant qu'il ne soit affiché, pour le caler sur la ligne. */}
+          <span
+            ref={moreMeasureRef}
+            aria-hidden="true"
+            className={`${moreClass} invisible pointer-events-none absolute left-0 top-0`}
+          >
+            + 99 autres
+          </span>
+
+          <div
+            id="setup-technologies"
+            ref={containerRef}
+            className="flex flex-wrap gap-1.5 sm:gap-2"
+          >
+            {items.map((item, index) => (
+              <button
+                key={item.key}
+                data-chip=""
+                type="button"
+                onClick={item.onToggle}
+                aria-pressed={item.selected}
+                className={`${chipClass(item.selected)} ${
+                  !expanded && index >= shownCount ? 'hidden' : ''
+                }`}
+              >
+                {item.name}
+              </button>
+            ))}
+
+            {!expanded && hiddenCount > 0 && (
+              <button
+                type="button"
+                onClick={toggleExpanded}
+                aria-expanded={expanded}
+                aria-controls="setup-technologies"
+                className={moreClass}
+              >
+                + {hiddenCount} autres
+              </button>
+            )}
+
+            {expanded && (
+              <button
+                type="button"
+                onClick={toggleExpanded}
+                aria-expanded={expanded}
+                aria-controls="setup-technologies"
+                className={moreClass}
+              >
+                Voir moins
+              </button>
+            )}
           </div>
-          {(remainingCount > 0 || expanded) && (
-            <button
-              type="button"
-              onClick={() => {
-                const next = !expanded;
-                setExpanded(next);
-                if (next) onExpand?.();
-              }}
-              aria-expanded={expanded}
-              aria-controls="setup-technologies"
-              className="mt-1.5 min-h-0 rounded-full border border-brand bg-brand px-2 py-1 text-xs leading-4 text-cta-text sm:mt-2 sm:min-h-11 sm:border-2 sm:px-3 sm:py-2 lg:mt-2 lg:min-h-8 lg:border lg:px-2.5 lg:py-1 lg:text-[11px]"
-            >
-              {expanded ? 'Voir moins' : `+ ${remainingCount} autres`}
-            </button>
-          )}
         </div>
       )}
-
     </div>
   );
 };
