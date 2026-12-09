@@ -105,10 +105,10 @@ export const SetupScreen = ({
         let skillData: Skill[];
         if (activeProfileId !== undefined) {
           try {
-            const topics = await simulationApi.getProfileTopics(activeProfileId, {
-              type: effectiveMode,
-              difficulty: selectedDifficulty,
-            });
+            // Toutes les technologies du profil, tous niveaux confondus : la
+            // liste ne doit pas se réduire quand on change de niveau ou de mode
+            // (chaque techno n'apparaît qu'une fois, le backend dédoublonne).
+            const topics = await simulationApi.getProfileTopics(activeProfileId);
             categoryData = topics.categories;
             skillData = topics.skills;
           } catch {
@@ -154,7 +154,7 @@ export const SetupScreen = ({
     return () => {
       isMounted = false;
     };
-  }, [activeProfileId, profilesReady, effectiveMode, selectedDifficulty]);
+  }, [activeProfileId, profilesReady]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

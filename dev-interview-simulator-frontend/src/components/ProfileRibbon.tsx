@@ -36,22 +36,34 @@ const Names = ({
 );
 
 export const ProfileRibbon = ({ profiles }: { profiles: Profile[] }) => {
-  if (profiles.length === 0) return null;
+  // Le bandeau est rendu dès le premier paint, même sans profils : sinon il
+  // apparaît une fois /api/profiles chargé et pousse toute la page vers le bas.
+  const empty = profiles.length === 0;
+  // Même classe de texte que les noms : la hauteur du bandeau ne bouge pas.
+  const placeholder = (
+    <span aria-hidden="true" className={TEXT_CLASS}>
+      &nbsp;
+    </span>
+  );
 
   return (
     <div className="w-full border-b-2 border-border bg-selected">
       <p
         className={`mx-auto hidden max-w-6xl flex-nowrap items-center justify-center gap-x-2 overflow-hidden whitespace-nowrap px-3 py-1 sm:px-6 md:py-1.5 lg:flex ${TEXT_CLASS}`}
       >
-        <Names profiles={profiles} />
+        {empty ? placeholder : <Names profiles={profiles} />}
       </p>
       <div className="overflow-hidden px-3 py-1 sm:px-6 md:py-1.5 lg:hidden">
-        <div className="profile-ribbon-track flex w-max items-center gap-x-2">
-          <Names profiles={profiles} trailingSeparator />
-          <span aria-hidden="true" className="flex">
+        {empty ? (
+          placeholder
+        ) : (
+          <div className="profile-ribbon-track flex w-max items-center gap-x-2">
             <Names profiles={profiles} trailingSeparator />
-          </span>
-        </div>
+            <span aria-hidden="true" className="flex">
+              <Names profiles={profiles} trailingSeparator />
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );

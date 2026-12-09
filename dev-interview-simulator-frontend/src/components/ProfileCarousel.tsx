@@ -235,15 +235,10 @@ export const ProfileCarousel = ({
     onPersonalize();
   };
 
-  if (items.length === 1) {
-    return (
-      <ProfileCard
-        profile={items[0]}
-        onPrimary={handlePrimary}
-        onSecondary={handleSecondary}
-      />
-    );
-  }
+  // Pas de rendu spécial pour un seul profil : la structure du carrousel est
+  // toujours la même, sinon les flèches apparaissent après le chargement des
+  // profils et font sauter la carte.
+  const showArrows = items.length > 1;
 
   return (
     <div className="relative w-full md:mx-auto md:max-w-[460px]">
@@ -275,22 +270,26 @@ export const ProfileCarousel = ({
           </div>
         ))}
       </div>
-      <button
-        type="button"
-        aria-label="Profil précédent"
-        onClick={() => goTo(index - 1)}
-        className="absolute -left-[22px] top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#0a2342] bg-white text-[#0a2342] shadow-[2px_2px_0_#0a2342] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a2342] focus-visible:ring-offset-2"
-      >
-        <PreviousIcon />
-      </button>
-      <button
-        type="button"
-        aria-label="Profil suivant"
-        onClick={() => goTo(index + 1)}
-        className="absolute -right-[22px] top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#0a2342] bg-white text-[#0a2342] shadow-[2px_2px_0_#0a2342] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a2342] focus-visible:ring-offset-2"
-      >
-        <NextIcon />
-      </button>
+      {showArrows && (
+        <>
+          <button
+            type="button"
+            aria-label="Profil précédent"
+            onClick={() => goTo(index - 1)}
+            className="absolute -left-[22px] top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#0a2342] bg-white text-[#0a2342] shadow-[2px_2px_0_#0a2342] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a2342] focus-visible:ring-offset-2"
+          >
+            <PreviousIcon />
+          </button>
+          <button
+            type="button"
+            aria-label="Profil suivant"
+            onClick={() => goTo(index + 1)}
+            className="absolute -right-[22px] top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#0a2342] bg-white text-[#0a2342] shadow-[2px_2px_0_#0a2342] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a2342] focus-visible:ring-offset-2"
+          >
+            <NextIcon />
+          </button>
+        </>
+      )}
       </div>
       <div className="mt-5 flex items-center justify-center gap-2" aria-hidden="true">
         {items.map((profile, position) => (
