@@ -129,7 +129,7 @@ export const AssistantWidget = () => {
                   key={reply.id}
                   type="button"
                   onClick={() => answer(reply.question, reply.answer)}
-                  className="inline-flex min-h-11 w-auto items-center whitespace-nowrap rounded-full border-2 border-border bg-card px-3 text-[13px] font-semibold text-text shadow-[2px_2px_0_var(--color-shadow)] md:px-3.5"
+                  className="inline-flex min-h-8 w-auto items-center whitespace-nowrap rounded-full border-2 border-border bg-card px-2.5 text-[11.5px] font-semibold text-text shadow-[1px_1px_0_var(--color-shadow)] md:min-h-9 md:px-3 md:text-[12px]"
                 >
                   {reply.question}
                 </button>
