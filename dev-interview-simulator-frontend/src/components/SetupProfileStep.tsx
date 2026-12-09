@@ -22,6 +22,7 @@ interface Props {
   onSelectProfile: (profile: ActiveProfile) => boolean | Promise<boolean>;
   onPlacement: (profile: ActiveProfile) => void;
   onPersonalize: () => void;
+  onOpenProfilePicker: () => void;
   onLogin: () => void;
   isGuest: boolean;
 }
@@ -32,6 +33,7 @@ export const SetupProfileStep = ({
   onSelectProfile,
   onPlacement,
   onPersonalize,
+  onOpenProfilePicker,
   onLogin,
   isGuest,
 }: Props) => {
@@ -104,6 +106,7 @@ export const SetupProfileStep = ({
         profiles={profiles}
         activeProfile={activeProfile}
         onStart={handleStartPlacement}
+        onOpenProfilePicker={onOpenProfilePicker}
       />
       <AssistantWidget />
     </div>

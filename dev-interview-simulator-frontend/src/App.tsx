@@ -29,6 +29,7 @@ import { authApi } from './api/authApi';
 import { ResultScreen } from './components/ResultScreen';
 import { Navbar } from './components/common/Navbar';
 import { ProfileRibbon } from './components/ProfileRibbon';
+import { PlacementProfilesPage } from './components/PlacementProfilesPage';
 import { Footer } from './components/common/Footer';
 import { AlertCircle, X } from 'lucide-react';
 import { UserDashboard } from './components/UserDashboard';
@@ -45,7 +46,15 @@ import {
 } from './api/placementSeen';
 import { trackEvent } from './api/events';
 
-type ScreenState = 'SETUP' | 'QUIZ' | 'RESULT' | 'DASHBOARD' | 'ADMIN' | 'SETTINGS' | 'PRIVACY';
+type ScreenState =
+  | 'SETUP'
+  | 'QUIZ'
+  | 'RESULT'
+  | 'DASHBOARD'
+  | 'ADMIN'
+  | 'SETTINGS'
+  | 'PRIVACY'
+  | 'PLACEMENT_PROFILES';
 
 type LoadingAction = { message: string; detail: string };
 
@@ -104,6 +113,9 @@ export default function App() {
   const [simulationProfileCode, setSimulationProfileCode] = useState(DEFAULT_PROFILE_CODE);
   const [profilesReady, setProfilesReady] = useState(false);
   const [profileSelectionMode, setProfileSelectionMode] = useState(false);
+  // Profil choisi via « Ajouter un profil » : il n'est activé qu'au lancement
+  // d'une simulation, pour ne pas créer un profil vide dans le dashboard.
+  const [pendingProfile, setPendingProfile] = useState<Profile | null>(null);
   // Vrai dès que l'écran SETUP affiche la configuration (et non le choix du profil).
   const [setupOnConfiguration, setSetupOnConfiguration] = useState(false);
   const [dashboardRefreshKey, setDashboardRefreshKey] = useState(0);
@@ -148,10 +160,13 @@ export default function App() {
     setSimulation(null);
     setSummary(null);
     setError(null);
+    setPendingProfile(null);
     setSetupInitialDifficulty(undefined);
     setSkipProfileStepOnSetup(false);
     setProfileSelectionMode(true);
-    setScreen('SETUP');
+    // « Ajouter un profil » ouvre la page de choix des profils (même écran que
+    // le test de niveau, en variante « nouveau profil »).
+    setScreen('PLACEMENT_PROFILES');
     window.requestAnimationFrame(() => {
       window.scrollTo({ top: 0, behavior: 'auto' });
     });
@@ -296,7 +311,18 @@ export default function App() {
     setLoading(true);
     setError(null);
     try {
-      const profileId = request.profileId ?? activeProfile?.id;
+      // Un profil choisi mais pas encore activé (parcours « Ajouter un profil »)
+      // n'est initialisé qu'ici, au moment où une simulation démarre dessus.
+      let profileId = request.profileId ?? activeProfile?.id;
+      if (pendingProfile && user) {
+        const activated = await activateProfile(pendingProfile.id);
+        if (!activated) {
+          setError("Impossible d'activer ce profil. Veuillez réessayer.");
+          return false;
+        }
+        profileId = activated.id;
+        setPendingProfile(null);
+      }
       const profileCode = profiles.find((profile) => profile.id === profileId)?.code
         ?? activeProfile?.code
         ?? readStoredProfileCode()
@@ -469,6 +495,7 @@ export default function App() {
 
   const handleHome = () => {
     setProfileSelectionMode(false);
+    setPendingProfile(null);
     if (user) {
       setSimulation(null);
       setSummary(null);
@@ -532,6 +559,32 @@ export default function App() {
   const handleOpenSettings = () => {
     setScreen('SETTINGS');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Page dédiée au choix du profil pour le test de niveau : remplace la
+  // modale de la landing, illisible sur mobile.
+  const handleOpenPlacementProfiles = () => {
+    setError(null);
+    setScreen('PLACEMENT_PROFILES');
+    scrollToTopAfterRender();
+  };
+
+  const handleStartPlacementFromProfiles = async (profile: Profile) => {
+    const selected = await handleSelectProfile(profile);
+    if (!selected) return;
+    await handleStartSimulation({
+      mode: 'SITUATIONAL_QCM',
+      placement: true,
+      profileId: profile.id,
+    });
+  };
+
+  // Depuis « Ajouter un profil » : on mémorise le profil choisi et on ouvre
+  // directement la configuration du challenge (pas le test de niveau).
+  // L'activation n'a lieu qu'au lancement de la simulation.
+  const handleStartConfigurationFromProfiles = (profile: Profile) => {
+    setPendingProfile(profile);
+    goToSetup({ skipProfile: true });
   };
 
   // Réviser depuis le dashboard : lance directement une simulation CIBLÉE sur
@@ -736,11 +789,16 @@ export default function App() {
               accountDifficulty={accountLevel ?? undefined}
               onBack={handleHome}
               isGuest={user === null}
-              activeProfileId={activeProfile?.id}
-              activeProfileCode={activeProfile?.code}
-              allowedTypes={profiles.find((profile) => profile.id === activeProfile?.id)?.allowedTypes}
+              activeProfileId={pendingProfile?.id ?? activeProfile?.id}
+              activeProfileCode={pendingProfile?.code ?? activeProfile?.code}
+              allowedTypes={
+                profiles.find(
+                  (profile) => profile.id === (pendingProfile?.id ?? activeProfile?.id)
+                )?.allowedTypes
+              }
               profiles={profiles}
               onSelectProfile={handleSelectProfile}
+              onOpenProfilePicker={handleOpenPlacementProfiles}
               profilesReady={profilesReady}
               onConfigurationChange={setSetupOnConfiguration}
             />
@@ -770,6 +828,32 @@ export default function App() {
           )}
 
           {screen === 'PRIVACY' && <PrivacyPolicy onBack={handleHome} />}
+
+          {screen === 'PLACEMENT_PROFILES' && (
+            <PlacementProfilesPage
+              profiles={profiles}
+              mode={profileSelectionMode ? 'add-profile' : 'placement'}
+              loading={loading}
+              onStart={
+                profileSelectionMode
+                  ? handleStartConfigurationFromProfiles
+                  : handleStartPlacementFromProfiles
+              }
+              onBack={() => {
+                setError(null);
+                if (profileSelectionMode) {
+                  // On revient d'où l'on vient : le tableau de bord.
+                  setProfileSelectionMode(false);
+                  setScreen(user ? 'DASHBOARD' : 'SETUP');
+                } else {
+                  // Retour à la landing telle qu'on l'a quittée (on ne
+                  // réinitialise pas le mode « choix du profil »).
+                  setScreen('SETUP');
+                }
+                scrollToTopAfterRender();
+              }}
+            />
+          )}
 
           {screen === 'QUIZ' && simulation && (
             <QuizScreen

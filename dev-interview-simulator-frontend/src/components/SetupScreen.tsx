@@ -30,6 +30,7 @@ interface Props {
   profiles: Profile[];
   allowedTypes?: string[];
   onSelectProfile: (profile: ActiveProfile) => boolean | Promise<boolean>;
+  onOpenProfilePicker: () => void;
   profilesReady: boolean;
   onBack: () => void;
   isGuest: boolean;
@@ -50,6 +51,7 @@ export const SetupScreen = ({
   profiles,
   allowedTypes,
   onSelectProfile,
+  onOpenProfilePicker,
   profilesReady,
   onBack,
   isGuest,
@@ -216,6 +218,7 @@ export const SetupScreen = ({
           setShowConfiguration(true);
           scrollToTopAfterRender();
         }}
+        onOpenProfilePicker={onOpenProfilePicker}
       />
     );
   }

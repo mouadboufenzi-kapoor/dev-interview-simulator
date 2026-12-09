@@ -61,7 +61,8 @@ export const FAQ_ITEMS: readonly FaqItem[] = [
   {
     id: 'profils',
     question: 'Quels profils sont disponibles ?',
-    answer: "Développeur aujourd'hui. D'autres profils IT arrivent.",
+    answer:
+      'Six profils : Développeur, DevOps & Cloud, Cybersécurité, Data Science, Chef de projet IT et AI Engineer.',
   },
   {
     id: 'resultats',
@@ -76,6 +77,13 @@ export interface AssistantReply {
   answer: string;
 }
 
+/**
+ * Description du profil DEVELOPER : l'API renvoie un texte générique, on précise
+ * le stack et l'ouverture aux autres technos (même longueur que les autres).
+ */
+export const DEVELOPER_PROFILE_DESCRIPTION =
+  "Java, Spring Boot, API REST : le socle du back-end. Tu peux configurer ton entraînement sur d'autres technos.";
+
 export const ASSISTANT_WELCOME =
   "Bonjour ! Je suis l'assistant InterviewLab. Je peux t'aider à choisir un profil ou à comprendre comment ça marche.";
 
@@ -87,7 +95,7 @@ export const ASSISTANT_REPLIES: readonly AssistantReply[] = [
     id: 'profil',
     question: 'Quel profil choisir ?',
     answer:
-      "Choisis celui qui correspond au poste que tu vises. Aujourd'hui, le profil Développeur est disponible ; d'autres profils IT arrivent.",
+      'Choisis celui qui correspond au poste que tu vises : Développeur, DevOps & Cloud, Cybersécurité, Data Science, Chef de projet IT ou AI Engineer.',
   },
   {
     id: 'fonctionnement',

@@ -7,6 +7,7 @@ import {
   type ActiveProfile,
 } from '../api/activeProfile';
 import { useHasCompletedGuestTest } from '../hooks/useHasCompletedGuestTest';
+import { DEVELOPER_PROFILE_DESCRIPTION } from '../content/landing';
 
 interface Props {
   profiles: Profile[];
@@ -18,11 +19,9 @@ interface Props {
 
 const COPY = {
   default: {
-    description: 'Teste-toi et découvre ton niveau actuel.',
     placementLabel: 'Tester mon niveau',
   },
   returning: {
-    description: 'Pas convaincu du résultat ? Retente ta chance.',
     placementLabel: 'Retenter le test',
   },
 };
@@ -53,7 +52,7 @@ const ProfileCard = ({ profile, onPrimary, onSecondary }: CardProps) => {
   const hasCompletedTest = useHasCompletedGuestTest(profile.code);
   const isDeveloper = profile.code === DEFAULT_PROFILE_CODE;
   const copy = COPY[hasCompletedTest ? 'returning' : 'default'];
-  const description = isDeveloper ? copy.description : profile.description;
+  const description = isDeveloper ? DEVELOPER_PROFILE_DESCRIPTION : profile.description;
   const badge = profile.available ? 'Disponible' : profile.announced ? 'Bientôt' : null;
 
   return (
@@ -66,7 +65,7 @@ const ProfileCard = ({ profile, onPrimary, onSecondary }: CardProps) => {
           {profile.name}
         </h2>
         {badge && (
-          <span className={`flex-none whitespace-nowrap rounded border-2 border-[#0a2342] px-1 py-[2px] font-mono text-[9px] uppercase tracking-[0.04em] text-[#0a2342] md:px-1.5 md:py-[3px] md:text-[11px] md:tracking-[0.06em] ${profile.available ? 'bg-[#d6e0f0]' : 'bg-[#eaeef5]'}`}>
+          <span className={`hidden flex-none whitespace-nowrap rounded border-2 border-[#0a2342] px-1 py-[2px] font-mono text-[9px] uppercase tracking-[0.04em] text-[#0a2342] md:inline-block md:px-1.5 md:py-[3px] md:text-[11px] md:tracking-[0.06em] ${profile.available ? 'bg-[#d6e0f0]' : 'bg-[#eaeef5]'}`}>
             {badge}
           </span>
         )}
@@ -119,6 +118,29 @@ const ProfileCard = ({ profile, onPrimary, onSecondary }: CardProps) => {
   );
 };
 
+/**
+ * Glissement à l'arrivée après un bouclage : la carte du nouvel extrême entre
+ * depuis le côté d'où l'on vient, pour que le passage reste visible.
+ */
+const playWrapAnimation = (element: HTMLDivElement, direction: 'prev' | 'next'): void => {
+  const offset = direction === 'prev' ? -64 : 64;
+  element.animate(
+    [
+      { transform: `translateX(${offset}px)`, opacity: 0.15 },
+      { transform: 'translateX(0px)', opacity: 1 },
+    ],
+    { duration: 280, easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)' }
+  );
+};
+
+/** Déplacement immédiat, même si le conteneur a `scroll-behavior: smooth`. */
+const jumpTo = (element: HTMLDivElement, position: number): void => {
+  const previous = element.style.scrollBehavior;
+  element.style.scrollBehavior = 'auto';
+  element.scrollLeft = position;
+  element.style.scrollBehavior = previous;
+};
+
 const getSlideStep = (element: HTMLDivElement): number => {
   const first = element.children[0];
   const second = element.children[1];
@@ -164,14 +186,23 @@ export const ProfileCarousel = ({
 
   const goTo = (nextIndex: number) => {
     const element = scrollRef.current;
-    const clamped = Math.max(0, Math.min(items.length - 1, nextIndex));
     if (!element) return;
+    const count = items.length;
+    // Boucle : après le dernier profil on revient au premier, et inversement.
+    const target = ((nextIndex % count) + count) % count;
+    const wrapped = nextIndex < 0 || nextIndex >= count;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduceMotion) {
-      element.scrollLeft = clamped * getSlideStep(element);
+    // En cas de bouclage, on saute directement : un défilement fluide ferait
+    // défiler toutes les cartes d'un coup dans le sens inverse.
+    if (reduceMotion || wrapped) {
+      jumpTo(element, target * getSlideStep(element));
+      setIndex(target);
+      if (wrapped && !reduceMotion) {
+        playWrapAnimation(element, nextIndex >= count ? 'next' : 'prev');
+      }
       return;
     }
-    element.scrollTo({ left: clamped * getSlideStep(element), behavior: 'smooth' });
+    element.scrollTo({ left: target * getSlideStep(element), behavior: 'smooth' });
   };
 
   const handleScroll = () => {
@@ -247,20 +278,16 @@ export const ProfileCarousel = ({
       <button
         type="button"
         aria-label="Profil précédent"
-        aria-disabled={index === 0}
-        disabled={index === 0}
         onClick={() => goTo(index - 1)}
-        className="absolute -left-[22px] top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#0a2342] bg-white text-[#0a2342] shadow-[2px_2px_0_#0a2342] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a2342] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:border-[#8896a8] disabled:text-[#8896a8] disabled:opacity-40 disabled:shadow-none"
+        className="absolute -left-[22px] top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#0a2342] bg-white text-[#0a2342] shadow-[2px_2px_0_#0a2342] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a2342] focus-visible:ring-offset-2"
       >
         <PreviousIcon />
       </button>
       <button
         type="button"
         aria-label="Profil suivant"
-        aria-disabled={index === items.length - 1}
-        disabled={index === items.length - 1}
         onClick={() => goTo(index + 1)}
-        className="absolute -right-[22px] top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#0a2342] bg-white text-[#0a2342] shadow-[2px_2px_0_#0a2342] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a2342] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:border-[#8896a8] disabled:text-[#8896a8] disabled:opacity-40 disabled:shadow-none"
+        className="absolute -right-[22px] top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#0a2342] bg-white text-[#0a2342] shadow-[2px_2px_0_#0a2342] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a2342] focus-visible:ring-offset-2"
       >
         <NextIcon />
       </button>
