@@ -16,3 +16,16 @@ docs/**/*.log
 
 # --- Sorties locales d'outils ---
 *.log
+
+# --- P4.5 : états, rapports, sorties JSON et lots du runner (jamais versionnés) ---
+docs/p316/state*.json
+docs/p316/report*.json
+docs/p316/semantic-audit.json
+docs/p316/*-audit.json
+docs/p316/p44-*.json
+docs/p316/simulations-*.json
+docs/p316/p43-scenarios-aleatoires.txt
+docs/p316/ready-*.json
+docs/p316/lot-*.json
+docs/p316/scenarios-a-relire.json
+docs/p316/.tmp-*

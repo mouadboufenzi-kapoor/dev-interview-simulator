@@ -858,6 +858,10 @@ export default function App() {
           {screen === 'QUIZ' && simulation && (
             <QuizScreen
               simulation={simulation}
+              profileName={
+                profiles.find((profile) => profile.id === simulation.profileId)?.name
+                ?? profiles.find((profile) => profile.code === simulationProfileCode)?.name
+              }
               onFinish={handleFinishQuiz}
               onError={setError}
               finishing={loading}

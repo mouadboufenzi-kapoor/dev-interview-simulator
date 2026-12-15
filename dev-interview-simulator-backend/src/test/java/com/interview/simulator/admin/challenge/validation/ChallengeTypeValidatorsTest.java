@@ -122,7 +122,7 @@ class ChallengeTypeValidatorsTest {
         return new ImportedQuestion(
                 "ext-1", "Titre", type, DifficultyLevel.JUNIOR, selectionType,
                 "Contexte", "Question ?", null, null, null, null, null, null, null,
-                null, null, null, null, null, options);
+                null, null, null, null, null, null, options);
     }
 
     private ImportedQuestion questionWithScenario(
@@ -134,7 +134,7 @@ class ChallengeTypeValidatorsTest {
         return new ImportedQuestion(
                 "ext-1", "Titre", type, DifficultyLevel.JUNIOR, selectionType,
                 "Contexte", "Question ?", null, null, null, null, null, null, null,
-                null, null, null, scenario, stepOrder, options);
+                null, null, null, scenario, null, stepOrder, options);
     }
 
     private ImportedQuestion codeReviewQuestion(String codeLanguage) {
@@ -143,7 +143,7 @@ class ChallengeTypeValidatorsTest {
                 SelectionType.MULTIPLE_CHOICE, "Contexte", "Question ?",
                 "int total = 0;\nfor (int i = 0; i <= valeurs.size(); i++) {\n    total += valeurs.get(i);\n}\nreturn total;",
                 codeLanguage, null, null, null, null, null,
-                null, null, null, null, null, codeReviewOptions());
+                null, null, null, null, null, null, codeReviewOptions());
     }
 
     private List<ImportedOption> codeReviewOptions() {

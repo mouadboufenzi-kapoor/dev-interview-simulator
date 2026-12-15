@@ -6,7 +6,7 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -16,6 +16,8 @@ const REPORT_MD = join(HERE, 'report.md');
 const BATCH_SIZE = 100;
 const MAX_MULTIPART_BYTES = 900 * 1024;
 const QCM = 'SITUATIONAL_QCM';
+const ARCHITECTURE = 'ARCHITECTURE';
+const SUPPORTED_TYPES = [QCM, ARCHITECTURE];
 const FORBIDDEN_PROFILE = 'DEVELOPER';
 
 const flag = (name) => process.argv.includes(`--${name}`);
@@ -29,6 +31,7 @@ const useLocalTarget = option('target') === 'local';
 const overwriteConfig = flag('overwrite-config');
 const noResume = flag('no-resume');
 const configFile = option('config-file');
+const readyFile = option('ready-file');
 const sourceApi = (process.env.P317_SOURCE_API ?? 'http://localhost:8080').replace(/\/+$/, '');
 const targetApi = (useLocalTarget
   ? sourceApi
@@ -45,6 +48,13 @@ const profileCodes = [...new Set((option('profiles') ?? process.env.P317_PROFILE
   .split(',')
   .map((code) => code.trim().toUpperCase())
   .filter((code) => code.length > 0))];
+// Types transportés : QCM + ARCHITECTURE par défaut ; QCM seul reste possible.
+const TYPES = [...new Set((option('types') ?? process.env.P317_TYPES ?? SUPPORTED_TYPES.join(','))
+  .split(',')
+  .map((type) => type.trim().toUpperCase())
+  .filter((type) => type.length > 0))];
+const MULTI_TYPE = TYPES.length === SUPPORTED_TYPES.length
+  && SUPPORTED_TYPES.every((type) => TYPES.includes(type));
 
 function halt(message) {
   console.error(`\nARRET : ${message}\n`);
@@ -59,11 +69,13 @@ function usage() {
 
 Options :
   --profiles=A,B        profils à transférer (obligatoire, DEVELOPER refusé)
+  --types=A,B           types transportés (défaut : SITUATIONAL_QCM,ARCHITECTURE)
   --dry-run-only        config et questions en dry-run uniquement
   --target=local        destination = source locale (répétition, écrit dans le local)
-  --overwrite-config    autorise la modification des profils existants
+  --overwrite-config    interdit : la configuration existante n'est jamais modifiée
   --no-resume           ignore state.json pour réimporter et prouver l'idempotence
   --config-file=PATH    document de config local au lieu de l'export API
+  --ready-file=PATH     ne transporter que les scénarios listés dans un manifeste prêt (runner P4.5)
   --help`);
 }
 
@@ -78,6 +90,17 @@ function requireSettings() {
   }
   if (!sourceUser || !sourcePassword) halt('P317_SOURCE_USER et P317_SOURCE_PASSWORD sont obligatoires.');
   if (!targetUser || !targetPassword) halt('P317_TARGET_USER et P317_TARGET_PASSWORD sont obligatoires.');
+  if (readyFile && !existsSync(resolve(readyFile))) {
+    halt(`--ready-file introuvable : ${readyFile}`);
+  }
+  if (TYPES.length === 0) halt('--types est vide : indiquez au moins un type.');
+  const invalidTypes = TYPES.filter((type) => !SUPPORTED_TYPES.includes(type));
+  if (invalidTypes.length > 0) {
+    halt(`type(s) non pris en charge : ${invalidTypes.join(', ')} (attendu : ${SUPPORTED_TYPES.join(',')}).`);
+  }
+  if (overwriteConfig) {
+    halt('--overwrite-config est interdit : aucune réimportation de configuration avec overwrite.');
+  }
   if (useLocalTarget && !dryRunOnly) {
     console.warn('ATTENTION : --target=local écrit dans la base source locale.');
   }
@@ -149,6 +172,23 @@ function saveState(state) {
   renameSync(temporary, STATE_PATH);
 }
 
+function allowedTypeProblems(profile) {
+  const allowed = [...(profile?.allowedTypes ?? [])];
+  const problems = [];
+  for (const type of TYPES) {
+    if (!allowed.includes(type)) {
+      problems.push(`${profile.code} : type ${type} absent (allowedTypes=${JSON.stringify(allowed)})`);
+    }
+  }
+  if (MULTI_TYPE) {
+    const extra = allowed.filter((type) => !TYPES.includes(type));
+    if (extra.length > 0) {
+      problems.push(`${profile.code} : types en trop ${JSON.stringify(extra)} (attendu ${JSON.stringify([...TYPES].sort())})`);
+    }
+  }
+  return problems;
+}
+
 function checkConfigTypes(document) {
   const problems = [];
   if (!document || document.version !== 1) problems.push('version de config absente ou différente de 1');
@@ -158,17 +198,27 @@ function checkConfigTypes(document) {
     if (!seen.includes(code)) problems.push(`profil absent de la config : ${code}`);
   }
   for (const profile of entries) {
-    const allowed = [...(profile.allowedTypes ?? [])];
-    if (allowed.length !== 1 || allowed[0] !== QCM) {
-      problems.push(`${profile.code} : allowedTypes=${JSON.stringify(allowed)} (attendu ${QCM} seul)`);
-    }
+    problems.push(...allowedTypeProblems(profile));
     for (const position of profile.positions ?? []) {
-      if (position.challengeType !== QCM) {
-        problems.push(`${profile.code} position ${position.displayOrder} : type ${position.challengeType} interdit`);
+      if (!TYPES.includes(position.challengeType)) {
+        problems.push(`${profile.code} position ${position.displayOrder} : type ${position.challengeType} hors types transportés (${TYPES.join(',')})`);
       }
     }
   }
   return problems;
+}
+
+function emptyBucket() {
+  return { qcm: 0, scenarios: new Set(), steps: 0 };
+}
+
+function addToBucket(bucket, question) {
+  if (question.type === ARCHITECTURE) {
+    bucket.steps += 1;
+    if (question.scenario) bucket.scenarios.add(question.scenario);
+  } else {
+    bucket.qcm += 1;
+  }
 }
 
 function countCells(questions) {
@@ -177,14 +227,56 @@ function countCells(questions) {
   for (const question of questions) {
     const difficulty = question.difficulty ?? 'INCONNU';
     for (const profile of question.profiles ?? []) {
-      totals.set(profile, (totals.get(profile) ?? 0) + 1);
+      const total = totals.get(profile) ?? emptyBucket();
+      addToBucket(total, question);
+      totals.set(profile, total);
       for (const category of question.categories ?? []) {
         const key = `${profile}|${category}|${difficulty}`;
-        cells.set(key, (cells.get(key) ?? 0) + 1);
+        const cell = cells.get(key) ?? emptyBucket();
+        addToBucket(cell, question);
+        cells.set(key, cell);
       }
     }
   }
   return { cells, totals };
+}
+
+const scenarioKeyOf = (question) => (question.type === ARCHITECTURE
+  ? `${ARCHITECTURE}|${question.scenario ?? ''}`
+  : `QCM|${question.externalId ?? question.title}`);
+
+// Un scénario reste groupé et ses étapes restent ordonnées : un lot ne coupe
+// jamais un scénario, et l'import recrée le scénario puis les stepOrder 1..N.
+function orderForTransport(questions) {
+  return [...questions].sort((left, right) => {
+    if (left.type !== right.type) return left.type === QCM ? -1 : 1;
+    if (left.type === ARCHITECTURE) {
+      const scenario = String(left.scenario ?? '').localeCompare(String(right.scenario ?? ''));
+      if (scenario !== 0) return scenario;
+      return Number(left.stepOrder ?? 0) - Number(right.stepOrder ?? 0);
+    }
+    return String(left.externalId ?? '').localeCompare(String(right.externalId ?? ''));
+  });
+}
+
+function buildBatches(questions) {
+  const groups = new Map();
+  for (const question of orderForTransport(questions)) {
+    const key = scenarioKeyOf(question);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(question);
+  }
+  const batches = [];
+  let current = [];
+  for (const group of groups.values()) {
+    if (current.length > 0 && current.length + group.length > BATCH_SIZE) {
+      batches.push(current);
+      current = [];
+    }
+    current.push(...group);
+  }
+  if (current.length > 0) batches.push(current);
+  return batches;
 }
 
 async function exportAll(base, token, status = 'VALIDATED') {
@@ -263,6 +355,11 @@ async function main() {
     return;
   }
   requireSettings();
+  const readyManifest = readyFile ? JSON.parse(readFileSync(resolve(readyFile), 'utf8')) : null;
+  const readyExternalIds = readyManifest
+    ? new Set((readyManifest.scenarios ?? []).flatMap((scenario) => scenario.externalIds ?? []))
+    : null;
+  if (readyManifest && readyExternalIds.size === 0) halt(`--ready-file ne contient aucun externalId : ${readyFile}`);
   mkdirSync(HERE, { recursive: true });
 
   const sourceToken = await login(sourceApi, sourceUser, sourcePassword, 'source');
@@ -276,6 +373,9 @@ async function main() {
     targetApi,
     targetIsLocal: useLocalTarget,
     profiles: profileCodes,
+    types: TYPES,
+    readyFile: readyFile ?? null,
+    readyScenarios: readyManifest ? (readyManifest.scenarios ?? []).length : null,
     mode: dryRunOnly ? 'dry-run-only' : 'réel',
     overwriteConfig,
     resumed: false,
@@ -317,7 +417,7 @@ async function main() {
     document = response.data;
   }
   const typeProblems = checkConfigTypes(document);
-  report.checks.push({ name: 'types QCM uniquement dans la config', ok: typeProblems.length === 0, detail: typeProblems });
+  report.checks.push({ name: `types ${TYPES.join('+')} dans la config`, ok: typeProblems.length === 0, detail: typeProblems });
   if (typeProblems.length > 0) {
     writeFileSync(REPORT_JSON, JSON.stringify({ ...report, aborted: 'types non QCM dans la config' }, null, 2));
     halt(`config refusée : ${typeProblems.join(' ; ')}`);
@@ -367,21 +467,38 @@ async function main() {
   );
   const manifest = manifestResponse.ok ? manifestResponse.data : null;
   const sourceExport = await exportAll(sourceApi, sourceToken);
-  const sourceQuestions = sourceExport.questions.filter((question) => question.type === QCM);
-  const filteredByType = sourceExport.questions.length - sourceQuestions.length;
+  const sourceTypedQuestions = sourceExport.questions.filter((question) => TYPES.includes(question.type));
+  const sourceQuestions = readyExternalIds
+    ? sourceTypedQuestions.filter((question) => question.type === ARCHITECTURE && readyExternalIds.has(question.externalId))
+    : sourceTypedQuestions;
+  if (readyExternalIds && sourceQuestions.length === 0) {
+    halt('aucune question source ne correspond au manifeste prêt à transporter.');
+  }
+  if (readyExternalIds) {
+    const presentIds = new Set(sourceQuestions.map((question) => question.externalId));
+    const missingReady = [...readyExternalIds].filter((id) => !presentIds.has(id));
+    if (missingReady.length > 0) {
+      report.warnings.push(`${missingReady.length} identifiant(s) du manifeste prêt absents de l'export source.`);
+    }
+  }
+  const filteredByType = sourceExport.questions.length - sourceTypedQuestions.length;
+  const sourceScenarios = new Set(sourceQuestions
+    .filter((question) => question.type === ARCHITECTURE)
+    .map((question) => question.scenario)).size;
   if (filteredByType > 0) {
-    report.warnings.push(`${filteredByType} question(s) non QCM exclue(s) du transfert.`);
+    report.warnings.push(`${filteredByType} question(s) hors types transportés exclue(s) du transfert.`);
   }
   if (manifest?.excluded > 0) {
     report.warnings.push(`${manifest.excluded} question(s) non exportable(s) côté source (manifest).`);
   }
-  console.log(`Export source : ${sourceQuestions.length} question(s) QCM (manifest exportable=${manifest?.exportable ?? 'n/a'}, exclues=${manifest?.excluded ?? 'n/a'}).`);
+  console.log(`Export source : ${sourceQuestions.length} question(s) ${TYPES.join('+')} dont ${sourceScenarios} scénario(s) (manifest exportable=${manifest?.exportable ?? 'n/a'}, exclues=${manifest?.excluded ?? 'n/a'}).`);
 
   // 4. Import par lots, reprise via state.json.
   const batches = [];
-  const totalBatches = Math.ceil(sourceQuestions.length / BATCH_SIZE);
+  const sourceBatches = buildBatches(sourceQuestions);
+  const totalBatches = sourceBatches.length;
   for (let index = 0; index < totalBatches; index += 1) {
-    const batch = sourceQuestions.slice(index * BATCH_SIZE, (index + 1) * BATCH_SIZE);
+    const batch = sourceBatches[index];
     const fingerprint = sha256(batch.map((question) => question.externalId ?? question.title).join('|'));
     const saved = state.batches?.[index];
     if (!noResume && saved?.fingerprint === fingerprint) {
@@ -415,6 +532,9 @@ async function main() {
   report.transfer.batches = batches;
   report.transfer.totals = {
     questions: sourceQuestions.length,
+    types: TYPES,
+    scenarios: sourceScenarios,
+    steps: sourceQuestions.filter((question) => question.type === ARCHITECTURE).length,
     created: batches.reduce((sum, batch) => sum + (batch.created ?? 0), 0),
     duplicates: batches.reduce((sum, batch) => sum + (batch.duplicates ?? 0), 0),
     errors: batches.reduce((sum, batch) => sum + (batch.errors ?? 0), 0),
@@ -426,21 +546,64 @@ async function main() {
 
   // 5. Comparaison des comptes par cellule et des identifiants.
   const targetExport = await exportAll(targetApi, targetToken);
-  const targetQuestions = targetExport.questions.filter((question) => question.type === QCM);
+  const targetTypedQuestions = targetExport.questions.filter((question) => TYPES.includes(question.type));
+  const targetQuestions = readyExternalIds
+    ? targetTypedQuestions.filter((question) => question.type === ARCHITECTURE && readyExternalIds.has(question.externalId))
+    : targetTypedQuestions;
   const sourceCounts = countCells(sourceQuestions);
   const targetCounts = countCells(targetQuestions);
   const keys = [...new Set([...sourceCounts.cells.keys(), ...targetCounts.cells.keys()])].sort();
   const cells = keys.map((key) => {
     const [profile, category, difficulty] = key.split('|');
-    const source = sourceCounts.cells.get(key) ?? 0;
-    const target = targetCounts.cells.get(key) ?? 0;
-    return { profile, category, difficulty, source, target, delta: target - source, ok: target === source };
+    const sourceCell = sourceCounts.cells.get(key) ?? emptyBucket();
+    const targetCell = targetCounts.cells.get(key) ?? emptyBucket();
+    const source = sourceCell.qcm;
+    const target = targetCell.qcm;
+    const sourceScenariosCell = sourceCell.scenarios.size;
+    const targetScenariosCell = targetCell.scenarios.size;
+    const sourceSteps = sourceCell.steps;
+    const targetSteps = targetCell.steps;
+    const ok = source === target
+      && sourceScenariosCell === targetScenariosCell
+      && sourceSteps === targetSteps;
+    return {
+      profile,
+      category,
+      difficulty,
+      source,
+      target,
+      sourceScenarios: sourceScenariosCell,
+      targetScenarios: targetScenariosCell,
+      sourceSteps,
+      targetSteps,
+      delta: target - source,
+      ok,
+    };
   });
   const profileRows = [...new Set([...sourceCounts.totals.keys(), ...targetCounts.totals.keys()])].sort()
     .map((code) => {
-      const source = sourceCounts.totals.get(code) ?? 0;
-      const target = targetCounts.totals.get(code) ?? 0;
-      return { code, source, target, delta: target - source, ok: target === source };
+      const sourceCell = sourceCounts.totals.get(code) ?? emptyBucket();
+      const targetCell = targetCounts.totals.get(code) ?? emptyBucket();
+      const source = sourceCell.qcm;
+      const target = targetCell.qcm;
+      const sourceScenariosCell = sourceCell.scenarios.size;
+      const targetScenariosCell = targetCell.scenarios.size;
+      const sourceSteps = sourceCell.steps;
+      const targetSteps = targetCell.steps;
+      const ok = source === target
+        && sourceScenariosCell === targetScenariosCell
+        && sourceSteps === targetSteps;
+      return {
+        code,
+        source,
+        target,
+        sourceScenarios: sourceScenariosCell,
+        targetScenarios: targetScenariosCell,
+        sourceSteps,
+        targetSteps,
+        delta: target - source,
+        ok,
+      };
     });
   const sourceIds = new Set(sourceQuestions.map((question) => question.externalId));
   const targetIds = new Set(targetQuestions.map((question) => question.externalId));
@@ -455,7 +618,7 @@ async function main() {
     sourceQuestions: sourceQuestions.length,
     targetQuestions: targetQuestions.length,
   };
-  report.checks.push({ name: 'comptes par cellule identiques', ok: cells.every((cell) => cell.ok), detail: cells.filter((cell) => !cell.ok) });
+  report.checks.push({ name: 'comptes par cellule identiques (QCM, scénarios, étapes)', ok: cells.every((cell) => cell.ok), detail: cells.filter((cell) => !cell.ok) });
   report.checks.push({ name: 'identifiants source présents en cible', ok: missingIds.length === 0, detail: missingIds.slice(0, 20) });
 
   // 6. Types réellement stockés sur la cible.
@@ -469,9 +632,8 @@ async function main() {
       announced: profile.announced,
       allowedTypes: [...(profile.allowedTypes ?? [])],
     }));
-    const badTypes = rows.filter((profile) => (profile.allowedTypes ?? []).length !== 1
-      || profile.allowedTypes[0] !== QCM);
-    report.checks.push({ name: 'types cible QCM uniquement', ok: badTypes.length === 0, detail: badTypes.map((profile) => profile.code) });
+    const badTypes = rows.flatMap((profile) => allowedTypeProblems(profile));
+    report.checks.push({ name: `types cible == ${TYPES.join('+')}`, ok: badTypes.length === 0, detail: badTypes });
     console.log(`Types cible : ${rows.map((profile) => `${profile.code}=${(profile.allowedTypes ?? []).join('+')}`).join(' ')}`);
   }
 
@@ -490,7 +652,7 @@ function writeReportMarkdown(report) {
     '# P3.17 — Transfert de contenu (rapport)',
     '',
     `Généré le ${report.generatedAt}. Source : ${report.sourceApi}. Cible : ${report.targetApi}${report.targetIsLocal ? ' (local)' : ''}.`,
-    `Profils : ${report.profiles.join(', ')}. Mode : ${report.mode}. overwrite-config : ${report.overwriteConfig}.`,
+    `Profils : ${report.profiles.join(', ')}. Types : ${(report.types ?? [QCM]).join(', ')}. Mode : ${report.mode}. overwrite-config : ${report.overwriteConfig}.`,
     '',
     '## Configuration',
     '',
@@ -509,17 +671,17 @@ function writeReportMarkdown(report) {
     '|---|---|---|---|---|---|---|---|',
     ...(report.transfer.batches ?? []).map((batch) => `| ${batch.index + 1} | ${batch.count} | ${kib(batch.bytes ?? 0)} | ${batch.planned ?? '—'} | ${batch.created ?? '—'} | ${batch.duplicates ?? '—'} | ${batch.errors ?? '—'} | ${batch.skipped ? 'oui' : 'non'} |`),
     '',
-    `Total : ${report.transfer.totals?.questions ?? 0} question(s), ${report.transfer.totals?.created ?? 0} créée(s), ${report.transfer.totals?.duplicates ?? 0} doublon(s), ${report.transfer.totals?.errors ?? 0} erreur(s), ${report.transfer.totals?.skippedBatches ?? 0} lot(s) repris.`,
+    `Total : ${report.transfer.totals?.questions ?? 0} question(s) dont ${report.transfer.totals?.scenarios ?? 0} scénario(s) / ${report.transfer.totals?.steps ?? 0} étape(s), ${report.transfer.totals?.created ?? 0} créée(s), ${report.transfer.totals?.duplicates ?? 0} doublon(s), ${report.transfer.totals?.errors ?? 0} erreur(s), ${report.transfer.totals?.skippedBatches ?? 0} lot(s) repris.`,
     `Taille maximale d'un lot : ${kib(Math.max(0, ...(report.transfer.batches ?? []).map((batch) => batch.bytes ?? 0)))} (limite multipart Spring par défaut : 1 MiB par fichier, 10 MiB par requête).`,
     '',
     '## Comparaison par cellule',
     '',
-    '| Profil | Catégorie | Difficulté | Source | Cible | Écart | OK |',
-    '|---|---|---|---|---|---|---|',
+    '| Profil | Catégorie | Difficulté | QCM source | QCM cible | Scénarios source | Scénarios cible | Étapes source | Étapes cible | OK |',
+    '|---|---|---|---|---|---|---|---|---|---|',
     ...(report.comparison?.cells ?? [])
       .filter((cell) => !cell.ok)
-      .map((cell) => `| ${cell.profile} | ${cell.category} | ${cell.difficulty} | ${cell.source} | ${cell.target} | ${cell.delta} | non |`),
-    ...((report.comparison?.cells ?? []).every((cell) => cell.ok) ? ['| — | — | — | — | — | 0 | oui |'] : []),
+      .map((cell) => `| ${cell.profile} | ${cell.category} | ${cell.difficulty} | ${cell.source} | ${cell.target} | ${cell.sourceScenarios} | ${cell.targetScenarios} | ${cell.sourceSteps} | ${cell.targetSteps} | non |`),
+    ...((report.comparison?.cells ?? []).every((cell) => cell.ok) ? ['| — | — | — | — | — | — | — | — | — | oui |'] : []),
     '',
     `Identifiants manquants en cible : ${report.comparison?.missingExternalIds ?? 'n/a'} ; en trop : ${report.comparison?.extraExternalIds ?? 'n/a'}.`,
     '',

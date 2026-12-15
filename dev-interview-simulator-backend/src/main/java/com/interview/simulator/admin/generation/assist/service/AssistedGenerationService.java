@@ -344,6 +344,7 @@ public class AssistedGenerationService {
                     question.skills(),
                     question.profiles(),
                     question.scenario(),
+                    question.scenarioDescription(),
                     question.stepOrder(),
                     question.options()));
         }
