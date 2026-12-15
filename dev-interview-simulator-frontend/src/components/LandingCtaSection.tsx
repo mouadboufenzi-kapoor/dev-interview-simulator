@@ -6,6 +6,7 @@ interface Props {
   activeProfile: ActiveProfile;
   onStart: (profile: ActiveProfile) => void | Promise<void>;
   onOpenProfilePicker: () => void;
+  loading?: boolean;
 }
 
 export const LandingCtaSection = ({
@@ -13,10 +14,12 @@ export const LandingCtaSection = ({
   activeProfile,
   onStart,
   onOpenProfilePicker,
+  loading = false,
 }: Props) => {
   const availableProfiles = profiles.filter((profile) => profile.available);
 
   const handleClick = () => {
+    if (loading) return;
     // Plusieurs profils : on ouvre la page de choix (pleine page, lisible sur
     // mobile) plutôt qu'une modale qui déborde sur petit écran.
     if (availableProfiles.length > 1) {
@@ -47,7 +50,8 @@ export const LandingCtaSection = ({
         <button
           type="button"
           onClick={handleClick}
-          className="flex h-[52px] w-full items-center justify-between gap-4 rounded border-2 border-border bg-accent px-6 text-[18px] font-bold text-card shadow-[3px_3px_0_var(--color-border)] md:h-[60px] md:min-w-[260px] md:w-auto md:shrink-0"
+          disabled={loading}
+          className="flex h-[52px] w-full items-center justify-between gap-4 rounded border-2 border-border bg-accent px-6 text-[18px] font-bold text-card shadow-[3px_3px_0_var(--color-border)] disabled:cursor-progress disabled:opacity-60 md:h-[60px] md:min-w-[260px] md:w-auto md:shrink-0"
         >
           Tester mon niveau
           <svg

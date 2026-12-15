@@ -18,6 +18,7 @@ export const COMMERCIAL_STATS: readonly StatItem[] = [
 
 interface Props {
   profiles: Profile[];
+  profilesReady: boolean;
   activeProfileCode?: string;
   onSelectProfile: (profile: ActiveProfile) => boolean | Promise<boolean>;
   onPlacement: (profile: ActiveProfile) => void;
@@ -27,8 +28,40 @@ interface Props {
   isGuest: boolean;
 }
 
+const ProfileCarouselSkeleton = () => (
+  <div
+    role="status"
+    aria-live="polite"
+    className="w-full md:mx-auto md:max-w-[460px]"
+  >
+    <span className="sr-only">Chargement des profils…</span>
+    <div
+      aria-hidden="true"
+      className="box-border w-full rounded-[6px] border-2 border-border bg-card p-4 shadow-[6px_6px_0_var(--color-accent)] md:p-7"
+    >
+      <div className="flex items-center gap-3">
+        <span className="h-8 w-8 shrink-0 animate-pulse rounded-[6px] bg-text/10 md:h-9 md:w-9" />
+        <span className="h-7 w-44 max-w-[60%] animate-pulse rounded bg-text/10" />
+      </div>
+      <div className="mt-4 space-y-2">
+        <span className="block h-3.5 w-full animate-pulse rounded bg-text/10" />
+        <span className="block h-3.5 w-3/4 animate-pulse rounded bg-text/10" />
+      </div>
+      <div className="mt-4 flex items-center gap-5">
+        <span className="h-4 w-24 animate-pulse rounded bg-text/10" />
+        <span className="h-4 w-24 animate-pulse rounded bg-text/10" />
+      </div>
+      <div className="mt-5 flex flex-col gap-2.5">
+        <span className="h-[52px] w-full animate-pulse rounded border-2 border-border bg-text/10 md:h-[60px]" />
+        <span className="h-[46px] w-full animate-pulse rounded border-2 border-border bg-text/10 md:h-[50px]" />
+      </div>
+    </div>
+  </div>
+);
+
 export const SetupProfileStep = ({
   profiles,
+  profilesReady,
   activeProfileCode,
   onSelectProfile,
   onPlacement,
@@ -76,6 +109,7 @@ export const SetupProfileStep = ({
           <StatTiles items={[...COMMERCIAL_STATS]} className="my-6 sm:my-6 md:mt-[30px] md:max-w-[520px]" />
         </div>
         <div className="max-sm:mt-8">
+        {profilesReady ? (
         <ProfileCarousel
           key={`${profiles.length}-${activeProfileCode ?? 'none'}`}
           profiles={profiles}
@@ -84,6 +118,9 @@ export const SetupProfileStep = ({
           onPlacement={onPlacement}
           onPersonalize={onPersonalize}
         />
+        ) : (
+          <ProfileCarouselSkeleton />
+        )}
         {isGuest && (
           <div className="mt-[18px] text-center text-sm text-[#52647a] dark:text-muted sm:text-base">
             Déjà un compte ?{' '}
@@ -107,6 +144,7 @@ export const SetupProfileStep = ({
         activeProfile={activeProfile}
         onStart={handleStartPlacement}
         onOpenProfilePicker={onOpenProfilePicker}
+        loading={!profilesReady}
       />
       <AssistantWidget />
     </div>

@@ -205,7 +205,7 @@ export const SetupScreen = ({
         key="profiles"
         isGuest={isGuest}
         onLogin={onLogin}
-        profiles={profiles}
+        profiles={profiles} profilesReady={profilesReady}
         activeProfileCode={activeProfileCode}
         onSelectProfile={onSelectProfile}
         onPlacement={(profile) => onStart({
