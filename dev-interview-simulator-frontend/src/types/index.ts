@@ -57,6 +57,7 @@ export interface SimulationResponse {
   id: number;
   mode: ChallengeType;
   difficulty: DifficultyLevel;
+  profileId?: number | null;
   status: SimulationStatus;
   totalScore: number;
   startedAt: string;

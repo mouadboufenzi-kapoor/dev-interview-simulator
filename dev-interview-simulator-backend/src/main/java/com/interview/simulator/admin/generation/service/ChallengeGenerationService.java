@@ -630,6 +630,7 @@ public class ChallengeGenerationService {
                 taxonomy.skillNames(),
                 relations.profileCodes(),
                 question.scenario(),
+                question.scenarioDescription(),
                 question.stepOrder(),
                 question.options());
     }

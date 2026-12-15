@@ -100,6 +100,76 @@ class SimulationServiceTest {
     }
 
     @Test
+    void startArchitectureSimulationAcceptsANonDeveloperProfileAllowedForTheType() {
+        User user = new User("guest", "guest@example.test");
+        Profile cyber = new Profile("CYBERSECURITY", "Cybersécurité", null);
+        ReflectionTestUtils.setField(cyber, "id", 9L);
+        cyber.getAllowedTypes().add(ChallengeType.SITUATIONAL_QCM);
+        cyber.getAllowedTypes().add(ChallengeType.ARCHITECTURE);
+        InterviewScenario scenario = scenario(4L, "Incident réponse");
+        List<Challenge> steps = List.of(
+                challenge(scenario, 1, "Qualifier"),
+                challenge(scenario, 2, "Contenir"));
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
+        when(profileRepository.findById(9L)).thenReturn(Optional.of(cyber));
+        when(interviewScenarioRepository.findByModeAndActiveTrue(ChallengeType.ARCHITECTURE))
+                .thenReturn(List.of(scenario));
+        when(challengeRepository.findScenarioChallenges(
+                eq(ChallengeType.ARCHITECTURE), eq(DifficultyLevel.INTERMEDIATE), eq(cyber),
+                eq(ContentStatus.VALIDATED), eq(scenario))).thenReturn(steps);
+        stubSimulationSave(51L);
+
+        SimulationResponse response = simulationService.startSimulation(new StartSimulationRequest(
+                ChallengeType.ARCHITECTURE, DifficultyLevel.INTERMEDIATE, 9L,
+                Set.of(), Set.of(), null, false));
+
+        assertEquals(ChallengeType.ARCHITECTURE, response.mode());
+        assertEquals(List.of(1, 2), response.challenges().stream()
+                .map(challenge -> challenge.stepOrder()).toList());
+    }
+
+    @Test
+    void startArchitectureSimulationRejectsAProfileWithoutTheType() {
+        User user = new User("guest", "guest@example.test");
+        Profile qcmOnly = new Profile("DATA_SCIENCE", "Data Science", null);
+        ReflectionTestUtils.setField(qcmOnly, "id", 9L);
+        qcmOnly.getAllowedTypes().add(ChallengeType.SITUATIONAL_QCM);
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
+        when(profileRepository.findById(9L)).thenReturn(Optional.of(qcmOnly));
+
+        ApiException exception = assertThrows(ApiException.class,
+                () -> simulationService.startSimulation(new StartSimulationRequest(
+                        ChallengeType.ARCHITECTURE, DifficultyLevel.INTERMEDIATE, 9L,
+                        Set.of(), Set.of(), null, false)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+        assertTrue(exception.getMessage().contains("Data Science"));
+        verify(interviewScenarioRepository, never())
+                .findByModeAndActiveTrue(any(ChallengeType.class));
+    }
+
+    @Test
+    void startArchitectureSimulationWithoutScenarioFailsUnprocessable() {
+        User user = new User("guest", "guest@example.test");
+        Profile ai = new Profile("AI_ENGINEER", "AI Engineer", null);
+        ReflectionTestUtils.setField(ai, "id", 9L);
+        ai.getAllowedTypes().add(ChallengeType.ARCHITECTURE);
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
+        when(profileRepository.findById(9L)).thenReturn(Optional.of(ai));
+        when(interviewScenarioRepository.findByModeAndActiveTrue(ChallengeType.ARCHITECTURE))
+                .thenReturn(List.of());
+
+        ApiException exception = assertThrows(ApiException.class,
+                () -> simulationService.startSimulation(new StartSimulationRequest(
+                        ChallengeType.ARCHITECTURE, DifficultyLevel.INTERMEDIATE, 9L,
+                        Set.of(), Set.of(), null, false)));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, exception.getStatus());
+        assertTrue(exception.getMessage().contains("Aucun scénario Architecture"));
+        verify(simulationRepository, never()).save(any(Simulation.class));
+    }
+
+    @Test
     void startPlacementSimulationDrawsSixOrderedChallenges() {
         User user = new User("guest", "guest@example.test");
         when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
@@ -569,6 +639,35 @@ class SimulationServiceTest {
         assertEquals(1, response.challenges().size());
         assertTrue(profiles.size() > 1);
         assertTrue(profiles.stream().allMatch(profile -> profile == developer));
+    }
+
+    @Test
+    void startArchitectureSimulationExposesTheScenarioDescription() {
+        User user = new User("guest", "guest@example.test");
+        Profile developer = stubDefaultProfile();
+        InterviewScenario scenario = scenario(12L, "Incident de production");
+        scenario.setDescription("Un déploiement a cassé le service. L'équipe doit stabiliser avant d'analyser.");
+        List<Challenge> steps = List.of(
+                challenge(scenario, 1, "Qualifier"),
+                challenge(scenario, 2, "Contenir"),
+                challenge(scenario, 3, "Corriger"),
+                challenge(scenario, 4, "Vérifier"),
+                challenge(scenario, 5, "Capitaliser"));
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
+        when(interviewScenarioRepository.findByModeAndActiveTrue(ChallengeType.ARCHITECTURE))
+                .thenReturn(List.of(scenario));
+        when(challengeRepository.findScenarioChallenges(
+                eq(ChallengeType.ARCHITECTURE), eq(DifficultyLevel.INTERMEDIATE), eq(developer),
+                eq(ContentStatus.VALIDATED), eq(scenario))).thenReturn(steps);
+        stubSimulationSave(52L);
+
+        SimulationResponse response = simulationService.startSimulation(new StartSimulationRequest(
+                ChallengeType.ARCHITECTURE, DifficultyLevel.INTERMEDIATE, null,
+                Set.of(), Set.of(), null, null));
+
+        assertEquals("Incident de production", response.challenges().get(0).scenarioTitle());
+        assertEquals("Un déploiement a cassé le service. L'équipe doit stabiliser avant d'analyser.",
+                response.challenges().get(0).scenarioDescription());
     }
 
     private InterviewScenario scenario(Long id, String title) {

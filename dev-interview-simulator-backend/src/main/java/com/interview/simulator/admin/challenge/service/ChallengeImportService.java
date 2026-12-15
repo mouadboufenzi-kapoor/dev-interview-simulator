@@ -371,13 +371,23 @@ public class ChallengeImportService {
         }
         Optional<InterviewScenario> found = interviewScenarioRepository.findByTitle(question.scenario());
         if (found.isPresent()) {
-            return found.get();
+            InterviewScenario existing = found.get();
+            if ((existing.getDescription() == null || existing.getDescription().isBlank())
+                    && question.scenarioDescription() != null
+                    && !question.scenarioDescription().isBlank()) {
+                existing.setDescription(question.scenarioDescription().trim());
+                if (!dryRun) {
+                    interviewScenarioRepository.save(existing);
+                }
+            }
+            return existing;
         }
         if (dryRun) {
             return null;
         }
         InterviewScenario scenario = new InterviewScenario();
         scenario.setTitle(question.scenario());
+        scenario.setDescription(question.scenarioDescription());
         scenario.setMode(ChallengeType.ARCHITECTURE);
         scenario.setActive(true);
         return interviewScenarioRepository.save(scenario);

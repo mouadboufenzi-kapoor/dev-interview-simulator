@@ -170,6 +170,9 @@ public class ChallengeExportService {
                 .sorted()
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         String scenario = challenge.getScenario() == null ? null : challenge.getScenario().getTitle();
+        String scenarioDescription = challenge.getScenario() == null
+                ? null
+                : challenge.getScenario().getDescription();
         return new ImportedQuestion(
                 exportExternalId,
                 challenge.getTitle(),
@@ -189,6 +192,7 @@ public class ChallengeExportService {
                 skills,
                 new LinkedHashSet<>(profileCodes),
                 scenario,
+                scenarioDescription,
                 challenge.getStepOrder(),
                 options);
     }

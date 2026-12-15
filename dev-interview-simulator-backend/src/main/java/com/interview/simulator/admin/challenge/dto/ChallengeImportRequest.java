@@ -37,6 +37,7 @@ public record ChallengeImportRequest(
             Set<String> skills,
             Set<String> profiles,
             String scenario,
+            String scenarioDescription,
             Integer stepOrder,
             @Valid List<ImportedOption> options
     ) {

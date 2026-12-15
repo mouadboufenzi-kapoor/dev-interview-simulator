@@ -181,6 +181,7 @@ class ChallengeExportServiceTest {
         assertEquals(storedHash, importService().contentHashOf(exported));
         assertEquals("local-13", exported.externalId());
         assertEquals("Scalabilité", exported.scenario());
+        assertEquals("Description du scénario.", exported.scenarioDescription());
         assertEquals(1, exported.stepOrder());
     }
 
@@ -303,6 +304,7 @@ class ChallengeExportServiceTest {
         challenge.setTradeoff("Compromis");
         InterviewScenario scenario = new InterviewScenario();
         scenario.setTitle("Scalabilité");
+        scenario.setDescription("Description du scénario.");
         scenario.setMode(ChallengeType.ARCHITECTURE);
         challenge.setScenario(scenario);
         challenge.setStepOrder(1);

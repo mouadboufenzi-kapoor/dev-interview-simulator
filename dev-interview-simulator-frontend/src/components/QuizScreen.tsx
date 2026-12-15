@@ -15,6 +15,7 @@ const AUTO_ADVANCE_DELAY_MS = 1500;
 
 interface Props {
   simulation: SimulationResponse;
+  profileName?: string | null;
   onFinish: () => void;
   onError: (message: string) => void;
   finishing: boolean;
@@ -23,6 +24,7 @@ interface Props {
 
 export const QuizScreen = ({
   simulation,
+  profileName,
   onFinish,
   onError,
   finishing,
@@ -369,6 +371,7 @@ export const QuizScreen = ({
         <div className={`space-y-7 lg:col-span-5 ${columnCardClass}`}>
           <QuizChallengeBody
             challenge={currentChallenge}
+            profileName={profileName}
             showMultiChoiceHint={isMultiChoice && !feedback}
           />
         </div>
