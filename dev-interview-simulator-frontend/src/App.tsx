@@ -217,8 +217,8 @@ export default function App() {
     window.addEventListener('pagehide', handlePageUnload);
     window.addEventListener('visibilitychange', handleVisibilityChange);
     const handleAuthLogout = () => {
-      setUser(null);
-      setScreen('SETUP');
+      setUser(null); setSimulation(null); setSummary(null); setError(null); setPendingProfile(null); setSetupInitialDifficulty(undefined); setSetupOnConfiguration(false); setProfileSelectionMode(false); setSkipProfileStepOnSetup(false); setReviseCategoryIds(null); setReviseSkillIds(null);
+      setScreen('SETUP'); window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'auto' }));
     };
 
     window.addEventListener('auth:logout', handleAuthLogout);
@@ -694,7 +694,7 @@ export default function App() {
 
   const handleLogout = () => {
     authApi.logout();
-    setUser(null);
+    setUser(null); setPendingProfile(null); setSetupInitialDifficulty(undefined); setSetupOnConfiguration(false); setReviseCategoryIds(null); setReviseSkillIds(null);
     goToSetup();
   };
 
@@ -736,7 +736,7 @@ export default function App() {
         onOpenAdmin={() => setScreen('ADMIN')}
       />
 
-      {screen === 'SETUP' && !setupOnConfiguration && <ProfileRibbon profiles={profiles} />}
+      {screen === 'SETUP' && !setupOnConfiguration && <ProfileRibbon profiles={profiles} loading={!profilesReady} />}
 
       {/* Main Content Area */}
       <main className={`relative z-10 flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex flex-col ${screen === 'QUIZ' ? 'lg:max-w-6xl' : ''}`}>
@@ -772,7 +772,7 @@ export default function App() {
         <div key={screen} className="screen-transition flex-1 flex flex-col min-w-0">
           {screen === 'SETUP' && (
             <SetupScreen
-              key={profileSelectionMode ? 'setup-profile-selection' : 'setup'}
+              key={`${profileSelectionMode ? 'setup-profile-selection' : 'setup'}-${user ? user.id : 'guest'}`}
               onStart={handleStartSimulation}
               onLogin={() => {
                 setAccessModalInitialMode('login');
