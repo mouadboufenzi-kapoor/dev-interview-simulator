@@ -39,11 +39,11 @@ export const LandingCtaSection = ({
         <div>
           <h2
             id="landing-cta-title"
-            className="text-[24px] font-bold leading-tight text-card md:text-[28px]"
+            className="text-[20px] font-bold leading-tight text-card md:text-[24px]"
           >
             Prêt à tester ton niveau ?
           </h2>
-          <p className="mt-2 text-[15px] leading-[1.5] text-card opacity-85">
+          <p className="mt-2 text-[13px] leading-[1.5] text-card opacity-85 md:text-[14px]">
             6 questions, 4 minutes, sans inscription.
           </p>
         </div>
@@ -51,7 +51,7 @@ export const LandingCtaSection = ({
           type="button"
           onClick={handleClick}
           disabled={loading}
-          className="flex h-[52px] w-full items-center justify-between gap-4 rounded border-2 border-border bg-accent px-6 text-[18px] font-bold text-card shadow-[3px_3px_0_var(--color-border)] disabled:cursor-progress disabled:opacity-60 md:h-[60px] md:min-w-[260px] md:w-auto md:shrink-0"
+          className="flex h-[52px] w-full items-center justify-between gap-4 rounded border-2 border-border bg-accent px-6 text-[16px] font-bold text-card shadow-[3px_3px_0_var(--color-border)] disabled:cursor-progress disabled:opacity-60 md:h-[60px] md:min-w-[260px] md:w-auto md:shrink-0"
         >
           Tester mon niveau
           <svg
