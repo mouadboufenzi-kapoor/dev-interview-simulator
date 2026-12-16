@@ -4,17 +4,19 @@ A web application that simulates technical interviews. It builds a session from 
 
 Preparing for a technical interview usually means reading lists of questions without ever knowing whether an answer was right or why. This project turns that into practice: answer, get corrected immediately, and see which topics need work.
 
-It is aimed at developers preparing for back-end, front-end or generalist interviews, from students to experienced engineers.
+It is aimed at developers and other tech profiles (DevOps and Cloud, cybersecurity, data science, IT project management, AI engineering) preparing for back-end, front-end or generalist interviews, from students to experienced engineers.
 
 ## Features
 
-- Simulated interviews of up to ten challenges, drawn at random and filtered by mode, difficulty, profile, categories and skills — or an architecture scenario of three to five ordered steps.
+- Six profiles (developer, DevOps & Cloud, cybersecurity, data science, IT project manager, AI engineer), each with its own challenge types, categories and difficulty levels.
+- Simulated interviews of up to ten challenges, drawn at random and filtered by mode, difficulty, profile, categories and skills. A session can also be an architecture scenario of three to five ordered steps.
 - Five types of challenges: situational QCM, problem solving (multiple correct answers), code review (find the bugs, with severity), sequential reasoning (order the steps by drag and drop), and architecture scenarios.
 - Scoring computed on the server. The client never receives the corrections before submitting an answer.
 - Corrections with the expected answer, the common mistake to avoid, and good practices.
 - A report that separates strengths, skills to consolidate and weak points, with a targeted session on the weakest topic that leaves out questions already answered.
 - Guest mode without an account, and registered accounts with history and a progress dashboard.
-- Back-office for administrators: create and edit challenges, profiles and scenarios, view platform statistics, and generate new questions with an LLM (Gemini, Groq or OpenRouter).
+- A landing page for visitors with profile choice, a quick level estimate, how it works, FAQ, testimonials, an assistant widget and a privacy policy page.
+- Back-office for administrators: create and edit challenges, profiles and scenarios, view platform statistics, import or export challenges in JSON, and generate new questions with an LLM (Gemini, Groq or OpenRouter).
 - Email/password authentication and Google sign-in.
 - Three color palettes (blue, yellow, mint), light and dark modes that follow the system preference, and a settings page for the account and appearance.
 
@@ -60,31 +62,31 @@ A few decisions worth knowing about:
 
 ```
 dev-interview-simulator/
-|-- docker-compose.yml                    PostgreSQL 18 and the backend, for local use
-|-- dev-interview-simulator-backend/
-|   |-- Dockerfile                        multi-stage build: Maven, then JRE 21
-|   |-- mvnw                              Maven Wrapper
-|   |-- src/main/java/com/interview/simulator/
-|   |   |-- admin/                        back-office: challenges, scenarios, profiles, stats
-|   |   |-- auth/                         register, login, Google sign-in, JWT
-|   |   |-- category/  skill/  profile/   reference data and their API
-|   |   |-- user/                         accounts, guest resolution, user statistics
-|   |   |-- challenge/                    challenges, options, scenarios, enums
-|   |   |-- simulation/                   sessions, correction, scoring
-|   |   |-- config/                       security rules, CORS, admin bootstrap
-|   |   `-- exception/                    global error handling
-|   |-- src/main/resources/
-|   |   |-- application.yml
-|   |   `-- db/
-|   |       |-- migration/                schema changes
-|   |       `-- seed/                     question bank and reference data
-|   `-- src/test/java/                    unit and integration tests
-`-- dev-interview-simulator-frontend/
-    `-- src/
-        |-- api/                          axios client, one module per resource
-        |-- components/                   one folder per screen
-        |-- types/                        contracts mirroring the API DTOs
-        `-- utils/
+├── docker-compose.yml                    PostgreSQL 18 and the backend, for local use
+├── dev-interview-simulator-backend/
+│   ├── Dockerfile                        multi-stage build: Maven, then JRE 21
+│   ├── mvnw                              Maven Wrapper
+│   ├── src/main/java/com/interview/simulator/
+│   │   ├── admin/                        back-office: challenges, scenarios, profiles, stats
+│   │   ├── auth/                         register, login, Google sign-in, JWT
+│   │   ├── category/  skill/  profile/   reference data and their API
+│   │   ├── user/                         accounts, guest resolution, user statistics
+│   │   ├── challenge/                    challenges, options, scenarios, enums
+│   │   ├── simulation/                   sessions, correction, scoring
+│   │   ├── config/                       security rules, CORS, admin bootstrap
+│   │   └── exception/                    global error handling
+│   ├── src/main/resources/
+│   │   ├── application.yml
+│   │   └── db/
+│   │       ├── migration/                schema changes
+│   │       └── seed/                     question bank and reference data
+│   └── src/test/java/                    unit and integration tests
+└── dev-interview-simulator-frontend/
+    └── src/
+        ├── api/                          axios client, one module per resource
+        ├── components/                   one folder per screen
+        ├── types/                        contracts mirroring the API DTOs
+        └── utils/
 ```
 
 ## Getting started
@@ -145,7 +147,7 @@ PostgreSQL 18. The schema and the content are both versioned with Flyway, in two
 - `db/migration` holds the structural changes: tables, columns, constraints.
 - `db/seed` holds the question bank and reference data: categories, skills, profiles, challenges.
 
-There are 34 versioned files, from the initial schema to the latest question catalogs. Files are applied once per database and are never edited afterwards; a change means a new versioned file. Seeds are written so that restarting the application does not create duplicates.
+There are 48 versioned files, from the initial schema to the latest question catalogs. Files are applied once per database and are never edited afterwards; a change means a new versioned file. Seeds are written so that restarting the application does not create duplicates.
 
 Two constraints protect the enumerated values in the database, one on `challenges.type` and one on `simulations.mode`. Adding a challenge type means extending both.
 
@@ -188,12 +190,12 @@ The back-office can generate new questions with an external LLM. Three providers
 - The provider and the model can be chosen per request: `GET /api/admin/generation/options` lists them, and unknown combinations are rejected with a 400 instead of falling back silently.
 - Assisted mode targets any external LLM: the back-office builds a copyable prompt, then the administrator pastes the JSON answer for a dry-run analysis (nothing is written) before importing it as drafts. Batch size is capped by `ASSIST_MAX_BATCH` (20 by default).
 - Configuration: `GEMINI_API_KEY` (sent in a request header, never in the URL or the logs), `GEMINI_MODEL` (default `gemini-3.8-flash`), `GROQ_API_KEY`, `GROQ_MODEL`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` (default `openai/gpt-oss-120b`), `OPENROUTER_MODELS` and `OPENROUTER_BASE_URL` (default `https://openrouter.ai/api/v1`), `GENERATION_MAX_RETRIES` (1 or 2 retries, default 2), the matching `*_BASE_URL` and `*_MODELS` lists, `GENERATION_PROVIDER` (default `gemini`) and `GENERATION_ENABLED`. Without a key the application starts normally and only the endpoint answers 503.
-- Provider errors are translated: 429 stays a 429 (quota), while 401, 403, 404, other 5xx responses and unreadable bodies become a 502 with a generic message — the raw provider response and the key are never exposed.
+- Provider errors are translated: 429 stays a 429 (quota), while 401, 403, 404, other 5xx responses and unreadable bodies become a 502 with a generic message. The raw provider response and the key are never exposed.
 - No extra dependency: the backend calls the provider with the JDK's own `HttpClient`.
 
 ## Project status
 
-Available today: the full simulation flow with the five challenge types, guest and registered usage, the user dashboard, the report with targeted training, the settings page, the administrator back-office, and the seeded question bank covering Java, Spring Boot, SQL, JPA Hibernate, API back-end, React, tests, architecture, distributed systems, system design, Git, Docker, CI/CD, and the Java to Spring transition.
+Available today: the full simulation flow with the five challenge types, guest and registered usage, the user dashboard, the report with targeted training, the settings page, the administrator back-office, and six profiles with their own question bank covering Java, Spring Boot, SQL, JPA Hibernate, API back-end, React, tests, architecture, distributed systems, system design, Git, Docker, CI/CD, DevOps and Cloud, cybersecurity, data science, IT project management, AI engineering, and the Java to Spring transition. The bank can be extended from the back-office through JSON import or LLM generation.
 
 The application is deployed: the API runs as a web service on Render, the frontend as a static site on the same platform, and PostgreSQL is managed by Supabase.
 

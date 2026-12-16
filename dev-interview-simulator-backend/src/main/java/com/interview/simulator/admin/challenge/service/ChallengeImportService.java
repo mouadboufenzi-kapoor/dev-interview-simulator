@@ -523,12 +523,29 @@ public class ChallengeImportService {
         challenge.getProfiles().clear();
         challenge.getProfiles().addAll(relations.profiles());
 
-        challenge.getOptions().clear();
-        if (question.options() != null) {
-            for (ImportedOption option : question.options()) {
-                challenge.getOptions().add(toChallengeOption(challenge, option));
+        syncOptions(challenge, question.options());
+    }
+
+    private void syncOptions(Challenge challenge, List<ImportedOption> importedOptions) {
+        List<ImportedOption> desired = importedOptions == null ? List.of() : importedOptions;
+        List<ChallengeOption> current = new ArrayList<>(challenge.getOptions());
+        Map<Integer, ChallengeOption> existingByOrder = new HashMap<>();
+        for (ChallengeOption option : current) {
+            existingByOrder.putIfAbsent(option.getDisplayOrder(), option);
+        }
+        for (ImportedOption imported : desired) {
+            ChallengeOption existing = existingByOrder.remove(imported.displayOrder());
+            if (existing != null) {
+                existing.setContent(imported.content());
+                existing.setCorrect(imported.correct());
+                existing.setSeverity(imported.severity());
+                existing.setExplanation(imported.explanation());
+                existing.setDisplayOrder(imported.displayOrder());
+            } else {
+                challenge.getOptions().add(toChallengeOption(challenge, imported));
             }
         }
+        challenge.getOptions().removeAll(existingByOrder.values());
     }
 
     public List<String> importProblems(ImportedQuestion question, ContentStatus status) {
