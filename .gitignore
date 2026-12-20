@@ -16,6 +16,7 @@ docs/**/*.log
 
 # --- Sorties locales d'outils ---
 *.log
+docs/p316/runner.mjs
 
 # --- P4.5 : états, rapports, sorties JSON et lots du runner (jamais versionnés) ---
 docs/p316/state*.json

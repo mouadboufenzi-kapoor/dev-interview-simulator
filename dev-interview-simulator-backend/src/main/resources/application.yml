@@ -2,6 +2,20 @@ spring:
   application:
     name: dev-interview-simulator
 
+  http:
+    client:
+      read-timeout: PT60S
+
+  ai:
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        options:
+          model: ${ASSISTANT_MODEL:qwen3:4b-instruct}
+          temperature: ${ASSISTANT_TEMPERATURE:0.3}
+          num-predict: ${ASSISTANT_MAX_TOKENS:300}
+          keep-alive: ${ASSISTANT_KEEP_ALIVE:30m}
+
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/dev_interview_db}
     username: ${SPRING_DATASOURCE_USERNAME:postgres}
@@ -29,6 +43,13 @@ app:
   cors:
     # Origines du frontend autorisees (virgules) — a surcharger en prod via CORS_ORIGINS.
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
+
+  assistant:
+    enabled: ${ASSISTANT_ENABLED:true}
+    max-message-length: ${ASSISTANT_MAX_MESSAGE_LENGTH:500}
+    rate-limit:
+      max-requests: ${ASSISTANT_RATE_LIMIT_MAX:10}
+      window: ${ASSISTANT_RATE_LIMIT_WINDOW:PT1M}
 
   simulation:
     rate-limit:
