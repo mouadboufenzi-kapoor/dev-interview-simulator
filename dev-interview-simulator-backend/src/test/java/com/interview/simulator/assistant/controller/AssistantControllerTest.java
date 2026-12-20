@@ -1,6 +1,7 @@
 package com.interview.simulator.assistant.controller;
 
 import com.interview.simulator.analytics.service.ClientIpResolver;
+import com.interview.simulator.assistant.dto.AssistantChatResponse;
 import com.interview.simulator.assistant.service.AssistantRateLimiter;
 import com.interview.simulator.assistant.service.AssistantService;
 import com.interview.simulator.auth.service.JwtAuthenticationFilter;
@@ -63,9 +64,22 @@ class AssistantControllerTest {
     }
 
     @Test
+    void rejectsMalformedConversationId() throws Exception {
+        mockMvc.perform(post("/api/assistant/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"Bonjour\",\"conversationId\":\"pas-un-uuid\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.fieldErrors.conversationId")
+                        .value("L'identifiant de conversation est invalide."));
+
+        verifyNoInteractions(assistantService);
+    }
+
+    @Test
     void rejectsTooLongMessage() throws Exception {
         String longMessage = "a".repeat(501);
-        given(assistantService.reply(longMessage))
+        given(assistantService.reply(longMessage, null))
                 .willThrow(new ApiException(HttpStatus.BAD_REQUEST,
                         "Le message dépasse la longueur maximale autorisée."));
 
@@ -77,14 +91,17 @@ class AssistantControllerTest {
     }
 
     @Test
-    void isAccessibleWithoutToken() throws Exception {
+    void isAccessibleWithoutTokenAndReturnsConversationId() throws Exception {
+        String conversationId = "22222222-2222-2222-2222-222222222222";
         given(clientIpResolver.resolve(any(HttpServletRequest.class))).willReturn("203.0.113.7");
-        given(assistantService.reply("Bonjour")).willReturn("Salut !");
+        given(assistantService.reply("Bonjour", null))
+                .willReturn(new AssistantChatResponse("Salut !", conversationId));
 
         mockMvc.perform(post("/api/assistant/chat")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"message\":\"Bonjour\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.reply").value("Salut !"));
+                .andExpect(jsonPath("$.reply").value("Salut !"))
+                .andExpect(jsonPath("$.conversationId").value(conversationId));
     }
 }

@@ -34,6 +34,6 @@ public class AssistantController {
             @Valid @RequestBody AssistantChatRequest request,
             HttpServletRequest httpRequest) {
         rateLimiter.check(clientIpResolver.resolve(httpRequest));
-        return new AssistantChatResponse(assistantService.reply(request.message()));
+        return assistantService.reply(request.message(), request.conversationId());
     }
 }

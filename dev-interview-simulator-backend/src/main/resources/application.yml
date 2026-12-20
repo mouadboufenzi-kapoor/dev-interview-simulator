@@ -7,6 +7,11 @@ spring:
       read-timeout: PT60S
 
   ai:
+    chat:
+      memory:
+        repository:
+          jdbc:
+            initialize-schema: never
     ollama:
       base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
       chat:
@@ -14,6 +19,7 @@ spring:
           model: ${ASSISTANT_MODEL:qwen3:4b-instruct}
           temperature: ${ASSISTANT_TEMPERATURE:0.3}
           num-predict: ${ASSISTANT_MAX_TOKENS:300}
+          num-ctx: ${ASSISTANT_CONTEXT_WINDOW:4096}
           keep-alive: ${ASSISTANT_KEEP_ALIVE:30m}
 
   datasource:
@@ -50,6 +56,10 @@ app:
     rate-limit:
       max-requests: ${ASSISTANT_RATE_LIMIT_MAX:10}
       window: ${ASSISTANT_RATE_LIMIT_WINDOW:PT1M}
+    memory:
+      window: ${ASSISTANT_MEMORY_WINDOW:10}
+      retention: ${ASSISTANT_MEMORY_RETENTION:PT24H}
+      purge-interval: ${ASSISTANT_MEMORY_PURGE_INTERVAL:PT1H}
 
   simulation:
     rate-limit:
