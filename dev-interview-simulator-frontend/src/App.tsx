@@ -31,6 +31,7 @@ import { Navbar } from './components/common/Navbar';
 import { ProfileRibbon } from './components/ProfileRibbon';
 import { PlacementProfilesPage } from './components/PlacementProfilesPage';
 import { Footer } from './components/common/Footer';
+import { AssistantWidget } from './components/AssistantWidget';
 import { AlertCircle, X } from 'lucide-react';
 import { UserDashboard } from './components/UserDashboard';
 import { ProfileIntroModal } from './components/ProfileIntroModal';
@@ -911,6 +912,8 @@ export default function App() {
         open={showProfileIntro && screen === 'DASHBOARD'}
         onClose={closeProfileIntro}
       />
+
+      {screen !== 'QUIZ' && <AssistantWidget />}
 
       {/* Discreet Editorial Footer */}
       {/* Pendant une simulation : footer sans liens, pour ne pas offrir une sortie

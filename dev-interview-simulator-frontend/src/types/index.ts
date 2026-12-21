@@ -179,3 +179,13 @@ export interface UserLevelProgress {
   requiredCategoryCount: number;
   simulationCount: number;
 }
+
+export interface AssistantChatRequest {
+  message: string;
+  conversationId?: string;
+}
+
+export interface AssistantChatResponse {
+  reply: string;
+  conversationId: string;
+}

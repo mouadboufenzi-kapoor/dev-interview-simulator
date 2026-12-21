@@ -1,55 +1,150 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageCircle, Send, X } from 'lucide-react';
-import {
-  ASSISTANT_FALLBACK,
-  ASSISTANT_REPLIES,
-  ASSISTANT_WELCOME,
-} from '../content/landing';
+import { CircleHelp, MessageCircle, RotateCcw, Send, X } from 'lucide-react';
+import { ASSISTANT_REPLIES, ASSISTANT_WELCOME, type AssistantReply } from '../content/landing';
+import { useAssistantChat, type AssistantMessage } from '../hooks/useAssistantChat';
+import { AssistantQuickReplies } from './AssistantQuickReplies';
 
-interface Message {
-  id: number;
-  from: 'user' | 'assistant';
-  text: string;
-}
+type FaqState = 'hidden' | 'visible' | 'leaving';
+
+const CHIP_LEAVE_FALLBACK_MS = 200;
+
+const TYPING_DOT_DELAYS = [
+  '[animation-delay:0ms]',
+  '[animation-delay:150ms]',
+  '[animation-delay:300ms]',
+] as const;
+
+const ASSISTANT_BUBBLE_CLASS =
+  'max-w-[90%] whitespace-pre-line rounded-2xl rounded-bl-md border border-border/30 bg-selected p-2.5 text-[13px] leading-[1.5] text-text md:p-3 md:text-[14px]';
+
+const messageBubbleClass = (message: AssistantMessage): string => {
+  if (message.from === 'user') {
+    return 'ml-auto max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-md border border-border/30 bg-brand px-2.5 py-1.5 text-[13px] leading-[1.5] text-card md:px-3 md:py-2 md:text-[14px]';
+  }
+  if (message.kind === 'error') {
+    return 'max-w-[90%] whitespace-pre-line rounded-2xl rounded-bl-md border border-danger-border bg-danger-soft p-2.5 text-[13px] leading-[1.5] text-danger md:p-3 md:text-[14px]';
+  }
+  return ASSISTANT_BUBBLE_CLASS;
+};
 
 export const AssistantWidget = () => {
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [faqState, setFaqState] = useState<FaqState>('hidden');
+  const [dismissedFallbackId, setDismissedFallbackId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const { messages, pending, send, answerLocally, reset } = useAssistantChat();
   const bubbleRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const nextId = useRef(0);
+  const messagesRef = useRef<HTMLDivElement | null>(null);
+  const faqButtonRef = useRef<HTMLButtonElement | null>(null);
+  const faqLeaveTimerRef = useRef<number | null>(null);
+  const lastAssistantMessage = [...messages].reverse().find((message) => message.from === 'assistant');
+  const lastAssistantId = lastAssistantMessage?.id ?? null;
+  const isFallback = lastAssistantMessage?.kind === 'fallback';
+  const autoOpenFaq = isFallback && lastAssistantId !== dismissedFallbackId;
+  const faqVisible = !pending && messages.length > 0 && (faqState === 'visible' || autoOpenFaq);
+  const faqRendered = messages.length > 0 && (faqVisible || faqState === 'leaving');
+  const canSend = !pending && draft.trim().length > 0;
 
-  const push = (from: Message['from'], text: string) => {
-    setMessages((current) => [...current, { id: nextId.current++, from, text }]);
-  };
-
-  // À l'ouverture, le focus entre dans le panneau (non modal : pas de piège de focus).
   useEffect(() => {
     if (open) panelRef.current?.focus({ preventScroll: true });
   }, [open]);
+
+  useEffect(() => {
+    const container = messagesRef.current;
+    if (!container) return;
+    container.scrollTop = container.scrollHeight;
+  }, [messages, pending, open, faqVisible]);
+
+  useEffect(() => {
+    return () => {
+      if (faqLeaveTimerRef.current !== null) window.clearTimeout(faqLeaveTimerRef.current);
+    };
+  }, []);
+
+  const clearFaqLeaveTimer = () => {
+    if (faqLeaveTimerRef.current !== null) {
+      window.clearTimeout(faqLeaveTimerRef.current);
+      faqLeaveTimerRef.current = null;
+    }
+  };
+
+  const finishFaqLeave = () => {
+    clearFaqLeaveTimer();
+    setFaqState('hidden');
+  };
+
+  const dismissFaq = () => {
+    if (autoOpenFaq) setDismissedFallbackId(lastAssistantId);
+  };
+
+  const hideFaq = () => {
+    if (!faqVisible) return;
+    dismissFaq();
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finishFaqLeave();
+      return;
+    }
+    clearFaqLeaveTimer();
+    setFaqState('leaving');
+    faqLeaveTimerRef.current = window.setTimeout(() => {
+      faqLeaveTimerRef.current = null;
+      setFaqState('hidden');
+    }, CHIP_LEAVE_FALLBACK_MS);
+  };
+
+  const showFaq = () => {
+    clearFaqLeaveTimer();
+    setFaqState('visible');
+  };
 
   const closePanel = () => {
     setOpen(false);
     bubbleRef.current?.focus({ preventScroll: true });
   };
 
-  const answer = (question: string, reply: string) => {
-    push('user', question);
-    push('assistant', reply);
+  const closeFaq = () => {
+    hideFaq();
+    faqButtonRef.current?.focus({ preventScroll: true });
+  };
+
+  const toggleFaq = () => {
+    if (faqVisible) {
+      hideFaq();
+    } else {
+      showFaq();
+    }
+  };
+
+  const handleChipAnimationEnd = (event: React.AnimationEvent<HTMLDivElement>) => {
+    if (faqState !== 'leaving' || event.animationName !== 'assistant-chip-out') return;
+    finishFaqLeave();
+  };
+
+  const handleQuickReply = (reply: AssistantReply) => {
+    answerLocally(reply.question, reply.answer);
+    hideFaq();
+  };
+
+  const handleReset = () => {
+    clearFaqLeaveTimer();
+    setFaqState('hidden');
+    setDismissedFallbackId(null);
+    reset();
   };
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     const trimmed = draft.trim();
-    if (!trimmed) return;
-    answer(trimmed, ASSISTANT_FALLBACK);
+    if (!trimmed || pending) return;
     setDraft('');
+    clearFaqLeaveTimer();
+    setFaqState('hidden');
+    dismissFaq();
+    void send(trimmed);
   };
 
-  // Portail vers body : sinon un ancêtre transformé (page animée) sert de
-  // repère au position: fixed et le widget défile avec le contenu.
   return createPortal(
     <>
       <button
@@ -88,75 +183,125 @@ export const AssistantWidget = () => {
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               event.preventDefault();
-              closePanel();
+              if (faqVisible) {
+                closeFaq();
+              } else {
+                closePanel();
+              }
             }
           }}
-          className="assistant-panel fixed bottom-[138px] left-4 right-4 z-40 flex max-h-[70vh] flex-col overflow-hidden rounded-[8px] border-2 border-border bg-card shadow-[6px_6px_0_var(--color-accent)] md:bottom-[102px] md:left-auto md:right-8 md:w-[360px]"
+          className="assistant-panel fixed bottom-[138px] left-4 right-4 z-40 flex max-h-[70vh] flex-col overflow-hidden rounded-[8px] border-2 border-border bg-card shadow-[6px_6px_0_var(--color-accent)] md:bottom-[102px] md:left-auto md:right-8 md:max-h-[560px] md:w-[360px]"
         >
-          <div className="flex items-center justify-between gap-3 border-b-2 border-border bg-nav px-3.5 py-2 text-nav-text md:px-4 md:py-2.5">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-border bg-nav px-3.5 py-2 text-nav-text md:px-4 md:py-2.5">
             <h2 className="text-[14px] font-bold md:text-[16px]">Assistant InterviewLab</h2>
-            <button
-              type="button"
-              onClick={closePanel}
-              aria-label="Fermer l'assistant"
-              className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-transparent text-nav-text transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:bg-black/10"
-            >
-              <X size={16} strokeWidth={2.5} aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 md:max-h-[320px] md:flex-none md:px-4 md:py-3" aria-live="polite">
-            <p className="rounded-[8px] border-2 border-border bg-selected p-2.5 text-[13px] leading-[1.5] text-text md:p-3 md:text-[14px]">
-              {ASSISTANT_WELCOME}
-            </p>
-            <div className="mt-2.5 flex flex-col gap-1.5 md:mt-3 md:gap-2">
-              {messages.map((message) => (
-                <p
-                  key={message.id}
-                  className={
-                    message.from === 'user'
-                      ? 'ml-auto max-w-[85%] rounded-[8px] border-2 border-border bg-brand px-2.5 py-1.5 text-[13px] leading-[1.5] text-card md:px-3 md:py-2 md:text-[14px]'
-                      : 'max-w-[90%] rounded-[8px] border-2 border-border bg-selected p-2.5 text-[13px] leading-[1.5] text-text md:p-3 md:text-[14px]'
-                  }
-                >
-                  {message.text}
-                </p>
-              ))}
-            </div>
-            <div className="mt-2.5 flex flex-wrap gap-1.5 md:mt-3 md:gap-2">
-              {ASSISTANT_REPLIES.map((reply) => (
-                <button
-                  key={reply.id}
-                  type="button"
-                  onClick={() => answer(reply.question, reply.answer)}
-                  className="inline-flex min-h-8 w-auto items-center whitespace-nowrap rounded-full border-2 border-border bg-card px-2.5 text-[11.5px] font-semibold text-text shadow-[1px_1px_0_var(--color-shadow)] md:min-h-9 md:px-3 md:text-[12px]"
-                >
-                  {reply.question}
-                </button>
-              ))}
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleReset}
+                aria-label="Nouvelle conversation"
+                className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-transparent text-nav-text transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:bg-black/10"
+              >
+                <RotateCcw size={15} strokeWidth={2.5} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={closePanel}
+                aria-label="Fermer l'assistant"
+                className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-transparent text-nav-text transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:bg-black/10"
+              >
+                <X size={16} strokeWidth={2.5} aria-hidden="true" />
+              </button>
             </div>
           </div>
 
-          <form
-            onSubmit={handleSubmit}
-            className="flex items-center gap-2 border-t-2 border-border p-2.5 md:p-3"
+          <div
+            ref={messagesRef}
+            className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 md:px-4 md:py-3"
+            aria-live="polite"
           >
-            <input
-              type="text"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="Écris ta question…"
-              aria-label="Écris ta question"
-              className="min-h-11 w-full min-w-0 flex-1 rounded border-2 border-border bg-card px-2.5 text-[13px] text-text md:px-3 md:text-[14px]"
-            />
-            <button
-              type="submit"
-              aria-label="Envoyer la question"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded border-2 border-border bg-accent text-card shadow-[2px_2px_0_var(--color-shadow)] md:h-12 md:w-12"
-            >
-              <Send size={18} strokeWidth={2} aria-hidden="true" className="md:h-5 md:w-5" />
-            </button>
+            <p className={ASSISTANT_BUBBLE_CLASS}>{ASSISTANT_WELCOME}</p>
+            {(messages.length > 0 || pending) && (
+              <div className="mt-2.5 flex flex-col gap-1.5 md:mt-3 md:gap-2">
+                {messages.map((message) => (
+                  <p key={message.id} className={messageBubbleClass(message)}>
+                    {message.text}
+                  </p>
+                ))}
+                {pending && (
+                  <div
+                    role="status"
+                    className="flex max-w-[90%] items-center gap-1.5 self-start rounded-2xl rounded-bl-md border border-border/30 bg-selected p-2.5 md:p-3"
+                  >
+                    <span className="sr-only">L'assistant écrit…</span>
+                    {TYPING_DOT_DELAYS.map((delayClass) => (
+                      <span
+                        key={delayClass}
+                        aria-hidden="true"
+                        className={`h-1.5 w-1.5 animate-bounce rounded-full bg-text/60 motion-reduce:animate-none ${delayClass}`}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {messages.length === 0 && (
+              <div className="mt-2.5 md:mt-3">
+                <AssistantQuickReplies
+                  replies={ASSISTANT_REPLIES}
+                  onSelect={handleQuickReply}
+                  variant="grid"
+                />
+              </div>
+            )}
+            {faqRendered && (
+              <AssistantQuickReplies
+                replies={ASSISTANT_REPLIES}
+                onSelect={handleQuickReply}
+                variant="compact"
+                className={`mt-2.5 md:mt-3 ${faqVisible ? 'assistant-chip-in' : 'assistant-chip-out'}`}
+                onAnimationEnd={handleChipAnimationEnd}
+              />
+            )}
+          </div>
+
+          <form onSubmit={handleSubmit} className="shrink-0 px-3 pb-1.5 pt-2">
+            <div className="flex items-center gap-1 rounded-full border border-border/30 bg-selected py-1 pl-1.5 pr-1 transition-colors focus-within:border-accent">
+              {messages.length > 0 && (
+                <button
+                  ref={faqButtonRef}
+                  type="button"
+                  onClick={toggleFaq}
+                  aria-label="Questions fréquentes"
+                  aria-expanded={faqVisible}
+                  disabled={pending}
+                  className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:bg-black/5 hover:text-accent disabled:cursor-not-allowed disabled:opacity-60 ${faqVisible ? 'text-accent' : 'text-muted'}`}
+                >
+                  <CircleHelp size={18} strokeWidth={2} aria-hidden="true" />
+                </button>
+              )}
+              <input
+                type="text"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder="Écris ta question…"
+                aria-label="Écris ta question"
+                maxLength={500}
+                disabled={pending}
+                className="h-9 min-w-0 flex-1 border-0 bg-transparent px-1.5 text-[14px] text-text placeholder:text-muted focus:outline-none"
+              />
+              <button
+                type="submit"
+                aria-label="Envoyer la question"
+                disabled={!canSend}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-card transition-transform hover:scale-105 active:scale-95 disabled:opacity-40 disabled:hover:scale-100"
+              >
+                <Send size={16} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </div>
           </form>
+          <p className="shrink-0 px-3 pb-2 text-center text-[10.5px] text-muted">
+            Réponses générées par IA, elles peuvent contenir des erreurs.
+          </p>
         </div>
       )}
     </>,

@@ -523,6 +523,59 @@
   animation: assistant-fade-in 200ms ease-out both;
 }
 
+.assistant-chip-in > button {
+  animation: assistant-chip-in 200ms ease-out both;
+}
+
+.assistant-chip-in > button:nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.assistant-chip-in > button:nth-child(3) {
+  animation-delay: 80ms;
+}
+
+.assistant-chip-in > button:nth-child(4) {
+  animation-delay: 120ms;
+}
+
+.assistant-chip-in > button:nth-child(5) {
+  animation-delay: 160ms;
+}
+
+.assistant-chip-out > button {
+  animation: assistant-chip-out 140ms ease-out both;
+}
+
+@keyframes assistant-chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes assistant-chip-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.95);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-chip-in > button,
+  .assistant-chip-out > button {
+    animation: none;
+  }
+}
+
 @keyframes assistant-fade-in {
   from { opacity: 0; }
 }
