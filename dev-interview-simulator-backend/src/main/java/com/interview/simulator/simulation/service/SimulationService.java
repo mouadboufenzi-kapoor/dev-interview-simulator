@@ -747,7 +747,8 @@ public class SimulationService {
                             challenge.getSkills().stream()
                                     .map(Skill::getName)
                                     .sorted()
-                                    .toList()
+                                    .toList(),
+                            challenge.getDifficulty()
                     );
                 })
                 .toList();

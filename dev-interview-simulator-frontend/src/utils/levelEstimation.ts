@@ -8,9 +8,10 @@ export interface EstimatedLevel {
   index: number;
   label: string;
   provisional: boolean;
+  advancedToConfirm?: boolean;
 }
 
-const LEVEL_LABELS = ['Débutant', 'Junior', 'Junior – Intermédiaire', 'Intermédiaire', 'Senior'];
+export const LEVEL_LABELS = ['Débutant', 'Junior', 'Junior – Intermédiaire', 'Intermédiaire', 'Senior'];
 
 const DIFFICULTY_BASE_LEVEL: Record<string, number> = {
   JUNIOR: 1,

@@ -37,7 +37,8 @@ public record SimulationResultDTO(
         Integer pointsEarned,
         Long timeSpentMs,
         List<String> categories,
-        List<String> skills
+        List<String> skills,
+        DifficultyLevel difficulty
     ) {}
 
     /**

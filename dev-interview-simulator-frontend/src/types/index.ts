@@ -131,6 +131,7 @@ export interface QuestionSummary {
   timeSpentMs: number | null;
   categories?: string[];
   skills?: string[];
+  difficulty?: DifficultyLevel | null;
 }
 
 export type CompetencySource = 'SKILL' | 'CATEGORY';

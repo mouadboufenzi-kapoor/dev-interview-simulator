@@ -1,6 +1,7 @@
 package com.interview.simulator.simulation.service;
 
 import com.interview.simulator.challenge.entity.Challenge;
+import com.interview.simulator.challenge.entity.DifficultyLevel;
 import com.interview.simulator.challenge.entity.ChallengeOption;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.exception.ResourceNotFoundException;
@@ -78,6 +79,7 @@ class SimulationResultServiceTest {
         assertEquals(0, result.questions().get(1).pointsEarned());
         assertEquals(0, result.questions().get(2).pointsEarned());
         assertNull(result.questions().get(2).timeSpentMs());
+        assertEquals(DifficultyLevel.INTERMEDIATE, result.questions().get(0).difficulty());
         assertEquals(List.of("Java", "Spring Boot"), result.categoryResults().stream()
                 .map(SimulationResultDTO.CompetencyResult::name).toList());
         assertEquals(List.of("Debugging", "Problem Solving"), result.skillResults().stream()
@@ -137,6 +139,7 @@ class SimulationResultServiceTest {
         challenge.setTitle(title);
         challenge.setQuestion("Question " + title);
         challenge.setPoints(10);
+        challenge.setDifficulty(DifficultyLevel.INTERMEDIATE);
         Category category = mock(Category.class);
         when(category.getId()).thenReturn(title.equals("Expirée") ? 2L : 1L);
         when(category.getName()).thenReturn(title.equals("Expirée") ? "Spring Boot" : "Java");
