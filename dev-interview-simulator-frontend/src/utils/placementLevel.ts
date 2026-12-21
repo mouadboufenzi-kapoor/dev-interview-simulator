@@ -72,6 +72,34 @@ export const estimatePlacementLevel = (questions: QuestionSummary[]): EstimatedL
   return levelAt(BEGINNER_INDEX);
 };
 
+const SIMULATION_STRONG_RATE = 80;
+const SIMULATION_AT_LEVEL_RATE = 65;
+const SIMULATION_PARTIAL_RATE = 40;
+
+const SIMULATION_INDEXES: Record<DifficultyLevel, readonly [number, number, number, number]> = {
+  JUNIOR: [JUNIOR_INDEX, JUNIOR_INDEX, BEGINNER_INDEX, BEGINNER_INDEX],
+  INTERMEDIATE: [INTERMEDIATE_INDEX, JUNIOR_INTERMEDIATE_INDEX, JUNIOR_INDEX, BEGINNER_INDEX],
+  ADVANCED: [INTERMEDIATE_INDEX, INTERMEDIATE_INDEX, JUNIOR_INTERMEDIATE_INDEX, JUNIOR_INDEX],
+};
+
+const simulationBand = (rate: number): number => {
+  if (rate >= SIMULATION_STRONG_RATE) return 0;
+  if (rate >= SIMULATION_AT_LEVEL_RATE) return 1;
+  return rate >= SIMULATION_PARTIAL_RATE ? 2 : 3;
+};
+
+export const estimateSimulationLevel = (
+  difficulty: DifficultyLevel | null | undefined,
+  correct: number,
+  total: number
+): EstimatedLevel | null => {
+  if (total <= 0) return null;
+  const rate = (correct * 100) / total;
+  if (!difficulty) return levelAt(rate >= SIMULATION_AT_LEVEL_RATE ? JUNIOR_INTERMEDIATE_INDEX : JUNIOR_INDEX);
+  const band = simulationBand(rate);
+  return levelAt(SIMULATION_INDEXES[difficulty][band], difficulty === 'ADVANCED' && band === 0);
+};
+
 export const placementNextDifficulty = (level: EstimatedLevel | null): DifficultyLevel => {
   if (level?.advancedToConfirm) return 'ADVANCED';
   if (level && level.index >= JUNIOR_INTERMEDIATE_INDEX) return 'INTERMEDIATE';

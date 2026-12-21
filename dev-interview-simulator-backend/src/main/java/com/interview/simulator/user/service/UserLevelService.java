@@ -30,8 +30,8 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Niveau d'utilisateur stocké : il monte quand assez de questions d'un niveau
- * sont réussies, et ne baisse jamais.
+ * Niveau d'utilisateur stocké : il monte quand assez de questions d'un niveau,
+ * réparties sur plusieurs thèmes, sont réussies, et ne baisse jamais.
  */
 @Service
 public class UserLevelService {
@@ -39,8 +39,11 @@ public class UserLevelService {
     private static final Logger LOGGER = LoggerFactory.getLogger(UserLevelService.class);
 
     /** Règle de montée de niveau, regroupée ici volontairement. */
-    static final int WINDOW_SIZE = 20;
-    static final int REQUIRED_SUCCESS_RATE = 75;
+    record LevelRule(int windowSize, int requiredSuccessRate, int requiredCategoryCount) {
+    }
+
+    static final LevelRule JUNIOR_RULE = new LevelRule(30, 70, 3);
+    static final LevelRule SENIOR_TRACK_RULE = new LevelRule(60, 75, 4);
 
     private static final List<DifficultyLevel> LEVEL_ORDER =
             List.of(DifficultyLevel.JUNIOR, DifficultyLevel.INTERMEDIATE, DifficultyLevel.ADVANCED);
@@ -71,22 +74,29 @@ public class UserLevelService {
             DifficultyLevel currentLevel,
             DifficultyLevel nextLevel,
             int answeredCount,
-            int successRatePercent
+            int successRatePercent,
+            int categoryCount,
+            int simulationCount
     ) {
     }
 
+    /** Réponses récentes d'un niveau et nombre de thèmes distincts qu'elles couvrent. */
+    record LevelWindow(List<Boolean> answers, int categoryCount) {
+        static final LevelWindow EMPTY = new LevelWindow(List.of(), 0);
+    }
+
     /**
-     * État d'avancement de l'utilisateur pour le niveau visé (le suivant tant
-     * qu'il n'est pas Senior).
+     * Avancement vers le niveau suivant, mesuré sur les questions du niveau
+     * actuel : ce sont elles qui font monter de niveau.
      */
     public LevelProgress describeProgress(User user, Profile profile) {
         DifficultyLevel currentLevel = storedLevel(user, profile);
         DifficultyLevel nextLevel = nextLevelOf(currentLevel);
-        List<Boolean> window = nextLevel == null
-                ? List.of()
-                : simulationRepository.findRecentAnswerCorrectness(
-                        user.getId(), nextLevel.name(), WINDOW_SIZE, profile.getId());
-        return new LevelProgress(currentLevel, nextLevel, window.size(), successRate(window));
+        LevelWindow window = nextLevel == null ? LevelWindow.EMPTY : loadWindow(user, profile, currentLevel);
+        int simulationCount = nextLevel == null ? 0 : simulationRepository.countRecentAnswerSimulations(
+                user.getId(), currentLevel.name(), ruleFor(currentLevel).windowSize(), profile.getId());
+        return new LevelProgress(currentLevel, nextLevel, window.answers().size(),
+                successRate(window.answers()), window.categoryCount(), simulationCount);
     }
 
     /** État de progression de l'utilisateur connecté (endpoint /api/user/level). */
@@ -98,13 +108,17 @@ public class UserLevelService {
                         "Authentification requise pour consulter ton niveau."));
         LevelProgress progress = describeProgress(
                 user, profileService.resolveDashboardProfile(profileId, user));
+        LevelRule rule = ruleFor(progress.currentLevel());
         return new UserLevelResponse(
                 progress.currentLevel().name(),
                 progress.nextLevel() != null ? progress.nextLevel().name() : null,
                 progress.answeredCount(),
-                WINDOW_SIZE,
+                rule.windowSize(),
                 progress.successRatePercent(),
-                REQUIRED_SUCCESS_RATE);
+                rule.requiredSuccessRate(),
+                progress.categoryCount(),
+                rule.requiredCategoryCount(),
+                progress.simulationCount());
     }
 
     @Transactional(readOnly = true)
@@ -146,10 +160,9 @@ public class UserLevelService {
             return;
         }
         try {
-            Map<DifficultyLevel, List<Boolean>> windows = new EnumMap<>(DifficultyLevel.class);
+            Map<DifficultyLevel, LevelWindow> windows = new EnumMap<>(DifficultyLevel.class);
             for (DifficultyLevel level : LEVEL_ORDER) {
-                windows.put(level, simulationRepository.findRecentAnswerCorrectness(
-                        user.getId(), level.name(), WINDOW_SIZE, profile.getId()));
+                windows.put(level, loadWindow(user, profile, level));
             }
             DifficultyLevel currentLevel = storedLevel(user, profile);
             DifficultyLevel target = highestOf(currentLevel, levelFromWindows(windows));
@@ -172,13 +185,19 @@ public class UserLevelService {
         }
     }
 
-    /** Un niveau est validé avec une fenêtre pleine et au moins 75 % de réussite. */
-    static boolean isLevelValidated(List<Boolean> recentAnswers) {
-        if (recentAnswers == null || recentAnswers.size() < WINDOW_SIZE) {
+    /** Junior se valide vite ; Intermédiaire et Avancé, qui mènent à Senior, sont plus exigeants. */
+    static LevelRule ruleFor(DifficultyLevel level) {
+        return level == DifficultyLevel.JUNIOR ? JUNIOR_RULE : SENIOR_TRACK_RULE;
+    }
+
+    /** Un niveau est validé avec une fenêtre pleine, le taux de réussite et le nombre de thèmes requis. */
+    static boolean isLevelValidated(LevelWindow window, LevelRule rule) {
+        if (window == null || window.answers().size() < rule.windowSize()
+                || window.categoryCount() < rule.requiredCategoryCount()) {
             return false;
         }
-        long correct = recentAnswers.stream().filter(Boolean.TRUE::equals).count();
-        return correct * 100 >= (long) REQUIRED_SUCCESS_RATE * recentAnswers.size();
+        long correct = window.answers().stream().filter(Boolean.TRUE::equals).count();
+        return correct * 100 >= (long) rule.requiredSuccessRate() * window.answers().size();
     }
 
     /**
@@ -186,10 +205,11 @@ public class UserLevelService {
      * niveau validé, plafonné au dernier niveau ; JUNIOR si aucun n'est validé.
      * Un niveau supérieur validé rend les niveaux inférieurs validés.
      */
-    static DifficultyLevel levelFromWindows(Map<DifficultyLevel, List<Boolean>> windows) {
+    static DifficultyLevel levelFromWindows(Map<DifficultyLevel, LevelWindow> windows) {
         int highestValidated = -1;
         for (int index = 0; index < LEVEL_ORDER.size(); index++) {
-            if (isLevelValidated(windows.get(LEVEL_ORDER.get(index)))) {
+            DifficultyLevel level = LEVEL_ORDER.get(index);
+            if (isLevelValidated(windows.get(level), ruleFor(level))) {
                 highestValidated = index;
             }
         }
@@ -207,6 +227,14 @@ public class UserLevelService {
     static DifficultyLevel nextLevelOf(DifficultyLevel level) {
         int index = LEVEL_ORDER.indexOf(level);
         return index < 0 || index + 1 >= LEVEL_ORDER.size() ? null : LEVEL_ORDER.get(index + 1);
+    }
+
+    private LevelWindow loadWindow(User user, Profile profile, DifficultyLevel level) {
+        return new LevelWindow(
+                simulationRepository.findRecentAnswerCorrectness(
+                        user.getId(), level.name(), ruleFor(level).windowSize(), profile.getId()),
+                simulationRepository.countRecentAnswerCategories(
+                        user.getId(), level.name(), ruleFor(level).windowSize(), profile.getId()));
     }
 
     private DifficultyLevel storedLevel(User user, Profile profile) {
