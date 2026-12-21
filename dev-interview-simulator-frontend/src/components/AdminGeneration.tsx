@@ -11,6 +11,7 @@ import { Field } from './common/Field';
 import { fieldInput } from '../styles/ui';
 import { AlertCircle } from 'lucide-react';
 import { AdminAssistedGeneration } from './AdminAssistedGeneration';
+import { SkeletonChips, SkeletonLines } from './common/Skeleton';
 
 const ALL_CHALLENGE_TYPES: ChallengeType[] = [
   'SITUATIONAL_QCM',
@@ -297,7 +298,7 @@ export const AdminGeneration = () => {
 
       {profilesLoading || taxonomyLoading ? (
         <div className="bg-card rounded border-2 border-border shadow-panel p-6 text-sm text-ink-secondary">
-          Chargement des données administratives...
+          <SkeletonLines label="Chargement des données administratives…" rows={4} />
         </div>
       ) : (
         <div className="bg-surface rounded-2xl p-6 border border-border shadow-panel space-y-6">
@@ -362,7 +363,7 @@ export const AdminGeneration = () => {
               </p>
             )}
             {categoriesLoading && (
-              <p className="text-xs text-ink-muted">Chargement des catégories…</p>
+              <SkeletonChips label="Chargement des catégories…" count={6} />
             )}
             {categoriesError && (
               <div className="space-y-2">

@@ -9,6 +9,7 @@ import { panel, panelCard, tableHead } from '../styles/ui';
 import { IconButton } from './common/IconButton';
 import { Search, Edit2, Archive, CheckCircle } from 'lucide-react';
 import { Badge } from './common/Badge';
+import { SkeletonTableRows } from './common/Skeleton';
 
 const PAGE_SIZE = 6;
 const TYPE_ORDER: ChallengeType[] = ['SITUATIONAL_QCM', 'PROBLEM_SOLVING', 'CODE_REVIEW', 'ARCHITECTURE', 'SEQUENTIAL_REASONING'];
@@ -189,9 +190,7 @@ export const AdminChallengesContent = ({ onEdit }: Props) => {
           </thead>
           <tbody className="divide-y divide-border-subtle">
             {loading ? (
-              <tr>
-                <td colSpan={5} className="px-6 py-8 text-center text-ink-muted">Chargement...</td>
-              </tr>
+              <SkeletonTableRows columns={5} />
             ) : challenges.length === 0 ? (
               <tr>
                 <td colSpan={5} className="px-6 py-8 text-center text-ink-muted">Aucune question trouvée.</td>

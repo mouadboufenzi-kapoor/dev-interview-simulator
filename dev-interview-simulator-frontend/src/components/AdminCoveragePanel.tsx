@@ -6,6 +6,7 @@ import type { ChallengeType, DifficultyLevel } from '../types';
 import { DEFAULT_COVERAGE_THRESHOLDS } from '../utils/coverageThresholds';
 import { DIFFICULTY_LABELS, MODE_LABELS } from '../utils/resultAnalysis';
 import { emptyState, filterSelect, panel, tableHead } from '../styles/ui';
+import { SkeletonLines } from './common/Skeleton';
 
 const PAGE_SIZE = 10;
 type Dimension = 'CATEGORY' | 'SKILL';
@@ -225,7 +226,7 @@ export const AdminCoveragePanel = () => {
         {summaryError ? (
           <div className={`${emptyState} text-danger`} role="alert">{summaryError}</div>
         ) : summary === null ? (
-          <div className={emptyState}>Chargement de la synthèse...</div>
+          <SkeletonLines label="Chargement de la synthèse…" rows={4} className="p-6" />
         ) : summaryProfileRows.length === 0 ? (
           <div className={emptyState}>Aucun profil actif à afficher.</div>
         ) : (
@@ -335,11 +336,11 @@ export const AdminCoveragePanel = () => {
         {!detailsActive ? (
           <div className={emptyState}>Sélectionnez un profil, un niveau ou un type pour afficher le détail.</div>
         ) : coverageLoading ? (
-          <div className={emptyState}>Chargement de la couverture...</div>
+          <SkeletonLines label="Chargement de la couverture…" rows={5} className="p-6" />
         ) : coverageError ? (
           <div className={`${emptyState} text-danger`} role="alert">{coverageError}</div>
         ) : cells === null ? (
-          <div className={emptyState}>Chargement de la couverture...</div>
+          <SkeletonLines label="Chargement de la couverture…" rows={5} className="p-6" />
         ) : cells.length === 0 ? (
           <div className={emptyState}>Aucune combinaison pertinente dans cette vue.</div>
         ) : (
@@ -484,7 +485,7 @@ const CoverageRow = ({
     {open && (
       <tr>
         <td colSpan={6} className="bg-canvas-subtle px-5 py-4">
-          {detailLoading ? <p className="text-sm text-ink-muted">Chargement du détail...</p>
+          {detailLoading ? <SkeletonLines label="Chargement du détail…" rows={3} />
             : detailError ? <p className="text-sm text-danger" role="alert">{detailError}</p>
               : details.length === 0 ? <p className="text-sm text-ink-muted">Aucun contenu disponible dans cette combinaison.</p>
                 : <div className="space-y-3">
@@ -505,7 +506,7 @@ const CoverageRow = ({
                         {cell.type !== 'ARCHITECTURE' && item.question && <p className="mt-2 text-sm text-ink-secondary">{item.question}</p>}
                         {cell.type === 'ARCHITECTURE' && expandedScenarioId === item.scenarioId && (
                           <div className="mt-3 border-t border-border pt-3">
-                            {scenarioLoading ? <p className="text-xs text-ink-muted">Chargement des étapes...</p>
+                            {scenarioLoading ? <SkeletonLines label="Chargement des étapes…" rows={2} />
                               : scenarioError ? <p className="text-xs text-danger" role="alert">{scenarioError}</p>
                                 : <>
                                   <ol className="space-y-1 text-sm text-ink-secondary">

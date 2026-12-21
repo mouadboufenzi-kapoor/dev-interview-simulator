@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Check, Circle } from 'lucide-react';
 import { panelCard } from '../styles/ui';
 import type { DifficultyLevel, UserLevelProgress } from '../types';
 import type { UserStats } from '../api/userStatsApi';
@@ -7,6 +7,7 @@ import { DIFFICULTY_LABELS } from '../utils/resultAnalysis';
 import { Badge } from './common/Badge';
 import { Button } from './common/Button';
 import { LevelRankTag } from './LevelRankTag';
+import { SkeletonLines } from './common/Skeleton';
 
 interface Props {
   level: UserLevelProgress | null;
@@ -31,52 +32,72 @@ const clamped = (value: number) => Math.min(FULL_PROGRESS, Math.max(0, value));
 
 const MISSING_THEMES_PROGRESS_CAP = 95;
 
-interface HintInput {
-  hasAnyAnswer: boolean;
-  level: UserLevelProgress;
-  correctAnswers: number;
-  missingThemes: number;
-  currentLabel: string;
-  nextLabel: string;
+interface Condition {
+  label: string;
+  value: string;
+  target: string;
+  met: boolean;
 }
 
-const simulationsToFillWindow = (level: UserLevelProgress) => {
+const estimatedSimulationsNeeded = (level: UserLevelProgress) => {
   const perSimulation = level.answeredCount / level.simulationCount;
-  return Math.max(1, Math.ceil((level.windowSize - level.answeredCount) / perSimulation));
+  return Math.max(level.simulationCount, Math.ceil(level.windowSize / perSimulation));
 };
 
-const Num = ({ children }: { children: ReactNode }) => (
-  <strong className="font-semibold text-navy-900">{children}</strong>
+const levelConditions = (level: UserLevelProgress, missingThemes: number): Condition[] => [
+  {
+    label: 'Réussite',
+    value: `${level.successRatePercent} %`,
+    target: `objectif ${level.requiredSuccessRate} %`,
+    met: level.successRatePercent >= level.requiredSuccessRate,
+  },
+  {
+    label: 'Simulations',
+    value: String(level.simulationCount),
+    target: `sur ~${estimatedSimulationsNeeded(level)}`,
+    met: level.answeredCount >= level.windowSize,
+  },
+  {
+    label: 'Thèmes',
+    value: String(level.categoryCount),
+    target: `objectif ${level.requiredCategoryCount}`,
+    met: missingThemes === 0,
+  },
+];
+
+const ConditionTile = ({ condition }: { condition: Condition }) => (
+  <div className={`min-w-0 rounded-xl px-2.5 py-2 sm:px-3 ${condition.met ? 'bg-success-soft' : 'bg-canvas-subtle'}`}>
+    <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-ink-muted sm:text-[11px]">
+      {condition.met ? <Check className="h-3 w-3 shrink-0 text-success-strong" /> : <Circle className="h-2.5 w-2.5 shrink-0" />}
+      <span className="truncate">{condition.label}</span>
+    </p>
+    <p className="mt-1 font-serif text-lg font-bold leading-none text-navy-900 sm:text-xl">{condition.value}</p>
+    <p className="mt-1 truncate text-[10px] text-ink-secondary sm:text-[11px]">{condition.target}</p>
+  </div>
 );
 
-const plural = (count: number) => (count > 1 ? 's' : '');
-
-const goalLine = (level: UserLevelProgress, missingThemes: number, nextLabel: string): ReactNode => {
-  const themes = missingThemes > 0
-    ? <> Pratique aussi <Num>{missingThemes}</Num> thème{plural(missingThemes)} de plus.</>
-    : null;
-  if (level.successRatePercent < level.requiredSuccessRate) {
-    return <>Pour passer {nextLabel}, vise au moins <Num>{level.requiredSuccessRate} %</Num> de bonnes réponses.{themes}</>;
+const LevelConditions = ({ level, missingThemes, hasAnyAnswer, currentLabel, nextLabel }: {
+  level: UserLevelProgress;
+  missingThemes: number;
+  hasAnyAnswer: boolean;
+  currentLabel: string;
+  nextLabel: string;
+}): ReactNode => {
+  if (!hasAnyAnswer) {
+    return <p className="mt-3 text-xs text-ink-secondary sm:text-sm">Lance ta première simulation : ta progression s’affichera ici.</p>;
   }
-  if (level.answeredCount < level.windowSize) {
-    const simulations = simulationsToFillWindow(level);
-    return <>Bon rythme : encore environ <Num>{simulations}</Num> simulation{plural(simulations)} pour passer {nextLabel}.{themes}</>;
+  if (level.simulationCount === 0) {
+    return <p className="mt-3 text-xs text-ink-secondary sm:text-sm">Réussis des simulations {currentLabel} pour avancer vers {nextLabel}.</p>;
   }
-  return themes ?? <>Objectif atteint pour passer {nextLabel}.</>;
-};
-
-const progressHint = ({ hasAnyAnswer, level, correctAnswers, missingThemes, currentLabel, nextLabel }: HintInput): ReactNode => {
-  if (!hasAnyAnswer) return `Lance ta première simulation : ta progression vers le niveau ${nextLabel} s’affichera ici.`;
-  if (level.simulationCount === 0) return `Pour passer ${nextLabel}, réussis des simulations de niveau ${currentLabel}.`;
   return (
-    <>
-      <Num>{correctAnswers}</Num> bonne{plural(correctAnswers)} réponse{plural(correctAnswers)} sur{' '}
-      {level.simulationCount > 1 ? 'les' : 'la'} <Num>{level.simulationCount}</Num> dernière{plural(level.simulationCount)}{' '}
-      simulation{plural(level.simulationCount)}{' '}
-      {currentLabel} (<Num>{level.successRatePercent} %</Num>).
-      <br />
-      {goalLine(level, missingThemes, nextLabel)}
-    </>
+    <div className="mt-4">
+      <p className="text-[11px] font-semibold text-ink-secondary sm:text-xs">Pour passer {nextLabel}</p>
+      <div className="mt-2 grid grid-cols-3 gap-2 sm:gap-3">
+        {levelConditions(level, missingThemes).map((condition) => (
+          <ConditionTile key={condition.label} condition={condition} />
+        ))}
+      </div>
+    </div>
   );
 };
 
@@ -120,9 +141,7 @@ export const UserDashboardLevel = ({ level, loading, error, stats, statsLoading,
       </div>
 
       {loading || !level ? (
-        <div className="mt-4 rounded-xl border border-dashed border-border bg-surface-elevated p-4 text-sm text-ink-muted">
-          Chargement de ta progression...
-        </div>
+        <SkeletonLines label="Chargement de ta progression…" rows={3} className="mt-4" />
       ) : !nextLabel ? (
         <p className="mt-4 text-sm text-ink-secondary">Niveau {currentLabel} atteint.</p>
       ) : (
@@ -143,15 +162,19 @@ export const UserDashboardLevel = ({ level, loading, error, stats, statsLoading,
             />
           </div>
 
-          <p className="mt-2 text-xs leading-relaxed text-ink-secondary sm:text-sm">
-            {progressHint({ hasAnyAnswer, level, correctAnswers, missingThemes, currentLabel, nextLabel })}
-          </p>
+          <LevelConditions
+            level={level}
+            missingThemes={missingThemes}
+            hasAnyAnswer={hasAnyAnswer}
+            currentLabel={currentLabel}
+            nextLabel={nextLabel}
+          />
         </>
       )}
 
       <div className="mt-4 border-t border-border-subtle pt-3 sm:mt-5">
         {statsLoading ? (
-          <p className="text-sm text-ink-muted">Chargement de ta progression...</p>
+          <SkeletonLines label="Chargement de tes statistiques…" rows={2} />
         ) : statsError ? (
           <p className="text-sm text-ink-muted">La progression n’est pas disponible pour le moment.</p>
         ) : !stats || stats.totalAnswers === 0 ? (

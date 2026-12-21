@@ -80,11 +80,6 @@ const highestDifficulty = (
   return DIFFICULTY_ORDER.indexOf(first) >= DIFFICULTY_ORDER.indexOf(second) ? first : second;
 };
 
-const LOADING_PROFILE_SWITCH: LoadingAction = {
-  message: 'Changement de profil en cours…',
-  detail: 'Chargement de ta progression sur ce profil.',
-};
-
 const LOADING_RESULT: LoadingAction = {
   message: 'Chargement de votre bilan en cours…',
   detail: 'Récupération du compte-rendu de votre session.',
@@ -653,8 +648,7 @@ export default function App() {
   };
 
   const handleSwitchProfile = async (profileId: number): Promise<boolean> => {
-    setLoadingAction(LOADING_PROFILE_SWITCH);
-    const updated = await activateProfile(profileId).finally(() => setLoadingAction(null));
+    const updated = await activateProfile(profileId);
     if (!updated) return false;
     trackEvent('profile_selected', {
       metadata: {

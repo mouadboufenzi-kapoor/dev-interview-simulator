@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Category, Skill } from '../types';
-import { Loader2 } from 'lucide-react';
+import { SkeletonChips } from './common/Skeleton';
 
 const DESKTOP_QUERY = '(min-width: 1024px)';
 
@@ -154,10 +154,7 @@ export const SetupTopics = ({
       </h2>
 
       {loading ? (
-        <div className="mt-3 flex min-h-11 items-center gap-2 text-xs text-muted">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          Chargement des technologies…
-        </div>
+        <SkeletonChips label="Chargement des technologies…" className="mt-3" />
       ) : error ? (
         <p className="mt-3 text-xs text-crimson-700">{error}</p>
       ) : categories.length === 0 && skills.length === 0 ? (
