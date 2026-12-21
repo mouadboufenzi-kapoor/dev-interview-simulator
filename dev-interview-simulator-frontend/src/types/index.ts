@@ -175,4 +175,7 @@ export interface UserLevelProgress {
   windowSize: number;
   successRatePercent: number;
   requiredSuccessRate: number;
+  categoryCount: number;
+  requiredCategoryCount: number;
+  simulationCount: number;
 }

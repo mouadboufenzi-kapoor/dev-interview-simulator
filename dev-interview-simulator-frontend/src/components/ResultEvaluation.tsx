@@ -1,10 +1,9 @@
 import type { SimulationResultDTO } from '../types';
 import { Badge } from './common/Badge';
-import { CheckCircle2, Clock, Gauge } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, Gauge } from 'lucide-react';
 import { Button } from './common/Button';
 import { getAssessment } from '../utils/resultAnalysis';
-import { estimateLevel } from '../utils/levelEstimation';
-import { estimatePlacementLevel, placementTargetLabel } from '../utils/placementLevel';
+import { estimatePlacementLevel, estimateSimulationLevel, placementTargetLabel } from '../utils/placementLevel';
 import { LevelEstimate } from './LevelEstimate';
 import { GuestEvaluationCard } from './GuestEvaluationCard';
 import { trackEvent } from '../api/events';
@@ -41,10 +40,7 @@ export const ResultEvaluation = ({ summary, isGuest, isPlacement, onContinuePlac
   const assessment = getAssessment(summary.successPercentage);
   const level = isPlacement
     ? estimatePlacementLevel(summary.questions)
-    : estimateLevel(
-        [{ difficulty: summary.difficulty, answered: summary.totalQuestions, correct: summary.correctAnswersCount }],
-        1
-      );
+    : estimateSimulationLevel(summary.difficulty, summary.correctAnswersCount, summary.totalQuestions);
 
   const questionsWithRecordedTime = summary.questions.filter(question => question.timeSpentMs != null).length;
   const avgTimePerQuestion = questionsWithRecordedTime > 0
@@ -82,9 +78,11 @@ export const ResultEvaluation = ({ summary, isGuest, isPlacement, onContinuePlac
           {isPlacement && (
             <Button
               type="button"
-              variant="outline"
+              variant="primary"
               size="lg"
               fullWidth
+              rightIcon={<ArrowRight className="h-4 w-4" />}
+              className="justify-center"
               onClick={() => {
                 trackEvent('placement_continue_clicked', {
                   simulationId: summary.simulationId,

@@ -1,5 +1,4 @@
 import type { EstimatedLevel } from './levelEstimation';
-import { AT_LEVEL_RATE, STRONG_RATE } from './levelEstimation';
 import { ADVANCED_TO_CONFIRM_LABEL } from './placementLevel';
 
 export type GaugeZone = 'junior' | 'confirmed' | 'senior';
@@ -21,11 +20,6 @@ const ZONE_LABELS: Record<GaugeZone, string> = {
 
 const zoneOf = (position: number): GaugeZone =>
   position <= 33 ? 'junior' : position <= 66 ? 'confirmed' : 'senior';
-
-export const maxLevelIndexForRate = (rate: number): number => {
-  if (rate >= STRONG_RATE) return 4;
-  return rate >= AT_LEVEL_RATE ? 3 : 1;
-};
 
 export const toGaugeLevel = (level: EstimatedLevel): GaugeLevel => {
   if (level.advancedToConfirm) {

@@ -96,6 +96,44 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
                                               @Param("profileId") Long profileId);
 
     @Query(value = """
+        SELECT COUNT(DISTINCT recent.category_id)
+        FROM (
+            SELECT (SELECT MIN(cc.category_id) FROM challenge_categories cc WHERE cc.challenge_id = c.id) AS category_id
+            FROM simulation_answers a
+            JOIN simulation_challenges sc ON sc.id = a.simulation_challenge_id
+            JOIN challenges c ON c.id = sc.challenge_id
+            JOIN simulations s ON s.id = sc.simulation_id
+            WHERE s.user_id = :userId AND s.status = 'COMPLETED' AND c.difficulty = :difficulty
+              AND s.profile_id = :profileId
+            ORDER BY a.answered_at DESC
+            LIMIT :limit
+        ) recent
+        """, nativeQuery = true)
+    int countRecentAnswerCategories(@Param("userId") Long userId,
+                                    @Param("difficulty") String difficulty,
+                                    @Param("limit") int limit,
+                                    @Param("profileId") Long profileId);
+
+    @Query(value = """
+        SELECT COUNT(DISTINCT recent.simulation_id)
+        FROM (
+            SELECT s.id AS simulation_id
+            FROM simulation_answers a
+            JOIN simulation_challenges sc ON sc.id = a.simulation_challenge_id
+            JOIN challenges c ON c.id = sc.challenge_id
+            JOIN simulations s ON s.id = sc.simulation_id
+            WHERE s.user_id = :userId AND s.status = 'COMPLETED' AND c.difficulty = :difficulty
+              AND s.profile_id = :profileId
+            ORDER BY a.answered_at DESC
+            LIMIT :limit
+        ) recent
+        """, nativeQuery = true)
+    int countRecentAnswerSimulations(@Param("userId") Long userId,
+                                     @Param("difficulty") String difficulty,
+                                     @Param("limit") int limit,
+                                     @Param("profileId") Long profileId);
+
+    @Query(value = """
         SELECT s.difficulty, COUNT(a.id), COUNT(CASE WHEN a.is_correct THEN 1 END)
         FROM simulations s
         JOIN simulation_challenges sc ON sc.simulation_id = s.id
@@ -116,6 +154,7 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
         JOIN challenge_categories cc ON cc.challenge_id = c.id
         JOIN categories cat ON cat.id = cc.category_id
         WHERE s.user_id = :userId AND s.profile_id = :profileId
+          AND s.status = 'COMPLETED'
         GROUP BY cat.id, cat.name
         """, nativeQuery = true)
     List<Object[]> findUserCategoryStats(@Param("userId") Long userId,
@@ -130,6 +169,7 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
         JOIN challenge_skills cs ON cs.challenge_id = c.id
         JOIN skills skill ON skill.id = cs.skill_id
         WHERE s.user_id = :userId AND s.profile_id = :profileId
+          AND s.status = 'COMPLETED'
         GROUP BY skill.id, skill.name
         """, nativeQuery = true)
     List<Object[]> findUserSkillStats(@Param("userId") Long userId,

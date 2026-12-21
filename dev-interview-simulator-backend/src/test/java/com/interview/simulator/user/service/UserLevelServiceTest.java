@@ -54,34 +54,52 @@ class UserLevelServiceTest {
     // ---- isLevelValidated ----
 
     @Test
-    void fewerThanTwentyJuniorAnswersKeepJunior() {
-        assertFalse(UserLevelService.isLevelValidated(window(14, 19)));
-        assertFalse(UserLevelService.isLevelValidated(List.of()));
+    void fewerThanThirtyAnswersKeepJunior() {
+        assertFalse(UserLevelService.isLevelValidated(levelWindow(29, 29, 3), UserLevelService.JUNIOR_RULE));
+        assertFalse(UserLevelService.isLevelValidated(UserLevelService.LevelWindow.EMPTY, UserLevelService.JUNIOR_RULE));
         assertEquals(DifficultyLevel.JUNIOR,
-                UserLevelService.levelFromWindows(Map.of(DifficultyLevel.JUNIOR, window(14, 19))));
+                UserLevelService.levelFromWindows(Map.of(DifficultyLevel.JUNIOR, levelWindow(29, 29, 3))));
     }
 
     @Test
-    void exactlySeventyFivePercentValidates() {
-        assertTrue(UserLevelService.isLevelValidated(window(15, 20)));
+    void exactlySeventyPercentValidates() {
+        assertTrue(UserLevelService.isLevelValidated(levelWindow(21, 30, 3), UserLevelService.JUNIOR_RULE));
     }
 
     @Test
-    void seventyPercentDoesNotValidate() {
-        assertFalse(UserLevelService.isLevelValidated(window(14, 20)));
-        assertFalse(UserLevelService.isLevelValidated(window(20, 27)));
+    void belowSeventyPercentDoesNotValidate() {
+        assertFalse(UserLevelService.isLevelValidated(levelWindow(20, 30, 3), UserLevelService.JUNIOR_RULE));
+    }
+
+    @Test
+    void fewerThanThreeThemesDoesNotValidate() {
+        assertFalse(UserLevelService.isLevelValidated(levelWindow(30, 30, 2), UserLevelService.JUNIOR_RULE));
+    }
+
+    @Test
+    void seniorTrackNeedsSixtyAnswersSeventyFivePercentAndFourThemes() {
+        assertFalse(UserLevelService.isLevelValidated(levelWindow(21, 30, 3), UserLevelService.SENIOR_TRACK_RULE));
+        assertFalse(UserLevelService.isLevelValidated(levelWindow(44, 60, 4), UserLevelService.SENIOR_TRACK_RULE));
+        assertFalse(UserLevelService.isLevelValidated(levelWindow(60, 60, 3), UserLevelService.SENIOR_TRACK_RULE));
+        assertTrue(UserLevelService.isLevelValidated(levelWindow(45, 60, 4), UserLevelService.SENIOR_TRACK_RULE));
+    }
+
+    @Test
+    void intermediateWindowAtJuniorRuleDoesNotPromoteToSenior() {
+        assertEquals(DifficultyLevel.JUNIOR,
+                UserLevelService.levelFromWindows(Map.of(DifficultyLevel.INTERMEDIATE, levelWindow(21, 30, 3))));
     }
 
     @Test
     void validatedJuniorMovesUserToIntermediate() {
         assertEquals(DifficultyLevel.INTERMEDIATE,
-                UserLevelService.levelFromWindows(Map.of(DifficultyLevel.JUNIOR, window(15, 20))));
+                UserLevelService.levelFromWindows(Map.of(DifficultyLevel.JUNIOR, levelWindow(21, 30, 3))));
     }
 
     @Test
     void validatedIntermediateWithoutJuniorCountsLowerAsValidated() {
-        Map<DifficultyLevel, List<Boolean>> windows = new java.util.EnumMap<>(DifficultyLevel.class);
-        windows.put(DifficultyLevel.INTERMEDIATE, window(15, 20));
+        Map<DifficultyLevel, UserLevelService.LevelWindow> windows = new java.util.EnumMap<>(DifficultyLevel.class);
+        windows.put(DifficultyLevel.INTERMEDIATE, levelWindow(45, 60, 4));
         assertEquals(DifficultyLevel.ADVANCED, UserLevelService.levelFromWindows(windows));
     }
 
@@ -97,8 +115,8 @@ class UserLevelServiceTest {
 
     @Test
     void validatedSeniorCapsAtSenior() {
-        Map<DifficultyLevel, List<Boolean>> windows = new java.util.EnumMap<>(DifficultyLevel.class);
-        windows.put(DifficultyLevel.ADVANCED, window(15, 20));
+        Map<DifficultyLevel, UserLevelService.LevelWindow> windows = new java.util.EnumMap<>(DifficultyLevel.class);
+        windows.put(DifficultyLevel.ADVANCED, levelWindow(45, 60, 4));
         assertEquals(DifficultyLevel.ADVANCED, UserLevelService.levelFromWindows(windows));
         assertNull(UserLevelService.nextLevelOf(DifficultyLevel.ADVANCED));
     }
@@ -111,12 +129,12 @@ class UserLevelServiceTest {
         when(user.getId()).thenReturn(8L);
         when(user.getLevel()).thenReturn(DifficultyLevel.INTERMEDIATE);
         Profile developer = profile(1L, "DEVELOPER");
-        when(simulationRepository.findRecentAnswerCorrectness(8L, "JUNIOR", 20, 1L))
+        when(simulationRepository.findRecentAnswerCorrectness(8L, "JUNIOR", 30, 1L))
                 .thenReturn(List.of());
-        when(simulationRepository.findRecentAnswerCorrectness(8L, "INTERMEDIATE", 20, 1L))
+        when(simulationRepository.findRecentAnswerCorrectness(8L, "INTERMEDIATE", 60, 1L))
                 .thenReturn(List.of());
-        when(simulationRepository.findRecentAnswerCorrectness(8L, "ADVANCED", 20, 1L))
-                .thenReturn(window(4, 20));
+        when(simulationRepository.findRecentAnswerCorrectness(8L, "ADVANCED", 60, 1L))
+                .thenReturn(window(4, 30));
 
         userLevelService.updateStoredLevel(user, developer);
 
@@ -132,6 +150,9 @@ class UserLevelServiceTest {
         lenient().when(simulationRepository.findRecentAnswerCorrectness(
                         any(Long.class), any(String.class), any(int.class), any(Long.class)))
                 .thenReturn(window(9, 12));
+        lenient().when(simulationRepository.countRecentAnswerCategories(
+                        any(Long.class), any(String.class), any(int.class), any(Long.class)))
+                .thenReturn(2);
         User user = mock(User.class);
         when(user.getId()).thenReturn(8L);
         when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
@@ -145,9 +166,28 @@ class UserLevelServiceTest {
         assertEquals("JUNIOR", response.currentLevel());
         assertEquals("INTERMEDIATE", response.nextLevel());
         assertEquals(12, response.answeredCount());
-        assertEquals(20, response.windowSize());
+        assertEquals(30, response.windowSize());
         assertEquals(75, response.successRatePercent());
-        assertEquals(75, response.requiredSuccessRate());
+        assertEquals(70, response.requiredSuccessRate());
+        assertEquals(2, response.categoryCount());
+        assertEquals(3, response.requiredCategoryCount());
+    }
+
+    @Test
+    void progressIsMeasuredOnCurrentLevelQuestions() {
+        User user = mock(User.class);
+        when(user.getId()).thenReturn(8L);
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
+        when(profileService.resolveDashboardProfile(null, user)).thenReturn(profile(1L, "DEVELOPER"));
+        when(simulationRepository.findRecentAnswerCorrectness(8L, "JUNIOR", 30, 1L)).thenReturn(window(7, 10));
+        when(simulationRepository.countRecentAnswerSimulations(8L, "JUNIOR", 30, 1L)).thenReturn(1);
+
+        UserLevelResponse response = userLevelService.getCurrentProgress(null);
+
+        assertEquals(10, response.answeredCount());
+        assertEquals(1, response.simulationCount());
+        assertEquals(70, response.successRatePercent());
+        verify(simulationRepository, never()).findRecentAnswerCorrectness(8L, "INTERMEDIATE", 60, 1L);
     }
 
     @Test
@@ -185,9 +225,9 @@ class UserLevelServiceTest {
 
         userLevelService.updateStoredLevel(user, data);
 
-        verify(simulationRepository).findRecentAnswerCorrectness(8L, "JUNIOR", 20, 2L);
-        verify(simulationRepository).findRecentAnswerCorrectness(8L, "INTERMEDIATE", 20, 2L);
-        verify(simulationRepository).findRecentAnswerCorrectness(8L, "ADVANCED", 20, 2L);
+        verify(simulationRepository).findRecentAnswerCorrectness(8L, "JUNIOR", 30, 2L);
+        verify(simulationRepository).findRecentAnswerCorrectness(8L, "INTERMEDIATE", 60, 2L);
+        verify(simulationRepository).findRecentAnswerCorrectness(8L, "ADVANCED", 60, 2L);
     }
 
     @Test
@@ -195,11 +235,12 @@ class UserLevelServiceTest {
         User user = mock(User.class);
         when(user.getId()).thenReturn(8L);
         Profile developer = profile(1L, "DEVELOPER");
-        when(simulationRepository.findRecentAnswerCorrectness(8L, "JUNIOR", 20, 1L))
-                .thenReturn(window(20, 20));
-        when(simulationRepository.findRecentAnswerCorrectness(8L, "INTERMEDIATE", 20, 1L))
+        when(simulationRepository.findRecentAnswerCorrectness(8L, "JUNIOR", 30, 1L))
+                .thenReturn(window(30, 30));
+        stubThemeCount(3);
+        when(simulationRepository.findRecentAnswerCorrectness(8L, "INTERMEDIATE", 60, 1L))
                 .thenReturn(List.of());
-        when(simulationRepository.findRecentAnswerCorrectness(8L, "ADVANCED", 20, 1L))
+        when(simulationRepository.findRecentAnswerCorrectness(8L, "ADVANCED", 60, 1L))
                 .thenReturn(List.of());
         ArgumentCaptor<UserLevel> captor = ArgumentCaptor.forClass(UserLevel.class);
 
@@ -217,11 +258,12 @@ class UserLevelServiceTest {
         User user = mock(User.class);
         when(user.getId()).thenReturn(8L);
         Profile data = profile(2L, "DATA");
-        when(simulationRepository.findRecentAnswerCorrectness(8L, "JUNIOR", 20, 2L))
-                .thenReturn(window(20, 20));
-        when(simulationRepository.findRecentAnswerCorrectness(8L, "INTERMEDIATE", 20, 2L))
+        when(simulationRepository.findRecentAnswerCorrectness(8L, "JUNIOR", 30, 2L))
+                .thenReturn(window(30, 30));
+        stubThemeCount(3);
+        when(simulationRepository.findRecentAnswerCorrectness(8L, "INTERMEDIATE", 60, 2L))
                 .thenReturn(List.of());
-        when(simulationRepository.findRecentAnswerCorrectness(8L, "ADVANCED", 20, 2L))
+        when(simulationRepository.findRecentAnswerCorrectness(8L, "ADVANCED", 60, 2L))
                 .thenReturn(List.of());
 
         userLevelService.updateStoredLevel(user, data);
@@ -253,11 +295,12 @@ class UserLevelServiceTest {
         Profile data = profile(2L, "DATA");
         when(userLevelRepository.findById(new UserLevelId(8L, 2L)))
                 .thenReturn(Optional.of(userLevel(8L, 2L, DifficultyLevel.ADVANCED)));
-        when(simulationRepository.findRecentAnswerCorrectness(8L, "JUNIOR", 20, 2L))
-                .thenReturn(window(20, 20));
-        when(simulationRepository.findRecentAnswerCorrectness(8L, "INTERMEDIATE", 20, 2L))
+        when(simulationRepository.findRecentAnswerCorrectness(8L, "JUNIOR", 30, 2L))
+                .thenReturn(window(30, 30));
+        stubThemeCount(3);
+        when(simulationRepository.findRecentAnswerCorrectness(8L, "INTERMEDIATE", 60, 2L))
                 .thenReturn(List.of());
-        when(simulationRepository.findRecentAnswerCorrectness(8L, "ADVANCED", 20, 2L))
+        when(simulationRepository.findRecentAnswerCorrectness(8L, "ADVANCED", 60, 2L))
                 .thenReturn(List.of());
 
         userLevelService.updateStoredLevel(user, data);
@@ -330,6 +373,16 @@ class UserLevelServiceTest {
 
     private static UserLevel userLevel(Long userId, Long profileId, DifficultyLevel level) {
         return new UserLevel(new UserLevelId(userId, profileId), level);
+    }
+
+    private void stubThemeCount(int count) {
+        lenient().when(simulationRepository.countRecentAnswerCategories(
+                        any(Long.class), any(String.class), any(int.class), any(Long.class)))
+                .thenReturn(count);
+    }
+
+    private static UserLevelService.LevelWindow levelWindow(int correct, int total, int themes) {
+        return new UserLevelService.LevelWindow(window(correct, total), themes);
     }
 
     private static List<Boolean> window(int correct, int total) {

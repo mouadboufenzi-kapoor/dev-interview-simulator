@@ -6,6 +6,9 @@ public record UserLevelResponse(
         int answeredCount,
         int windowSize,
         int successRatePercent,
-        int requiredSuccessRate
+        int requiredSuccessRate,
+        int categoryCount,
+        int requiredCategoryCount,
+        int simulationCount
 ) {
 }

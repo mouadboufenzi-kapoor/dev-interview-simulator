@@ -2,9 +2,7 @@ import type { SimulationResultDTO } from '../types';
 import { ArrowRight } from 'lucide-react';
 import { Button } from './common/Button';
 import { LevelGauge } from './LevelGauge';
-import { estimateLevel } from '../utils/levelEstimation';
-import { estimatePlacementLevel, placementTargetLabel } from '../utils/placementLevel';
-import { maxLevelIndexForRate } from '../utils/levelGauge';
+import { estimatePlacementLevel, estimateSimulationLevel, placementTargetLabel } from '../utils/placementLevel';
 import { getAssessment } from '../utils/resultAnalysis';
 import { panelCard } from '../styles/ui';
 import { trackEvent } from '../api/events';
@@ -22,23 +20,9 @@ export const GuestEvaluationCard = ({
   isPlacement,
   onContinuePlacement,
 }: Props) => {
-  const successRate =
-    summary.totalQuestions > 0 ? (summary.correctAnswersCount * 100) / summary.totalQuestions : 0;
-  const simulationLevel = estimateLevel(
-    [
-      {
-        difficulty: summary.difficulty,
-        answered: summary.totalQuestions,
-        correct: summary.correctAnswersCount,
-      },
-    ],
-    1
-  );
   const displayedLevel = isPlacement
     ? estimatePlacementLevel(summary.questions)
-    : simulationLevel
-      ? { ...simulationLevel, index: Math.min(simulationLevel.index, maxLevelIndexForRate(successRate)) }
-      : null;
+    : estimateSimulationLevel(summary.difficulty, summary.correctAnswersCount, summary.totalQuestions);
   const correctLabel = summary.correctAnswersCount > 1 ? 'bonnes réponses' : 'bonne réponse';
   const targetLevel = placementTargetLabel(displayedLevel);
 

@@ -80,6 +80,11 @@ const highestDifficulty = (
   return DIFFICULTY_ORDER.indexOf(first) >= DIFFICULTY_ORDER.indexOf(second) ? first : second;
 };
 
+const LOADING_PROFILE_SWITCH: LoadingAction = {
+  message: 'Changement de profil en cours…',
+  detail: 'Chargement de ta progression sur ce profil.',
+};
+
 const LOADING_RESULT: LoadingAction = {
   message: 'Chargement de votre bilan en cours…',
   detail: 'Récupération du compte-rendu de votre session.',
@@ -536,6 +541,11 @@ export default function App() {
     goToSetup();
   };
 
+  const handleStartAtLevel = (difficulty: DifficultyLevel) => {
+    setSetupInitialDifficulty(difficulty);
+    goToSetup({ skipProfile: true });
+  };
+
   const handleContinuePlacement = () => {
     if (!summary) return;
     setSetupInitialDifficulty(placementNextDifficulty(estimatePlacementLevel(summary.questions)));
@@ -643,7 +653,8 @@ export default function App() {
   };
 
   const handleSwitchProfile = async (profileId: number): Promise<boolean> => {
-    const updated = await activateProfile(profileId);
+    setLoadingAction(LOADING_PROFILE_SWITCH);
+    const updated = await activateProfile(profileId).finally(() => setLoadingAction(null));
     if (!updated) return false;
     trackEvent('profile_selected', {
       metadata: {
@@ -806,6 +817,7 @@ export default function App() {
               onSwitchProfile={handleSwitchProfile}
               onAddProfile={openProfileSelection}
               onStartSimulation={handleOpenSetup}
+              onStartAtLevel={handleStartAtLevel}
               onRevise={handleRevise}
               onOpenResult={handleOpenResult}
             />

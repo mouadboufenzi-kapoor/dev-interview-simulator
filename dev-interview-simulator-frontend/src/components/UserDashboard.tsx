@@ -6,15 +6,18 @@ import { userStatsApi } from '../api/userStatsApi';
 import type { UserStats } from '../api/userStatsApi';
 import { profileApi } from '../api/profileApi';
 import type { ProfileLevel } from '../api/profileApi';
-import type { UserLevelProgress } from '../types';
+import type { DifficultyLevel, UserLevelProgress } from '../types';
 import { ProfileSwitcher } from './ProfileSwitcher';
 import { UserDashboardLevel } from './UserDashboardLevel';
 import { UserDashboardProfile } from './UserDashboardProfile';
 import { UserDashboardSkills } from './UserDashboardSkills';
 import { UserDashboardWeakPoints } from './UserDashboardWeakPoints';
 import { UserDashboardSimulations } from './UserDashboardSimulations';
+import { LoadingNotice } from './common/LoadingNotice';
+import { useDelayedFlag } from '../hooks/useDelayedFlag';
 
 const MOBILE_MAX_WIDTH_QUERY = '(max-width: 767px)';
+const LOADER_DELAY_MS = 300;
 
 interface Props {
   user: AuthUser;
@@ -24,6 +27,7 @@ interface Props {
   onSwitchProfile: (profileId: number) => Promise<boolean>;
   onAddProfile: () => void;
   onStartSimulation: () => void;
+  onStartAtLevel: (difficulty: DifficultyLevel) => void;
   onRevise?: (filters: { categoryIds?: number[]; skillIds?: number[] }) => void;
   onOpenResult?: (simulationId: number) => void;
 }
@@ -36,6 +40,7 @@ export const UserDashboard = ({
   onSwitchProfile,
   onAddProfile,
   onStartSimulation,
+  onStartAtLevel,
   onRevise,
   onOpenResult,
 }: Props) => {
@@ -122,8 +127,14 @@ export const UserDashboard = ({
     setSwitcherError('Impossible de changer de profil. Veuillez réessayer.');
   };
 
+  const initialLoading = (loading && stats === null) || (levelLoading && level === null);
+  const showLoader = useDelayedFlag(initialLoading, LOADER_DELAY_MS);
+
   return (
     <div className="w-full max-w-5xl mx-auto space-y-5 py-1 sm:space-y-6 sm:py-2">
+      {showLoader && (
+        <LoadingNotice overlay message="Chargement de ton tableau de bord…" detail="Récupération de ta progression et de tes statistiques." />
+      )}
       {/* Accueil : profil actif + CTA principal */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <UserDashboardProfile
@@ -179,6 +190,7 @@ export const UserDashboard = ({
         stats={stats}
         statsLoading={loading}
         statsError={error}
+        onStartAtLevel={onStartAtLevel}
       />
 
 
