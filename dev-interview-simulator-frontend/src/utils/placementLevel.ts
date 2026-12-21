@@ -10,7 +10,9 @@ const INTERMEDIATE_INDEX = 3;
 
 const PASS_RATE = 50;
 const FULL_RATE = 100;
+const ADVANCED_PARTIAL_RATE = 33;
 const ADVANCED_CONFIRM_RATE = 66;
+const MIN_OVERALL_RATE_ABOVE_JUNIOR = 50;
 
 const FALLBACK_INTERMEDIATE_RATE = 65;
 const FALLBACK_JUNIOR_INTERMEDIATE_RATE = 50;
@@ -39,9 +41,11 @@ const levelAt = (index: number, advancedToConfirm = false): EstimatedLevel => ({
 
 const passes = (level: LevelRate, threshold: number) => level.total > 0 && level.rate >= threshold;
 
+const overallRate = (questions: QuestionSummary[]): number =>
+  (questions.filter((question) => question.isCorrect).length * 100) / questions.length;
+
 const indexFromOverallRate = (questions: QuestionSummary[]): number => {
-  const correct = questions.filter((question) => question.isCorrect).length;
-  const rate = (correct * 100) / questions.length;
+  const rate = overallRate(questions);
   if (rate >= FALLBACK_INTERMEDIATE_RATE) return INTERMEDIATE_INDEX;
   if (rate >= FALLBACK_JUNIOR_INTERMEDIATE_RATE) return JUNIOR_INTERMEDIATE_INDEX;
   return rate >= FALLBACK_JUNIOR_RATE ? JUNIOR_INDEX : BEGINNER_INDEX;
@@ -57,14 +61,14 @@ export const estimatePlacementLevel = (questions: QuestionSummary[]): EstimatedL
   const intermediate = rateFor(questions, 'INTERMEDIATE');
   const advanced = rateFor(questions, 'ADVANCED');
 
-  if (passes(intermediate, PASS_RATE) && passes(advanced, ADVANCED_CONFIRM_RATE)) {
-    return levelAt(INTERMEDIATE_INDEX, true);
+  const overallOk = overallRate(questions) >= MIN_OVERALL_RATE_ABOVE_JUNIOR;
+
+  if (overallOk && passes(intermediate, FULL_RATE)) {
+    if (passes(advanced, ADVANCED_CONFIRM_RATE)) return levelAt(INTERMEDIATE_INDEX, true);
+    if (passes(advanced, ADVANCED_PARTIAL_RATE)) return levelAt(INTERMEDIATE_INDEX);
   }
-  if (passes(intermediate, FULL_RATE) || (passes(intermediate, PASS_RATE) && passes(advanced, PASS_RATE))) {
-    return levelAt(INTERMEDIATE_INDEX);
-  }
-  if (passes(intermediate, PASS_RATE)) return levelAt(JUNIOR_INTERMEDIATE_INDEX);
-  if (passes(junior, PASS_RATE)) return levelAt(JUNIOR_INDEX);
+  if (overallOk && passes(intermediate, PASS_RATE)) return levelAt(JUNIOR_INTERMEDIATE_INDEX);
+  if ([junior, intermediate, advanced].some((level) => passes(level, PASS_RATE))) return levelAt(JUNIOR_INDEX);
   return levelAt(BEGINNER_INDEX);
 };
 
