@@ -13,11 +13,9 @@ import { UserDashboardProfile } from './UserDashboardProfile';
 import { UserDashboardSkills } from './UserDashboardSkills';
 import { UserDashboardWeakPoints } from './UserDashboardWeakPoints';
 import { UserDashboardSimulations } from './UserDashboardSimulations';
-import { LoadingNotice } from './common/LoadingNotice';
-import { useDelayedFlag } from '../hooks/useDelayedFlag';
+import { UserDashboardSkeleton } from './UserDashboardSkeleton';
 
 const MOBILE_MAX_WIDTH_QUERY = '(max-width: 767px)';
-const LOADER_DELAY_MS = 300;
 
 interface Props {
   user: AuthUser;
@@ -128,13 +126,9 @@ export const UserDashboard = ({
   };
 
   const initialLoading = (loading && stats === null) || (levelLoading && level === null);
-  const showLoader = useDelayedFlag(initialLoading, LOADER_DELAY_MS);
 
   return (
     <div className="w-full max-w-5xl mx-auto space-y-5 py-1 sm:space-y-6 sm:py-2">
-      {showLoader && (
-        <LoadingNotice overlay message="Chargement de ton tableau de bord…" detail="Récupération de ta progression et de tes statistiques." />
-      )}
       {/* Accueil : profil actif + CTA principal */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <UserDashboardProfile
@@ -183,39 +177,45 @@ export const UserDashboard = ({
         </Button>
       </div>
 
-      <UserDashboardLevel
-        level={level}
-        loading={levelLoading}
-        error={levelError}
-        stats={stats}
-        statsLoading={loading}
-        statsError={error}
-        onStartAtLevel={onStartAtLevel}
-      />
+      {initialLoading ? (
+        <UserDashboardSkeleton />
+      ) : (
+        <>
+          <UserDashboardLevel
+            level={level}
+            loading={levelLoading}
+            error={levelError}
+            stats={stats}
+            statsLoading={loading}
+            statsError={error}
+            onStartAtLevel={onStartAtLevel}
+          />
 
 
-      {/* Desktop : Compétences + À travailler côte à côte ; mobile : empilés */}
-      <div className="grid gap-5 md:grid-cols-2 md:gap-6">
-        {stats && !loading && !error && stats.totalAnswers > 0 && (
-          <div className="order-1 md:order-2">
-            <UserDashboardWeakPoints weakPoints={stats.weakPoints} onRevise={onRevise} isMobile={isMobile} />
+          {/* Desktop : Compétences + À travailler côte à côte ; mobile : empilés */}
+          <div className="grid gap-5 md:grid-cols-2 md:gap-6">
+            {stats && !loading && !error && stats.totalAnswers > 0 && (
+              <div className="order-1 md:order-2">
+                <UserDashboardWeakPoints weakPoints={stats.weakPoints} onRevise={onRevise} isMobile={isMobile} />
+              </div>
+            )}
+
+            {stats && !loading && !error && (stats.byCategory.length > 0 || (stats.bySkill?.length ?? 0) > 0) && (
+              <div className="order-2 md:order-1">
+                <UserDashboardSkills byCategory={stats.byCategory} bySkill={stats.bySkill ?? []} isMobile={isMobile} />
+              </div>
+            )}
           </div>
-        )}
 
-        {stats && !loading && !error && (stats.byCategory.length > 0 || (stats.bySkill?.length ?? 0) > 0) && (
-          <div className="order-2 md:order-1">
-            <UserDashboardSkills byCategory={stats.byCategory} bySkill={stats.bySkill ?? []} isMobile={isMobile} />
-          </div>
-        )}
-      </div>
-
-      <UserDashboardSimulations
-        stats={stats}
-        loading={loading}
-        onOpenResult={onOpenResult}
-        page={simPage}
-        onPageChange={setSimPage}
-      />
+          <UserDashboardSimulations
+            stats={stats}
+            loading={loading}
+            onOpenResult={onOpenResult}
+            page={simPage}
+            onPageChange={setSimPage}
+          />
+        </>
+      )}
     </div>
   );
 };

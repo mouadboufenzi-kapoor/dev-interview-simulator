@@ -13,6 +13,7 @@ import { Button } from './common/Button';
 import { Field } from './common/Field';
 import { fieldInput } from '../styles/ui';
 import { AlertCircle } from 'lucide-react';
+import { SkeletonChips } from './common/Skeleton';
 
 const ALL_CHALLENGE_TYPES: ChallengeType[] = [
   'SITUATIONAL_QCM',
@@ -295,7 +296,7 @@ export const AdminAssistedGeneration = () => {
             </p>
           )}
           {categoriesLoading && (
-            <p className="text-xs text-ink-muted">Chargement des catégories…</p>
+            <SkeletonChips label="Chargement des catégories…" count={6} />
           )}
           {categoriesError && (
             <div className="space-y-2">

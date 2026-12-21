@@ -7,6 +7,7 @@ import { IconButton } from './common/IconButton';
 import { fieldInputSmall, fieldLabel, panel, panelToolbar, panelForm, emptyState } from '../styles/ui';
 import { Plus, Edit2, Trash2 } from 'lucide-react';
 import { Pagination } from './common/Pagination';
+import { SkeletonLines } from './common/Skeleton';
 
 const emptyForm = { name: '', description: '', profileIds: [] as number[] };
 const MAX_NAME_LENGTH = 80;
@@ -229,7 +230,7 @@ export const AdminCategoriesPanel = () => {
       )}
 
       {loading ? (
-        <div className={emptyState}>Chargement...</div>
+        <SkeletonLines label="Chargement des catégories…" rows={4} className="p-6" />
       ) : categories.length === 0 ? (
         <div className={emptyState}>Aucune catégorie pour le moment.</div>
       ) : (

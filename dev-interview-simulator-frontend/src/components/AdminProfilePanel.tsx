@@ -8,6 +8,7 @@ import { IconButton } from './common/IconButton';
 import { Badge } from './common/Badge';
 import { Plus, Edit2, Trash2 } from 'lucide-react';
 import { Pagination } from './common/Pagination';
+import { SkeletonLines } from './common/Skeleton';
 
 const ALL_TYPES = ['SITUATIONAL_QCM', 'PROBLEM_SOLVING', 'CODE_REVIEW', 'ARCHITECTURE', 'SEQUENTIAL_REASONING'];
 const FROZEN_PROFILE_CODES = ['DEVELOPER', 'DEVOPS_CLOUD'];
@@ -398,7 +399,7 @@ export const AdminProfilePanel = () => {
                 </p>
               )}
               {placementLoading ? (
-                <div className={emptyState}>Chargement...</div>
+                <SkeletonLines label="Chargement…" rows={4} className="p-6" />
               ) : (
                 <>
                   {placement?.warnings.map(warning => (
@@ -505,7 +506,7 @@ export const AdminProfilePanel = () => {
       )}
 
       {loading ? (
-        <div className={emptyState}>Chargement...</div>
+        <SkeletonLines label="Chargement…" rows={4} className="p-6" />
       ) : profiles.length === 0 ? (
         <div className={emptyState}>Aucun profil pour le moment.</div>
       ) : (

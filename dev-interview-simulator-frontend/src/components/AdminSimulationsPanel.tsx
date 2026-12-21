@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { statsApi } from '../api/adminApi';
 import type { AdminStats } from '../api/adminApi';
 import { panel, tableHead, emptyState } from '../styles/ui';
+import { SkeletonLines } from './common/Skeleton';
 
 const nf = new Intl.NumberFormat('fr-FR');
 
@@ -25,8 +26,8 @@ export const AdminSimulationsPanel = () => {
 
   if (!stats) {
     return (
-      <div className={`bg-surface rounded-2xl border-[0.5px] border-card-border ${emptyState}`}>
-        Chargement...
+      <div className="bg-surface rounded-2xl border-[0.5px] border-card-border p-6">
+        <SkeletonLines label="Chargement…" rows={4} />
       </div>
     );
   }

@@ -6,6 +6,7 @@ import type { DifficultyLevel } from '../types';
 import type { ProfileLevel } from '../api/profileApi';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { Button } from './common/Button';
+import { SkeletonLines } from './common/Skeleton';
 
 const LEVEL_LABELS: Record<DifficultyLevel, string> = {
   JUNIOR: 'Junior',
@@ -82,7 +83,7 @@ export const ProfileSwitcher = ({
       {error && <p className="mt-3 text-sm text-danger">{error}</p>}
 
       <div className="mt-3 space-y-2">
-        {loading && <p className="text-sm text-ink-muted">Chargement des profils...</p>}
+        {loading && <SkeletonLines label="Chargement des profils…" rows={3} rowClassName="h-12 w-full rounded-xl" />}
         {!loading && profiles.length === 0 && !error && (
           <p className="text-sm text-ink-muted">Aucun profil pour le moment.</p>
         )}

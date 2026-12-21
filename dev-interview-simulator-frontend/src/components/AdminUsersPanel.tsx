@@ -6,6 +6,7 @@ import { emptyState, panel, tableHead } from '../styles/ui';
 import { Badge } from './common/Badge';
 import { Pagination } from './common/Pagination';
 import { formatDate } from '../utils/format';
+import { SkeletonTableRows } from './common/Skeleton';
 
 const PAGE_SIZE = 10;
 
@@ -80,9 +81,7 @@ export const AdminUsersPanel = () => {
           </thead>
           <tbody className="divide-y divide-border-subtle">
             {state === 'loading' ? (
-              <tr>
-                <td colSpan={5} className={emptyState}>Chargement...</td>
-              </tr>
+              <SkeletonTableRows columns={5} />
             ) : state === 'error' ? (
               <tr>
                 <td colSpan={5} className={emptyState}>Impossible de charger les utilisateurs.</td>

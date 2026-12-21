@@ -2,6 +2,7 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { panelCard } from '../styles/ui';
 import { formatDate as formatIsoDate } from '../utils/format';
 import type { UserStats } from '../api/userStatsApi';
+import { SkeletonLines } from './common/Skeleton';
 
 interface Props {
   stats: UserStats | null;
@@ -48,9 +49,7 @@ export const UserDashboardSimulations = ({ stats, loading, onOpenResult, page, o
       </div>
 
       {loading ? (
-        <div className="mt-5 rounded-xl border border-dashed border-border bg-surface-elevated p-5 text-sm text-ink-muted">
-          Chargement...
-        </div>
+        <SkeletonLines label="Chargement de l’historique…" rows={4} rowClassName="h-12 w-full rounded-xl" className="mt-5" />
       ) : !simulations || simulations.totalElements === 0 ? (
         <div className="mt-5 rounded-xl border border-dashed border-border bg-surface-elevated p-5 text-sm leading-relaxed text-ink-muted">
           Aucune session enregistrée. Vos simulations apparaîtront ici.
