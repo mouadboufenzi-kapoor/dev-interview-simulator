@@ -59,39 +59,31 @@ function useCountUp(target: number, start: boolean, reduce: boolean, duration = 
   return value;
 }
 
-const TILE_COLORS = [
-  'bg-stat-1 text-stat-1-text md:bg-[#123a64] md:text-white',
-  'bg-stat-2 text-white text-relief md:bg-[#ff5a2f] md:text-white',
-  'bg-stat-3 text-stat-3-text md:bg-[#d6e0f0] md:text-[#0a2342]',
-];
-
 const StatTile = ({
   item,
-  index,
   start,
   reduce,
 }: {
   item: StatItem;
-  index: number;
   start: boolean;
   reduce: boolean;
 }) => {
   const current = useCountUp(item.value, start, reduce);
   const suffix = item.suffix ?? '';
-  const done = current >= item.value;
   return (
-    <li
-      className={`min-w-0 rounded border-2 border-border shadow-panel px-2.5 py-3 sm:px-5 sm:py-5 md:rounded-[6px] md:border-[#0a2342] md:px-3 md:py-4 md:shadow-[4px_4px_0_#0a2342] ${TILE_COLORS[index % 3]}`}
-    >
+    <li className="flex min-w-0 flex-col items-center gap-2 px-2 py-3.5 md:py-[18px]">
       <span className="sr-only">{`${nf.format(item.value)}${suffix} ${item.label}`}</span>
       <span
         aria-hidden="true"
-        className="block whitespace-nowrap font-bold leading-none tracking-[-0.03em] tabular-nums text-[1.55rem] sm:text-4xl md:text-[34px]"
+        className="whitespace-nowrap font-reading text-[18px] font-bold leading-none tracking-[-0.03em] tabular-nums text-white min-[340px]:text-[20px] md:text-[30px]"
       >
         {nf.format(current)}
-        {done ? suffix : ''}
+        {suffix && <span className="text-accent">{current >= item.value ? suffix : ''}</span>}
       </span>
-      <span aria-hidden="true" className="mt-2 block text-[11px] leading-tight sm:text-sm md:text-[14px]">
+      <span
+        aria-hidden="true"
+        className="max-w-full truncate font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-white/85"
+      >
         {item.label}
       </span>
     </li>
@@ -104,10 +96,10 @@ export const StatTiles = ({ items, className = '' }: { items: StatItem[]; classN
   return (
     <ul
       ref={ref}
-      className={`grid w-full min-w-0 grid-cols-[1.3fr_1.1fr_1fr] gap-2.5 text-center sm:grid-cols-3 sm:gap-4 md:gap-3.5 ${className}`}
+      className={`grid w-full min-w-0 grid-cols-3 divide-x divide-white/25 rounded-[6px] border-2 border-[#0a2342] bg-[#123a64] text-center shadow-[4px_4px_0_var(--color-accent)] ${className}`}
     >
-      {items.slice(0, 3).map((item, i) => (
-        <StatTile key={item.label} item={item} index={i} start={seen} reduce={reduce} />
+      {items.slice(0, 3).map((item) => (
+        <StatTile key={item.label} item={item} start={seen} reduce={reduce} />
       ))}
     </ul>
   );
