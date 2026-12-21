@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import { Button } from './common/Button';
 import { LevelGauge } from './LevelGauge';
 import { estimateLevel } from '../utils/levelEstimation';
+import { estimatePlacementLevel, placementTargetLabel } from '../utils/placementLevel';
 import { maxLevelIndexForRate } from '../utils/levelGauge';
 import { getAssessment } from '../utils/resultAnalysis';
 import { panelCard } from '../styles/ui';
@@ -21,7 +22,9 @@ export const GuestEvaluationCard = ({
   isPlacement,
   onContinuePlacement,
 }: Props) => {
-  const level = estimateLevel(
+  const successRate =
+    summary.totalQuestions > 0 ? (summary.correctAnswersCount * 100) / summary.totalQuestions : 0;
+  const simulationLevel = estimateLevel(
     [
       {
         difficulty: summary.difficulty,
@@ -31,19 +34,13 @@ export const GuestEvaluationCard = ({
     ],
     1
   );
-  const successRate =
-    summary.totalQuestions > 0 ? (summary.correctAnswersCount * 100) / summary.totalQuestions : 0;
-  const displayedLevel = level
-    ? { ...level, index: Math.min(level.index, maxLevelIndexForRate(successRate)) }
-    : null;
+  const displayedLevel = isPlacement
+    ? estimatePlacementLevel(summary.questions)
+    : simulationLevel
+      ? { ...simulationLevel, index: Math.min(simulationLevel.index, maxLevelIndexForRate(successRate)) }
+      : null;
   const correctLabel = summary.correctAnswersCount > 1 ? 'bonnes réponses' : 'bonne réponse';
-  const targetLevel = displayedLevel
-    ? displayedLevel.index <= 1
-      ? 'Junior'
-      : displayedLevel.index <= 3
-        ? 'Intermédiaire'
-        : 'Avancé'
-    : '';
+  const targetLevel = placementTargetLabel(displayedLevel);
 
   return (
     <section

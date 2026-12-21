@@ -4,6 +4,7 @@ import { CheckCircle2, Clock, Gauge } from 'lucide-react';
 import { Button } from './common/Button';
 import { getAssessment } from '../utils/resultAnalysis';
 import { estimateLevel } from '../utils/levelEstimation';
+import { estimatePlacementLevel, placementTargetLabel } from '../utils/placementLevel';
 import { LevelEstimate } from './LevelEstimate';
 import { GuestEvaluationCard } from './GuestEvaluationCard';
 import { trackEvent } from '../api/events';
@@ -38,10 +39,12 @@ export const ResultEvaluation = ({ summary, isGuest, isPlacement, onContinuePlac
   }
 
   const assessment = getAssessment(summary.successPercentage);
-  const level = estimateLevel(
-    [{ difficulty: summary.difficulty, answered: summary.totalQuestions, correct: summary.correctAnswersCount }],
-    1
-  );
+  const level = isPlacement
+    ? estimatePlacementLevel(summary.questions)
+    : estimateLevel(
+        [{ difficulty: summary.difficulty, answered: summary.totalQuestions, correct: summary.correctAnswersCount }],
+        1
+      );
 
   const questionsWithRecordedTime = summary.questions.filter(question => question.timeSpentMs != null).length;
   const avgTimePerQuestion = questionsWithRecordedTime > 0
@@ -90,7 +93,7 @@ export const ResultEvaluation = ({ summary, isGuest, isPlacement, onContinuePlac
                 onContinuePlacement();
               }}
             >
-              Continuer en niveau {level.index <= 1 ? 'Junior' : level.index <= 3 ? 'Intermédiaire' : 'Avancé'}
+              Continuer en niveau {placementTargetLabel(level)}
             </Button>
           )}
         </div>

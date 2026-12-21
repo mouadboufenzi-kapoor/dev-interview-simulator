@@ -39,7 +39,7 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { SettingsScreen } from './components/SettingsScreen';
 import { PrivacyPolicy } from './components/PrivacyPolicy';
 import { LoadingNotice } from './components/common/LoadingNotice';
-import { estimateLevel } from './utils/levelEstimation';
+import { estimatePlacementLevel, placementNextDifficulty } from './utils/placementLevel';
 import {
   readPlacementSeenChallengeIds,
   savePlacementSeenChallengeIds,
@@ -394,7 +394,9 @@ export default function App() {
       // compteurs du dashboard afficheraient « 0 terminée ». Best-effort :
       // si la clôture échoue, le bilan reste affichable (/result ne dépend
       // pas du statut).
-      // Clôture côté serveur : best-effort, l'événement est émis quand même      // car le bilan peut s'afficher même si le statut serveur n'a pas changé.      try {
+      // Clôture côté serveur : best-effort, l'événement est émis quand même
+      // car le bilan peut s'afficher même si le statut serveur n'a pas changé.
+      try {
         await simulationApi.completeSimulation(simulation.id, simulation.guestAccessToken ?? undefined);
       } catch (completeErr) {
         console.error('Clôture de la simulation impossible', completeErr);
@@ -536,17 +538,7 @@ export default function App() {
 
   const handleContinuePlacement = () => {
     if (!summary) return;
-    const level = estimateLevel(
-      [{ difficulty: summary.difficulty, answered: summary.totalQuestions, correct: summary.correctAnswersCount }],
-      1
-    );
-    const difficulty: DifficultyLevel =
-      level == null || level.index <= 1
-        ? 'JUNIOR'
-        : level.index <= 3
-          ? 'INTERMEDIATE'
-          : 'ADVANCED';
-    setSetupInitialDifficulty(difficulty);
+    setSetupInitialDifficulty(placementNextDifficulty(estimatePlacementLevel(summary.questions)));
     goToSetup({ skipProfile: true });
   };
 
