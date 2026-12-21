@@ -11,6 +11,7 @@ export interface GaugeLevel {
 
 const LEVEL_POSITIONS: readonly number[] = [10, 25, 45, 62, 85];
 const ADVANCED_TO_CONFIRM_POSITION = 74;
+const SENIOR_INDEX = 4;
 
 const ZONE_LABELS: Record<GaugeZone, string> = {
   junior: 'Junior',
@@ -33,5 +34,5 @@ export const toGaugeLevel = (level: EstimatedLevel): GaugeLevel => {
   const raw = LEVEL_POSITIONS[level.index] ?? 10;
   const position = Math.min(97, Math.max(3, raw));
 
-  return { position, label: ZONE_LABELS[zoneOf(position)] };
+  return { position, label: level.index >= SENIOR_INDEX ? ZONE_LABELS[zoneOf(position)] : level.label };
 };
