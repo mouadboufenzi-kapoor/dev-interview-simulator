@@ -1,7 +1,13 @@
 package com.interview.simulator.assistant.service;
 
+import com.interview.simulator.assistant.chat.AssistantChatGateway;
+import com.interview.simulator.assistant.chat.ChatClientStep;
+import com.interview.simulator.assistant.chat.ChatProvider;
 import com.interview.simulator.assistant.dto.AssistantChatResponse;
+import com.interview.simulator.assistant.rag.KnowledgeHit;
+import com.interview.simulator.assistant.rag.KnowledgeRetriever;
 import com.interview.simulator.exception.ApiException;
+import com.interview.simulator.exception.RateLimitExceededException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -20,8 +26,12 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -29,6 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -44,6 +56,10 @@ class AssistantServiceTest {
     private ChatModel chatModel;
     private InMemoryChatMemoryRepository repository;
     private ChatMemory memory;
+    private KnowledgeRetriever knowledgeRetriever;
+    private AssistantReplyGuard replyGuard;
+    private AssistantConversationResolver resolver;
+    private AssistantChatGateway gateway;
     private AssistantService service;
     private AssistantService disabledService;
 
@@ -55,13 +71,24 @@ class AssistantServiceTest {
                 .chatMemoryRepository(repository)
                 .maxMessages(WINDOW_SIZE)
                 .build();
-        AssistantReplyGuard replyGuard = new AssistantReplyGuard();
-        AssistantConversationResolver resolver = new AssistantConversationResolver(memory);
+        replyGuard = new AssistantReplyGuard();
+        resolver = new AssistantConversationResolver(memory);
+        knowledgeRetriever = mock(KnowledgeRetriever.class);
+        given(knowledgeRetriever.retrieve(any(), any())).willReturn(List.of());
+        AssistantPromptAssembler promptAssembler = new AssistantPromptAssembler();
+        gateway = new AssistantChatGateway(
+                List.of(new ChatClientStep(ChatProvider.OLLAMA, "ollama", ChatClient.builder(chatModel).build())),
+                Map.of(ChatProvider.OLLAMA, new Semaphore(1)),
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(60),
+                Clock.systemUTC());
         service = new AssistantService(
-                ChatClient.builder(chatModel), replyGuard, resolver, memory,
+                gateway, replyGuard, resolver, knowledgeRetriever,
+                promptAssembler, new AssistantGlobalRateLimiter(60, 2000), memory,
                 SYSTEM_PROMPT, true, MAX_MESSAGE_LENGTH);
         disabledService = new AssistantService(
-                ChatClient.builder(chatModel), replyGuard, resolver, memory,
+                gateway, replyGuard, resolver, knowledgeRetriever,
+                promptAssembler, new AssistantGlobalRateLimiter(60, 2000), memory,
                 SYSTEM_PROMPT, false, MAX_MESSAGE_LENGTH);
     }
 
@@ -153,7 +180,7 @@ class AssistantServiceTest {
     }
 
     @Test
-    void windowDropsOldestMessagesBeyondTen() {
+    void sendsOnlyLastSixHistoryMessagesToModel() {
         given(chatModel.call(any(Prompt.class))).willReturn(
                 response("r1"), response("r2"), response("r3"), response("r4"),
                 response("r5"), response("r6"), response("r7"));
@@ -168,12 +195,13 @@ class AssistantServiceTest {
         ArgumentCaptor<Prompt> captor = ArgumentCaptor.forClass(Prompt.class);
         verify(chatModel, times(7)).call(captor.capture());
         List<Message> instructions = captor.getAllValues().get(6).getInstructions();
-        assertEquals(12, instructions.size());
+        assertEquals(8, instructions.size());
         assertEquals(MessageType.SYSTEM, instructions.get(0).getMessageType());
-        assertEquals("q2", instructions.get(1).getText());
-        assertEquals("r6", instructions.get(10).getText());
-        assertEquals("q7", instructions.get(11).getText());
+        assertEquals("q4", instructions.get(1).getText());
+        assertEquals("r6", instructions.get(6).getText());
+        assertEquals("q7", instructions.get(7).getText());
         assertTrue(instructions.stream().noneMatch(message -> "q1".equals(message.getText())));
+        assertTrue(instructions.stream().noneMatch(message -> "q2".equals(message.getText())));
     }
 
     @Test
@@ -184,6 +212,46 @@ class AssistantServiceTest {
 
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, exception.getStatus());
         assertEquals("L'assistant est momentanément indisponible.", exception.getMessage());
+        assertTrue(repository.findConversationIds().isEmpty());
+    }
+
+    @Test
+    void retrievedChunksAreInjectedIntoSystemPrompt() {
+        given(knowledgeRetriever.retrieve(eq("Quels sont les niveaux ?"), isNull()))
+                .willReturn(List.of(new KnowledgeHit("niveaux", "Les niveaux et leurs libellés", "Texte de la fiche.")));
+        given(chatModel.call(any(Prompt.class))).willReturn(response("Réponse"));
+
+        service.reply("Quels sont les niveaux ?", null);
+
+        ArgumentCaptor<Prompt> captor = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel).call(captor.capture());
+        String systemPrompt = captor.getValue().getInstructions().get(0).getText();
+        assertTrue(systemPrompt.contains("<contexte>"));
+        assertTrue(systemPrompt.contains("[niveaux › Les niveaux et leurs libellés]\nTexte de la fiche."));
+        assertTrue(systemPrompt.contains("</contexte>"));
+    }
+
+    @Test
+    void shortFollowUpSearchesWithPreviousUserMessage() {
+        given(chatModel.call(any(Prompt.class)))
+                .willReturn(response("Première réponse"), response("Deuxième réponse"));
+
+        AssistantChatResponse first = service.reply("Quel profil pour le cloud ?", null);
+        service.reply("Et pour la sécurité ?", first.conversationId());
+
+        verify(knowledgeRetriever).retrieve("Et pour la sécurité ?", "Quel profil pour le cloud ?");
+    }
+
+    @Test
+    void embeddingErrorReturnsServiceUnavailableAndStoresNothing() {
+        given(knowledgeRetriever.retrieve(any(), any()))
+                .willThrow(new IllegalStateException("Ollama injoignable"));
+
+        ApiException exception = assertThrows(ApiException.class, () -> service.reply("Bonjour", null));
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, exception.getStatus());
+        assertEquals("L'assistant est momentanément indisponible.", exception.getMessage());
+        verify(chatModel, never()).call(any(Prompt.class));
         assertTrue(repository.findConversationIds().isEmpty());
     }
 
@@ -204,6 +272,23 @@ class AssistantServiceTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
         verify(chatModel, never()).call(any(Prompt.class));
+    }
+
+    @Test
+    void globalLimitStopsBeforeEmbeddingAndModelCall() {
+        AssistantService limitedService = new AssistantService(
+                gateway, replyGuard, resolver, knowledgeRetriever,
+                new AssistantPromptAssembler(), new AssistantGlobalRateLimiter(1, 1), memory,
+                SYSTEM_PROMPT, true, MAX_MESSAGE_LENGTH);
+        given(chatModel.call(any(Prompt.class))).willReturn(response("Réponse"));
+        limitedService.reply("Bonjour", null);
+
+        RateLimitExceededException exception = assertThrows(RateLimitExceededException.class,
+                () -> limitedService.reply("Encore", null));
+
+        assertEquals(AssistantGlobalRateLimiter.GLOBAL_LIMIT_MESSAGE, exception.getMessage());
+        verify(knowledgeRetriever, times(1)).retrieve(any(), any());
+        verify(chatModel, times(1)).call(any(Prompt.class));
     }
 
     private static ChatResponse response(String content) {

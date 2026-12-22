@@ -35,4 +35,18 @@ class AssistantReplyGuardTest {
 
         assertEquals("InterviewLab propose six profils pour t'entraîner.", reply);
     }
+
+    @Test
+    void replacesEnglishReplyWithFrenchOnlyRefusal() {
+        String reply = guard.clean("The assistant is not available right now. Please try again later.");
+
+        assertEquals(AssistantReplyGuard.FRENCH_ONLY_REFUSAL, reply);
+    }
+
+    @Test
+    void keepsFrenchReplyWithTechnicalEnglishWords() {
+        String original = "InterviewLab propose six profils avec Spring Boot, Docker et React pour t'entraîner.";
+
+        assertEquals(original, guard.clean(original));
+    }
 }

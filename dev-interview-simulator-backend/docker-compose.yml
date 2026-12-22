@@ -1,6 +1,7 @@
 services:
   postgres:
-    image: postgres:18-alpine
+    build: ./docker/postgres
+    image: dev-interview-postgres-pgvector:18
     container_name: dev-interview-postgres
     environment:
       POSTGRES_DB: dev_interview_db

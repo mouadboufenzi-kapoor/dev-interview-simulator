@@ -1,0 +1,216 @@
+package com.interview.simulator.assistant.chat;
+
+import com.interview.simulator.exception.ApiException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientResponseException;
+
+import java.io.IOException;
+import java.net.SocketTimeoutException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+public class AssistantChatGateway {
+
+    public static final String BUSY_MESSAGE = "L'assistant est très demandé, réessaie dans un instant.";
+    public static final String UNAVAILABLE_MESSAGE = "L'assistant est momentanément indisponible.";
+
+    private static final Logger log = LoggerFactory.getLogger(AssistantChatGateway.class);
+    private static final int TOO_MANY_REQUESTS = 429;
+    private static final int UNAUTHORIZED = 401;
+    private static final int FORBIDDEN = 403;
+    private static final long NANOS_PER_MILLI = 1_000_000L;
+
+    private final List<StepState> steps;
+    private final Map<ChatProvider, Semaphore> semaphores;
+    private final Duration semaphoreWait;
+    private final Duration defaultCooldown;
+    private final Clock clock;
+
+    public AssistantChatGateway(
+            List<ChatStep> steps,
+            Map<ChatProvider, Semaphore> semaphores,
+            Duration semaphoreWait,
+            Duration defaultCooldown,
+            Clock clock) {
+        this.steps = steps.stream().map(StepState::new).toList();
+        this.semaphores = semaphores;
+        this.semaphoreWait = semaphoreWait;
+        this.defaultCooldown = defaultCooldown;
+        this.clock = clock;
+    }
+
+    public String chat(String systemPrompt, List<Message> history, String userMessage) {
+        List<String> reasons = new ArrayList<>();
+        for (StepState state : steps) {
+            String label = state.label();
+            if (state.paused(clock.instant())) {
+                reasons.add(label + " : en pause");
+                continue;
+            }
+            Semaphore semaphore = semaphores.get(state.provider());
+            if (!acquire(semaphore)) {
+                log.warn("Assistant chat : fournisseur {} saturé", state.provider().key());
+                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, BUSY_MESSAGE);
+            }
+            long startNanos = System.nanoTime();
+            try {
+                String reply = state.step().call(systemPrompt, history, userMessage);
+                log.info("Assistant chat : étape {} utilisée en {} ms{}", label,
+                        elapsedMillis(startNanos), formatReasons(reasons));
+                return reply;
+            } catch (RuntimeException exception) {
+                reasons.add(state.label() + " : " + handleFailure(state, exception));
+            } finally {
+                semaphore.release();
+            }
+        }
+        log.warn("Assistant chat : toutes les étapes ont échoué ({})", String.join(" ; ", reasons));
+        throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, UNAVAILABLE_MESSAGE);
+    }
+
+    private String handleFailure(StepState state, RuntimeException exception) {
+        StepError error = classify(exception);
+        if (error.rateLimited()) {
+            state.pauseUntil(clock.instant().plus(error.retryAfter()));
+            log.info("Assistant chat : étape {} en pause {} s après HTTP 429",
+                    state.label(), error.retryAfter().toSeconds());
+            return "429 (pause " + error.retryAfter().toSeconds() + " s)";
+        }
+        if (error.auth()) {
+            log.warn("Assistant chat : étape {} a refusé les identifiants (HTTP {})",
+                    state.label(), error.status());
+            return "authentification HTTP " + error.status();
+        }
+        return error.reason();
+    }
+
+    private String formatReasons(List<String> reasons) {
+        return reasons.isEmpty() ? "" : " (bascules : " + String.join(" ; ", reasons) + ")";
+    }
+
+    private boolean acquire(Semaphore semaphore) {
+        try {
+            return semaphore.tryAcquire(semaphoreWait.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    private StepError classify(RuntimeException exception) {
+        Integer status = null;
+        String retryAfterHeader = null;
+        boolean timeout = false;
+        boolean network = false;
+        for (Throwable current = exception; current != null; current = current.getCause()) {
+            if (current instanceof RestClientResponseException response) {
+                status = response.getStatusCode().value();
+                retryAfterHeader = retryAfterHeader(response);
+                break;
+            }
+            if (current instanceof SocketTimeoutException || current instanceof TimeoutException) {
+                timeout = true;
+            }
+            if (current instanceof IOException) {
+                network = true;
+            }
+        }
+        if (status != null && status == TOO_MANY_REQUESTS) {
+            return StepError.rateLimited(parseRetryAfter(retryAfterHeader));
+        }
+        if (status != null && (status == UNAUTHORIZED || status == FORBIDDEN)) {
+            return StepError.auth(status);
+        }
+        if (timeout) {
+            return StepError.other("délai dépassé");
+        }
+        if (status != null) {
+            return StepError.other("HTTP " + status);
+        }
+        if (network || exception instanceof ResourceAccessException) {
+            return StepError.other("erreur réseau");
+        }
+        return StepError.other("erreur " + exception.getClass().getSimpleName());
+    }
+
+    private String retryAfterHeader(RestClientResponseException response) {
+        HttpHeaders headers = response.getResponseHeaders();
+        return headers == null ? null : headers.getFirst(HttpHeaders.RETRY_AFTER);
+    }
+
+    private Duration parseRetryAfter(String header) {
+        if (header == null || header.isBlank()) {
+            return defaultCooldown;
+        }
+        try {
+            long seconds = Long.parseLong(header.trim());
+            return Duration.ofSeconds(Math.max(0, seconds));
+        } catch (NumberFormatException exception) {
+            return defaultCooldown;
+        }
+    }
+
+    private long elapsedMillis(long startNanos) {
+        return (System.nanoTime() - startNanos) / NANOS_PER_MILLI;
+    }
+
+    private record StepError(boolean rateLimited, boolean auth, Integer status,
+                             Duration retryAfter, String reason) {
+
+        static StepError rateLimited(Duration retryAfter) {
+            return new StepError(true, false, TOO_MANY_REQUESTS, retryAfter, null);
+        }
+
+        static StepError auth(int status) {
+            return new StepError(false, true, status, null, null);
+        }
+
+        static StepError other(String reason) {
+            return new StepError(false, false, null, null, reason);
+        }
+    }
+
+    private static final class StepState {
+
+        private final ChatStep step;
+        private Instant pausedUntil = Instant.EPOCH;
+
+        StepState(ChatStep step) {
+            this.step = step;
+        }
+
+        ChatStep step() {
+            return step;
+        }
+
+        ChatProvider provider() {
+            return step.provider();
+        }
+
+        String label() {
+            return step.label();
+        }
+
+        synchronized boolean paused(Instant now) {
+            return now.isBefore(pausedUntil);
+        }
+
+        synchronized void pauseUntil(Instant until) {
+            if (until.isAfter(pausedUntil)) {
+                pausedUntil = until;
+            }
+        }
+    }
+}

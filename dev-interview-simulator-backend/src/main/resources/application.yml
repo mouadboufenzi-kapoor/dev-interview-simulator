@@ -6,7 +6,20 @@ spring:
     client:
       read-timeout: PT60S
 
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 5MB
+
   ai:
+    model:
+      chat: none
+      embedding: none
+      image: none
+      audio:
+        speech: none
+        transcription: none
+      moderation: none
     chat:
       memory:
         repository:
@@ -17,10 +30,19 @@ spring:
       chat:
         options:
           model: ${ASSISTANT_MODEL:qwen3:4b-instruct}
-          temperature: ${ASSISTANT_TEMPERATURE:0.3}
+          temperature: ${ASSISTANT_TEMPERATURE:0.65}
           num-predict: ${ASSISTANT_MAX_TOKENS:300}
           num-ctx: ${ASSISTANT_CONTEXT_WINDOW:4096}
           keep-alive: ${ASSISTANT_KEEP_ALIVE:30m}
+      embedding:
+        model: ${ASSISTANT_EMBEDDING_MODEL:bge-m3-cpu}
+    vectorstore:
+      pgvector:
+        initialize-schema: false
+        table-name: assistant_knowledge_chunks
+        dimensions: 1024
+        distance-type: cosine-distance
+        index-type: hnsw
 
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/dev_interview_db}
@@ -52,10 +74,12 @@ app:
 
   assistant:
     enabled: ${ASSISTANT_ENABLED:true}
-    max-message-length: ${ASSISTANT_MAX_MESSAGE_LENGTH:500}
+    max-message-length: ${ASSISTANT_MAX_MESSAGE_LENGTH:300}
     rate-limit:
       max-requests: ${ASSISTANT_RATE_LIMIT_MAX:10}
       window: ${ASSISTANT_RATE_LIMIT_WINDOW:PT1M}
+      global-per-minute: ${ASSISTANT_GLOBAL_PER_MINUTE:60}
+      global-per-day: ${ASSISTANT_GLOBAL_PER_DAY:2000}
     memory:
       window: ${ASSISTANT_MEMORY_WINDOW:10}
       retention: ${ASSISTANT_MEMORY_RETENTION:PT24H}
@@ -68,8 +92,16 @@ app:
       user-limit: ${SIMULATION_RATE_LIMIT_USER:120}
 
   client-ip:
-    trust-proxy-headers: ${CLIENT_IP_TRUST_PROXY_HEADERS:false}
-    trusted-proxies: '${CLIENT_IP_TRUSTED_PROXIES:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|::1}'
+    header: ${CLIENT_IP_HEADER:X-Forwarded-For}
+    trusted-hops: ${CLIENT_IP_TRUSTED_HOPS:0}
+
+  auth:
+    rate-limit:
+      max-requests: ${AUTH_RATE_LIMIT_MAX:20}
+      window: ${AUTH_RATE_LIMIT_WINDOW:PT1M}
+      account-max-failures: ${AUTH_ACCOUNT_MAX_FAILURES:5}
+      account-failure-window: ${AUTH_ACCOUNT_FAILURE_WINDOW:PT15M}
+      account-block: ${AUTH_ACCOUNT_BLOCK:PT15M}
 
   security:
     jwt:
@@ -116,3 +148,26 @@ app:
       model: ${OPENROUTER_MODEL:openai/gpt-oss-120b}
       models: ${OPENROUTER_MODELS:openai/gpt-oss-120b}
       base-url: ${OPENROUTER_BASE_URL:https://openrouter.ai/api/v1}
+
+assistant:
+  rag:
+    enabled: ${ASSISTANT_RAG_ENABLED:true}
+    top-k: ${ASSISTANT_RAG_TOP_K:3}
+    similarity-threshold: ${ASSISTANT_RAG_SIMILARITY_THRESHOLD:0.55}
+  chat:
+    chain: ${ASSISTANT_CHAT_CHAIN:ollama}
+    semaphore-wait: ${ASSISTANT_CHAT_SEMAPHORE_WAIT:PT20S}
+    default-cooldown: ${ASSISTANT_CHAT_DEFAULT_COOLDOWN:PT60S}
+    concurrency:
+      groq: ${ASSISTANT_CHAT_GROQ_CONCURRENCY:4}
+      gemini: ${ASSISTANT_CHAT_GEMINI_CONCURRENCY:4}
+      ollama: ${ASSISTANT_CHAT_OLLAMA_CONCURRENCY:1}
+    timeouts:
+      groq: ${ASSISTANT_CHAT_GROQ_TIMEOUT:PT20S}
+      gemini: ${ASSISTANT_CHAT_GEMINI_TIMEOUT:PT60S}
+      ollama: ${ASSISTANT_CHAT_OLLAMA_TIMEOUT:PT60S}
+  embedding:
+    provider: ${ASSISTANT_EMBEDDING_PROVIDER:ollama}
+    gemini-model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-001}
+  ollama:
+    tunnel-secret: ${OLLAMA_TUNNEL_SECRET:}
