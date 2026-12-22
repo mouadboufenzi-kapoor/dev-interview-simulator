@@ -535,6 +535,14 @@
   filter: drop-shadow(3px 3px 0 var(--color-accent));
 }
 
+.labobo-header-avatar {
+  filter:
+    drop-shadow(0 0 1px var(--color-card))
+    drop-shadow(0 0 1px var(--color-card))
+    drop-shadow(0 0 2px var(--color-card))
+    drop-shadow(2px 2px 0 var(--color-accent));
+}
+
 .labobo-pupils {
   transition: transform 180ms ease-out;
 }

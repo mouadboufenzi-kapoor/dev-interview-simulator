@@ -193,13 +193,11 @@ export const AssistantWidget = () => {
               }
             }
           }}
-          className="assistant-panel fixed bottom-[138px] left-4 right-4 z-40 flex max-h-[70vh] flex-col overflow-hidden rounded-[8px] border-2 border-border bg-card shadow-[6px_6px_0_var(--color-accent)] md:bottom-[102px] md:left-auto md:right-8 md:max-h-[560px] md:w-[360px]"
+          className="assistant-panel fixed bottom-[138px] left-4 right-4 z-40 flex h-[70vh] max-h-[70vh] flex-col overflow-hidden rounded-[8px] border-2 border-border bg-card shadow-[6px_6px_0_var(--color-accent)] md:bottom-[102px] md:left-auto md:right-8 md:h-auto md:max-h-[560px] md:w-[360px]"
         >
           <div className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-border bg-nav px-3.5 py-2 text-nav-text md:px-4 md:py-2.5">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-border bg-card">
-                <LaboboAvatar size={30} />
-              </span>
+              <LaboboAvatar size={40} className="labobo-header-avatar shrink-0" />
               <div className="min-w-0 leading-tight">
                 <h2 className="text-[14px] font-bold md:text-[15px]">Coach Labobo</h2>
                 <p className="flex items-center gap-1.5 text-[11px] font-medium opacity-80">
