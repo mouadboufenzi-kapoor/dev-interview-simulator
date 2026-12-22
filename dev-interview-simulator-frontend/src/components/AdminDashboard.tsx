@@ -11,8 +11,9 @@ import { AdminGeneration } from './AdminGeneration';
 import { AdminCoveragePanel } from './AdminCoveragePanel';
 import { AdminUsersPanel } from './AdminUsersPanel';
 import { AdminCategoriesPanel } from './AdminCategoriesPanel';
+import { AdminAssistantPanel } from './AdminAssistantPanel';
 
-type Tab = 'stats' | 'simulations' | 'users' | 'coverage' | 'content' | 'categories' | 'profiles' | 'generation';
+type Tab = 'stats' | 'simulations' | 'users' | 'coverage' | 'content' | 'categories' | 'profiles' | 'generation' | 'assistant';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'stats', label: 'Statistiques' },
@@ -23,6 +24,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'categories', label: 'Catégories' },
   { id: 'profiles', label: 'Profils' },
   { id: 'generation', label: 'Génération' },
+  { id: 'assistant', label: 'Labobo' },
 ];
 
 export const AdminDashboard = () => {
@@ -95,6 +97,8 @@ export const AdminDashboard = () => {
         <AdminProfilePanel />
       ) : tab === 'generation' ? (
         <AdminGeneration />
+      ) : tab === 'assistant' ? (
+        <AdminAssistantPanel />
       ) : (
         <AdminChallengesContent onEdit={setEditingId} />
       )}

@@ -48,14 +48,14 @@ public class AssistantReplyGuard {
             "faire", "fait", "être", "etre", "avoir", "aux", "se", "leur", "leurs", "lui",
             "moi", "toi", "ici", "ceci", "cela", "celui", "celle", "donc", "alors", "bien");
 
-    public String clean(String rawReply) {
+    public GuardedReply clean(String rawReply) {
         if (rawReply == null) {
-            return "";
+            return new GuardedReply("", GuardStatus.PASSED);
         }
         String reply = THINK_BLOCK.matcher(rawReply).replaceAll("");
         if (reply.contains("```")) {
             log.info("Assistant reply replaced by guard: code block");
-            return CODE_BLOCK_REFUSAL;
+            return new GuardedReply(CODE_BLOCK_REFUSAL, GuardStatus.CODE);
         }
         reply = BOLD_ASTERISKS.matcher(reply).replaceAll("$1");
         reply = BOLD_UNDERSCORES.matcher(reply).replaceAll("$1");
@@ -65,14 +65,23 @@ public class AssistantReplyGuard {
         return enforceFrench(reply.strip());
     }
 
-    private String enforceFrench(String reply) {
+    private GuardedReply enforceFrench(String reply) {
         int englishWords = countStopWords(reply, ENGLISH_STOP_WORDS);
         int frenchWords = countStopWords(reply, FRENCH_STOP_WORDS);
         if (englishWords >= MIN_ENGLISH_WORDS && englishWords > frenchWords) {
             log.info("Assistant reply replaced by guard: english language");
-            return FRENCH_ONLY_REFUSAL;
+            return new GuardedReply(FRENCH_ONLY_REFUSAL, GuardStatus.LANGUAGE);
         }
-        return reply;
+        return new GuardedReply(reply, GuardStatus.PASSED);
+    }
+
+    public enum GuardStatus {
+        PASSED,
+        CODE,
+        LANGUAGE
+    }
+
+    public record GuardedReply(String text, GuardStatus status) {
     }
 
     private int countStopWords(String text, Set<String> stopWords) {

@@ -35,7 +35,7 @@ class AssistantChatGatewayTest {
         FakeStep first = FakeStep.success(ChatProvider.GROQ, "groq:model-a", "Réponse");
         FakeStep second = FakeStep.success(ChatProvider.OLLAMA, "ollama", "Autre");
 
-        String reply = gateway(List.of(first, second), new MutableClock()).chat("system", List.of(), "Bonjour");
+        String reply = gateway(List.of(first, second), new MutableClock()).chat("system", List.of(), "Bonjour").reply();
 
         assertEquals("Réponse", reply);
         assertEquals(1, first.calls.get());
@@ -50,16 +50,16 @@ class AssistantChatGatewayTest {
         MutableClock clock = new MutableClock();
         AssistantChatGateway gateway = gateway(List.of(first, second), clock);
 
-        assertEquals("Secours", gateway.chat("system", List.of(), "q1"));
+        assertEquals("Secours", gateway.chat("system", List.of(), "q1").reply());
         assertEquals(1, first.calls.get());
 
         clock.advance(Duration.ofSeconds(4));
-        assertEquals("Secours", gateway.chat("system", List.of(), "q2"));
+        assertEquals("Secours", gateway.chat("system", List.of(), "q2").reply());
         assertEquals(1, first.calls.get());
 
         first.failureSupplier = null;
         clock.advance(Duration.ofSeconds(2));
-        assertEquals("Réponse", gateway.chat("system", List.of(), "q3"));
+        assertEquals("Réponse", gateway.chat("system", List.of(), "q3").reply());
         assertEquals(2, first.calls.get());
     }
 
@@ -69,7 +69,7 @@ class AssistantChatGatewayTest {
                 () -> new HttpServerErrorException(HttpStatus.INTERNAL_SERVER_ERROR));
         FakeStep second = FakeStep.success(ChatProvider.GEMINI, "gemini:model", "Réponse Gemini");
 
-        String reply = gateway(List.of(first, second), new MutableClock()).chat("system", List.of(), "Bonjour");
+        String reply = gateway(List.of(first, second), new MutableClock()).chat("system", List.of(), "Bonjour").reply();
 
         assertEquals("Réponse Gemini", reply);
         assertEquals(1, first.calls.get());
@@ -82,7 +82,7 @@ class AssistantChatGatewayTest {
                 () -> new ResourceAccessException("Read timed out", new SocketTimeoutException("timeout")));
         FakeStep second = FakeStep.success(ChatProvider.GEMINI, "gemini:model", "Réponse Gemini");
 
-        String reply = gateway(List.of(first, second), new MutableClock()).chat("system", List.of(), "Bonjour");
+        String reply = gateway(List.of(first, second), new MutableClock()).chat("system", List.of(), "Bonjour").reply();
 
         assertEquals("Réponse Gemini", reply);
         assertEquals(1, first.calls.get());
@@ -96,7 +96,7 @@ class AssistantChatGatewayTest {
                         HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8));
         FakeStep second = FakeStep.success(ChatProvider.OLLAMA, "ollama", "Secours");
 
-        String reply = gateway(List.of(first, second), new MutableClock()).chat("system", List.of(), "Bonjour");
+        String reply = gateway(List.of(first, second), new MutableClock()).chat("system", List.of(), "Bonjour").reply();
 
         assertEquals("Secours", reply);
         assertEquals(1, first.calls.get());
@@ -111,7 +111,7 @@ class AssistantChatGatewayTest {
                 () -> new ResourceAccessException("Connection refused"));
 
         ApiException exception = assertThrows(ApiException.class,
-                () -> gateway(List.of(first, second), new MutableClock()).chat("system", List.of(), "Bonjour"));
+                () -> gateway(List.of(first, second), new MutableClock()).chat("system", List.of(), "Bonjour").reply());
 
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, exception.getStatus());
         assertEquals(AssistantChatGateway.UNAVAILABLE_MESSAGE, exception.getMessage());
@@ -130,7 +130,7 @@ class AssistantChatGatewayTest {
                 new MutableClock());
 
         ApiException exception = assertThrows(ApiException.class,
-                () -> gateway.chat("system", List.of(), "Bonjour"));
+                () -> gateway.chat("system", List.of(), "Bonjour").reply());
 
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, exception.getStatus());
         assertEquals(AssistantChatGateway.BUSY_MESSAGE, exception.getMessage());
@@ -146,10 +146,10 @@ class AssistantChatGatewayTest {
         FakeStep fallback = FakeStep.success(ChatProvider.OLLAMA, "ollama", "Secours");
         AssistantChatGateway gateway = gateway(List.of(first, second, third, fallback), new MutableClock());
 
-        assertEquals("Réponse 1", gateway.chat("system", List.of(), "q1"));
-        assertEquals("Réponse 2", gateway.chat("system", List.of(), "q2"));
-        assertEquals("Réponse 3", gateway.chat("system", List.of(), "q3"));
-        assertEquals("Réponse 1", gateway.chat("system", List.of(), "q4"));
+        assertEquals("Réponse 1", gateway.chat("system", List.of(), "q1").reply());
+        assertEquals("Réponse 2", gateway.chat("system", List.of(), "q2").reply());
+        assertEquals("Réponse 3", gateway.chat("system", List.of(), "q3").reply());
+        assertEquals("Réponse 1", gateway.chat("system", List.of(), "q4").reply());
         assertEquals(2, first.calls.get());
         assertEquals(1, second.calls.get());
         assertEquals(1, third.calls.get());
@@ -164,17 +164,17 @@ class AssistantChatGatewayTest {
         MutableClock clock = new MutableClock();
         AssistantChatGateway gateway = gateway(List.of(first, second), clock);
 
-        assertEquals("Réponse 2", gateway.chat("system", List.of(), "q1"));
+        assertEquals("Réponse 2", gateway.chat("system", List.of(), "q1").reply());
         assertEquals(1, first.calls.get());
         assertEquals(1, second.calls.get());
 
-        assertEquals("Réponse 2", gateway.chat("system", List.of(), "q2"));
+        assertEquals("Réponse 2", gateway.chat("system", List.of(), "q2").reply());
         assertEquals(1, first.calls.get());
         assertEquals(2, second.calls.get());
 
         first.failureSupplier = null;
         clock.advance(Duration.ofSeconds(5));
-        assertEquals("Réponse 1", gateway.chat("system", List.of(), "q3"));
+        assertEquals("Réponse 1", gateway.chat("system", List.of(), "q3").reply());
         assertEquals(2, first.calls.get());
     }
 
@@ -187,11 +187,36 @@ class AssistantChatGatewayTest {
         FakeStep fallback = FakeStep.success(ChatProvider.OLLAMA, "ollama", "Secours");
         AssistantChatGateway gateway = gateway(List.of(first, second, fallback), new MutableClock());
 
-        assertEquals("Secours", gateway.chat("system", List.of(), "q1"));
-        assertEquals("Secours", gateway.chat("system", List.of(), "q2"));
+        assertEquals("Secours", gateway.chat("system", List.of(), "q1").reply());
+        assertEquals("Secours", gateway.chat("system", List.of(), "q2").reply());
         assertEquals(1, first.calls.get());
         assertEquals(1, second.calls.get());
         assertEquals(2, fallback.calls.get());
+    }
+
+    @Test
+    void resultReportsRotatedGroupAndCountsOnlySkippedGroups() {
+        FakeStep keyOne = FakeStep.successInGroup(ChatProvider.GROQ, "groq:model#1", "groq:model", "Réponse 1");
+        FakeStep keyTwo = FakeStep.successInGroup(ChatProvider.GROQ, "groq:model#2", "groq:model", "Réponse 2");
+        FakeStep fallback = FakeStep.success(ChatProvider.OLLAMA, "ollama", "Secours");
+        AssistantChatGateway gateway = gateway(List.of(keyOne, keyTwo, fallback), new MutableClock());
+
+        ChatResult first = gateway.chat("system", List.of(), "q1");
+
+        assertEquals("Réponse 1", first.reply());
+        assertEquals("groq:model", first.step());
+        assertEquals(0, first.fallbackCount());
+
+        FakeStep failingKeyOne = FakeStep.failingInGroup(ChatProvider.GROQ, "groq:model#1", "groq:model",
+                () -> new HttpServerErrorException(HttpStatus.INTERNAL_SERVER_ERROR));
+        FakeStep failingKeyTwo = FakeStep.failingInGroup(ChatProvider.GROQ, "groq:model#2", "groq:model",
+                () -> new HttpServerErrorException(HttpStatus.INTERNAL_SERVER_ERROR));
+        ChatResult fallbackResult = gateway(List.of(failingKeyOne, failingKeyTwo, fallback), new MutableClock())
+                .chat("system", List.of(), "q1");
+
+        assertEquals("Secours", fallbackResult.reply());
+        assertEquals("ollama", fallbackResult.step());
+        assertEquals(1, fallbackResult.fallbackCount());
     }
 
     private static AssistantChatGateway gateway(List<ChatStep> steps, Clock clock) {

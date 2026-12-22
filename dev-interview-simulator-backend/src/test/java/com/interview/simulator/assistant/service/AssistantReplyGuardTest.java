@@ -10,43 +10,52 @@ class AssistantReplyGuardTest {
 
     @Test
     void removesThinkBlock() {
-        String reply = guard.clean("<think>internal reasoning</think>\nVoici la réponse.");
+        AssistantReplyGuard.GuardedReply reply =
+                guard.clean("<think>internal reasoning</think>\nVoici la réponse.");
 
-        assertEquals("Voici la réponse.", reply);
+        assertEquals("Voici la réponse.", reply.text());
+        assertEquals(AssistantReplyGuard.GuardStatus.PASSED, reply.status());
     }
 
     @Test
     void replacesCodeBlockWithStandardRefusal() {
-        String reply = guard.clean("Voici un exemple :\n```python\ndef trier(liste):\n    return sorted(liste)\n```");
+        AssistantReplyGuard.GuardedReply reply =
+                guard.clean("Voici un exemple :\n```python\ndef trier(liste):\n    return sorted(liste)\n```");
 
-        assertEquals(AssistantReplyGuard.CODE_BLOCK_REFUSAL, reply);
+        assertEquals(AssistantReplyGuard.CODE_BLOCK_REFUSAL, reply.text());
+        assertEquals(AssistantReplyGuard.GuardStatus.CODE, reply.status());
     }
 
     @Test
     void removesBoldAndHeadingsAndBullets() {
-        String reply = guard.clean("## Fonctionnalités\n- **Gratuit** : le test est __rapide__.\n* Utilise `React`.");
+        AssistantReplyGuard.GuardedReply reply =
+                guard.clean("## Fonctionnalités\n- **Gratuit** : le test est __rapide__.\n* Utilise `React`.");
 
-        assertEquals("Fonctionnalités\nGratuit : le test est rapide.\nUtilise React.", reply);
+        assertEquals("Fonctionnalités\nGratuit : le test est rapide.\nUtilise React.", reply.text());
     }
 
     @Test
     void keepsNormalTextUnchanged() {
-        String reply = guard.clean("InterviewLab propose six profils pour t'entraîner.");
+        AssistantReplyGuard.GuardedReply reply =
+                guard.clean("InterviewLab propose six profils pour t'entraîner.");
 
-        assertEquals("InterviewLab propose six profils pour t'entraîner.", reply);
+        assertEquals("InterviewLab propose six profils pour t'entraîner.", reply.text());
+        assertEquals(AssistantReplyGuard.GuardStatus.PASSED, reply.status());
     }
 
     @Test
     void replacesEnglishReplyWithFrenchOnlyRefusal() {
-        String reply = guard.clean("The assistant is not available right now. Please try again later.");
+        AssistantReplyGuard.GuardedReply reply =
+                guard.clean("The assistant is not available right now. Please try again later.");
 
-        assertEquals(AssistantReplyGuard.FRENCH_ONLY_REFUSAL, reply);
+        assertEquals(AssistantReplyGuard.FRENCH_ONLY_REFUSAL, reply.text());
+        assertEquals(AssistantReplyGuard.GuardStatus.LANGUAGE, reply.status());
     }
 
     @Test
     void keepsFrenchReplyWithTechnicalEnglishWords() {
         String original = "InterviewLab propose six profils avec Spring Boot, Docker et React pour t'entraîner.";
 
-        assertEquals(original, guard.clean(original));
+        assertEquals(original, guard.clean(original).text());
     }
 }

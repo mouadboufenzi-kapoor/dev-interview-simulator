@@ -52,9 +52,10 @@ public class AssistantChatGateway {
         this.clock = clock;
     }
 
-    public String chat(String systemPrompt, List<Message> history, String userMessage) {
+    public ChatResult chat(String systemPrompt, List<Message> history, String userMessage) {
         List<String> reasons = new ArrayList<>();
-        for (StepGroup group : groups) {
+        for (int groupIndex = 0; groupIndex < groups.size(); groupIndex++) {
+            StepGroup group = groups.get(groupIndex);
             int start = group.nextStart();
             for (int offset = 0; offset < group.size(); offset++) {
                 StepState state = group.stateAt(start + offset);
@@ -73,7 +74,7 @@ public class AssistantChatGateway {
                     String reply = state.step().call(systemPrompt, history, userMessage);
                     log.info("Assistant chat : étape {} utilisée en {} ms{}", label,
                             elapsedMillis(startNanos), formatReasons(reasons));
-                    return reply;
+                    return new ChatResult(reply, group.label(), groupIndex);
                 } catch (RuntimeException exception) {
                     reasons.add(state.label() + " : " + handleFailure(state, exception));
                 } finally {
@@ -218,6 +219,10 @@ public class AssistantChatGateway {
 
         boolean matches(String candidate) {
             return rotationGroup.equals(candidate);
+        }
+
+        String label() {
+            return rotationGroup;
         }
 
         int size() {

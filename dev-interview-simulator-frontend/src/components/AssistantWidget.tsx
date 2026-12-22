@@ -7,10 +7,12 @@ import { AssistantQuickReplies } from './AssistantQuickReplies';
 import { LaboboAvatar } from './LaboboAvatar';
 import { LABOBO_OPEN_EVENT } from '../utils/laboboIntro';
 import { useLaboboGaze } from '../hooks/useLaboboGaze';
+import { trackEvent } from '../api/events';
 
 type FaqState = 'hidden' | 'visible' | 'leaving';
 
 const CHIP_LEAVE_FALLBACK_MS = 200;
+const PANEL_LEAVE_FALLBACK_MS = 260;
 const MAX_MESSAGE_LENGTH = 300;
 const LENGTH_WARNING_THRESHOLD = 240;
 
@@ -35,18 +37,31 @@ const messageBubbleClass = (message: AssistantMessage): string => {
 
 export const AssistantWidget = () => {
   const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const closingTimerRef = useRef<number | null>(null);
   const [faqState, setFaqState] = useState<FaqState>('hidden');
   const [dismissedFallbackId, setDismissedFallbackId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const { messages, pending, send, answerLocally, reset } = useAssistantChat();
   const bubbleRef = useRef<HTMLButtonElement | null>(null);
+  const wasOpenRef = useRef(false);
   const gaze = useLaboboGaze(bubbleRef, !open);
 
   useEffect(() => {
-    const openFromOutside = () => setOpen(true);
+    const openFromOutside = () => {
+      if (closingTimerRef.current !== null) window.clearTimeout(closingTimerRef.current);
+      closingTimerRef.current = null;
+      setClosing(false);
+      setOpen(true);
+    };
     window.addEventListener(LABOBO_OPEN_EVENT, openFromOutside);
     return () => window.removeEventListener(LABOBO_OPEN_EVENT, openFromOutside);
   }, []);
+
+  useEffect(() => {
+    if (open && !wasOpenRef.current) trackEvent('assistant_opened');
+    wasOpenRef.current = open;
+  }, [open]);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const messagesRef = useRef<HTMLDivElement | null>(null);
   const faqButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -111,9 +126,23 @@ export const AssistantWidget = () => {
     setFaqState('visible');
   };
 
+  const finishClosing = () => {
+    if (closingTimerRef.current !== null) window.clearTimeout(closingTimerRef.current);
+    closingTimerRef.current = null;
+    setClosing(false);
+  };
+
   const closePanel = () => {
+    if (!open) return;
     setOpen(false);
+    setClosing(true);
+    closingTimerRef.current = window.setTimeout(finishClosing, PANEL_LEAVE_FALLBACK_MS);
     bubbleRef.current?.focus({ preventScroll: true });
+  };
+
+  const openPanel = () => {
+    finishClosing();
+    setOpen(true);
   };
 
   const closeFaq = () => {
@@ -135,6 +164,7 @@ export const AssistantWidget = () => {
   };
 
   const handleQuickReply = (reply: AssistantReply) => {
+    trackEvent('assistant_quick_reply_clicked', { metadata: { replyId: reply.id } });
     answerLocally(reply.question, reply.answer);
     hideFaq();
   };
@@ -162,7 +192,7 @@ export const AssistantWidget = () => {
       <button
         ref={bubbleRef}
         type="button"
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => (open ? closePanel() : openPanel())}
         aria-label="Ouvrir Coach Labobo, l'assistant InterviewLab"
         aria-expanded={open}
         className="assistant-bubble fixed bottom-[68px] -right-3 z-40 flex h-[64px] w-[64px] items-center justify-center motion-reduce:animate-none md:right-8 md:animate-none"
@@ -170,14 +200,14 @@ export const AssistantWidget = () => {
         <LaboboAvatar size={64} gaze={gaze} className="labobo-launcher" />
       </button>
 
-      {open && (
+      {(open || closing) && (
         <div
           aria-hidden="true"
-          className="assistant-backdrop pointer-events-none fixed inset-0 z-[35] bg-black/5 backdrop-blur-[2px] md:hidden"
+          className={`assistant-backdrop${closing ? ' assistant-backdrop-leaving' : ''} pointer-events-none fixed inset-0 z-[35] bg-black/5 backdrop-blur-[2px] md:hidden`}
         />
       )}
 
-      {open && (
+      {(open || closing) && (
         <div
           ref={panelRef}
           role="dialog"
@@ -193,7 +223,10 @@ export const AssistantWidget = () => {
               }
             }
           }}
-          className="assistant-panel fixed bottom-[138px] left-4 right-4 z-40 flex h-[70vh] max-h-[70vh] flex-col overflow-hidden rounded-[8px] border-2 border-border bg-card shadow-[6px_6px_0_var(--color-accent)] md:bottom-[102px] md:left-auto md:right-8 md:h-auto md:max-h-[560px] md:w-[360px]"
+          onAnimationEnd={(event) => {
+            if (closing && event.target === event.currentTarget) finishClosing();
+          }}
+          className={`assistant-panel${closing ? ' assistant-panel-leaving pointer-events-none' : ''} fixed bottom-[138px] left-4 right-4 z-40 flex h-[70vh] max-h-[70vh] flex-col overflow-hidden rounded-[8px] border-2 border-border bg-card shadow-[6px_6px_0_var(--color-accent)] md:bottom-[102px] md:left-auto md:right-8 md:h-auto md:max-h-[560px] md:w-[360px]`}
         >
           <div className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-border bg-nav px-3.5 py-2 text-nav-text md:px-4 md:py-2.5">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -312,7 +345,7 @@ export const AssistantWidget = () => {
             </div>
           </form>
           <p
-            className={`shrink-0 truncate px-3 pb-2 text-center text-[10.5px] ${draft.length >= MAX_MESSAGE_LENGTH ? 'text-accent' : 'text-muted'}`}
+            className={`shrink-0 truncate pb-2 pr-3 text-left text-[10.5px] ${messages.length > 0 ? 'pl-[61px]' : 'pl-[25px]'} ${draft.length >= MAX_MESSAGE_LENGTH ? 'text-accent' : 'text-muted'}`}
             aria-live="polite"
           >
             {draft.length >= LENGTH_WARNING_THRESHOLD

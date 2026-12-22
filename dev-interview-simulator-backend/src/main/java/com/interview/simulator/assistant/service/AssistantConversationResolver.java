@@ -22,7 +22,7 @@ public class AssistantConversationResolver {
 
     public Conversation resolve(String requestedConversationId) {
         if (requestedConversationId == null) {
-            return new Conversation(newConversationId(), List.of());
+            return new Conversation(newConversationId(), List.of(), true);
         }
         UUID parsedConversationId = parseCanonicalUuid(requestedConversationId);
         if (parsedConversationId == null) {
@@ -31,9 +31,9 @@ public class AssistantConversationResolver {
         String conversationId = parsedConversationId.toString();
         List<Message> history = chatMemory.get(conversationId);
         if (history.isEmpty()) {
-            return new Conversation(newConversationId(), List.of());
+            return new Conversation(newConversationId(), List.of(), true);
         }
-        return new Conversation(conversationId, List.copyOf(history));
+        return new Conversation(conversationId, List.copyOf(history), false);
     }
 
     private String newConversationId() {
@@ -49,6 +49,6 @@ public class AssistantConversationResolver {
         }
     }
 
-    public record Conversation(String id, List<Message> history) {
+    public record Conversation(String id, List<Message> history, boolean newConversation) {
     }
 }

@@ -681,6 +681,7 @@ export default function App() {
   };
 
   const talkToLabobo = () => {
+    trackEvent('assistant_intro_talk_clicked');
     closeLaboboIntro();
     window.dispatchEvent(new Event(LABOBO_OPEN_EVENT));
   };
