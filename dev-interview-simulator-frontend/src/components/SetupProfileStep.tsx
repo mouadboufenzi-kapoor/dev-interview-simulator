@@ -11,7 +11,7 @@ import { FALLBACK_PROFILE, type ActiveProfile } from '../api/activeProfile';
 
 export const COMMERCIAL_STATS: readonly StatItem[] = [
   { value: 13000, suffix: '+', label: 'Questions' },
-  { value: 100, suffix: '+', label: 'Utilisateurs' },
+  { value: 150, suffix: '+', label: 'Utilisateurs' },
   { value: 6, label: 'Profils IT' },
 ];
 
