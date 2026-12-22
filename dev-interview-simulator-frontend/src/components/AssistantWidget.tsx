@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CircleHelp, MessageCircle, RotateCcw, Send, X } from 'lucide-react';
+import { CircleHelp, RotateCcw, Send, X } from 'lucide-react';
 import { ASSISTANT_REPLIES, ASSISTANT_WELCOME, type AssistantReply } from '../content/landing';
 import { useAssistantChat, type AssistantMessage } from '../hooks/useAssistantChat';
 import { AssistantQuickReplies } from './AssistantQuickReplies';
+import { LaboboAvatar } from './LaboboAvatar';
+import { useLaboboGaze } from '../hooks/useLaboboGaze';
 
 type FaqState = 'hidden' | 'visible' | 'leaving';
 
 const CHIP_LEAVE_FALLBACK_MS = 200;
+const MAX_MESSAGE_LENGTH = 300;
+const LENGTH_WARNING_THRESHOLD = 240;
 
 const TYPING_DOT_DELAYS = [
   '[animation-delay:0ms]',
@@ -35,6 +39,7 @@ export const AssistantWidget = () => {
   const [draft, setDraft] = useState('');
   const { messages, pending, send, answerLocally, reset } = useAssistantChat();
   const bubbleRef = useRef<HTMLButtonElement | null>(null);
+  const gaze = useLaboboGaze(bubbleRef, !open);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const messagesRef = useRef<HTMLDivElement | null>(null);
   const faqButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -151,20 +156,11 @@ export const AssistantWidget = () => {
         ref={bubbleRef}
         type="button"
         onClick={() => setOpen((current) => !current)}
-        aria-label="Ouvrir l'assistant"
+        aria-label="Ouvrir Coach Labobo, l'assistant InterviewLab"
         aria-expanded={open}
-        className="assistant-bubble fixed bottom-[68px] -right-5 z-40 flex h-[58px] w-[58px] items-center justify-center rounded-full border-2 border-border bg-brand text-card shadow-[3px_3px_0_var(--color-accent)] motion-reduce:animate-none md:right-8 md:animate-none"
+        className="assistant-bubble fixed bottom-[68px] -right-3 z-40 flex h-[64px] w-[64px] items-center justify-center motion-reduce:animate-none md:right-8 md:animate-none"
       >
-        <MessageCircle
-          size={26}
-          strokeWidth={2}
-          aria-hidden="true"
-          className="-translate-x-1 md:translate-x-0"
-        />
-        <span
-          aria-hidden="true"
-          className="absolute right-[24px] top-1.5 h-[12px] w-[12px] rounded-full border-2 border-card bg-accent md:right-1 md:top-1 md:h-[14px] md:w-[14px]"
-        />
+        <LaboboAvatar size={64} gaze={gaze} className="labobo-launcher" />
       </button>
 
       {open && (
@@ -178,7 +174,7 @@ export const AssistantWidget = () => {
         <div
           ref={panelRef}
           role="dialog"
-          aria-label="Assistant InterviewLab"
+          aria-label="Labobo, l'assistant InterviewLab"
           tabIndex={-1}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
@@ -193,7 +189,18 @@ export const AssistantWidget = () => {
           className="assistant-panel fixed bottom-[138px] left-4 right-4 z-40 flex max-h-[70vh] flex-col overflow-hidden rounded-[8px] border-2 border-border bg-card shadow-[6px_6px_0_var(--color-accent)] md:bottom-[102px] md:left-auto md:right-8 md:max-h-[560px] md:w-[360px]"
         >
           <div className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-border bg-nav px-3.5 py-2 text-nav-text md:px-4 md:py-2.5">
-            <h2 className="text-[14px] font-bold md:text-[16px]">Assistant InterviewLab</h2>
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-border bg-card">
+                <LaboboAvatar size={30} />
+              </span>
+              <div className="min-w-0 leading-tight">
+                <h2 className="text-[14px] font-bold md:text-[15px]">Coach Labobo</h2>
+                <p className="flex items-center gap-1.5 text-[11px] font-medium opacity-80">
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full border border-border bg-success" />
+                  En ligne, prêt à t'aider
+                </p>
+              </div>
+            </div>
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -285,7 +292,7 @@ export const AssistantWidget = () => {
                 onChange={(event) => setDraft(event.target.value)}
                 placeholder="Écris ta question…"
                 aria-label="Écris ta question"
-                maxLength={500}
+                maxLength={MAX_MESSAGE_LENGTH}
                 disabled={pending}
                 className="h-9 min-w-0 flex-1 border-0 bg-transparent px-1.5 text-[14px] text-text placeholder:text-muted focus:outline-none"
               />
@@ -299,8 +306,13 @@ export const AssistantWidget = () => {
               </button>
             </div>
           </form>
-          <p className="shrink-0 px-3 pb-2 text-center text-[10.5px] text-muted">
-            Réponses générées par IA, elles peuvent contenir des erreurs.
+          <p
+            className={`shrink-0 truncate px-3 pb-2 text-center text-[10.5px] ${draft.length >= MAX_MESSAGE_LENGTH ? 'text-accent' : 'text-muted'}`}
+            aria-live="polite"
+          >
+            {draft.length >= LENGTH_WARNING_THRESHOLD
+              ? `${draft.length}/${MAX_MESSAGE_LENGTH} caractères, fais court 😉`
+              : 'Labobo peut se tromper, vérifie les infos importantes.'}
           </p>
         </div>
       )}

@@ -85,7 +85,7 @@ export const DEVELOPER_PROFILE_DESCRIPTION =
   "Java, Spring Boot, API REST : le socle du back-end. Tu peux configurer ton entraînement sur d'autres technos.";
 
 export const ASSISTANT_WELCOME =
-  "Bonjour ! Je suis l'assistant InterviewLab. Pose-moi tes questions sur la plateforme : profils, niveaux, fonctionnement…";
+  "Salut, moi c'est Labobo 👋 Je t'aide à découvrir InterviewLab et à préparer tes entretiens techniques. Profils, niveaux, test de niveau : demande-moi ce que tu veux !";
 
 export const ASSISTANT_REPLIES: readonly AssistantReply[] = [
   {

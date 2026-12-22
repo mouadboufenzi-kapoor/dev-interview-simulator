@@ -509,14 +509,56 @@
 /* Bulle collée au bord droit (mobile) : elle dépasse de temps en temps pour
    signaler sa présence. Neutralisée par prefers-reduced-motion plus bas. */
 @keyframes assistant-nudge {
-  0%, 72%, 100% { transform: translateX(0); }
-  80% { transform: translateX(9px); }
-  88% { transform: translateX(-2px); }
-  94% { transform: translateX(0); }
+  0%, 70%, 100% { transform: translateX(0) rotate(-14deg); }
+  78% { transform: translateX(-10px) rotate(-4deg); }
+  86% { transform: translateX(-10px) rotate(-8deg); }
+  94% { transform: translateX(0) rotate(-14deg); }
 }
 
 .assistant-bubble {
   animation: assistant-nudge 7s ease-in-out infinite;
+  transform: rotate(-14deg);
+}
+
+@media (min-width: 768px) {
+  .assistant-bubble {
+    transform: none;
+    transition: transform 160ms ease-out;
+  }
+
+  .assistant-bubble:hover {
+    transform: translateY(-3px) rotate(-6deg);
+  }
+}
+
+.labobo-launcher {
+  filter: drop-shadow(3px 3px 0 var(--color-accent));
+}
+
+.labobo-pupils {
+  transition: transform 180ms ease-out;
+}
+
+.labobo-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: labobo-blink 4.5s infinite;
+}
+
+@keyframes labobo-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+
+.labobo-antenna {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: labobo-antenna 3.2s ease-in-out infinite;
+}
+
+@keyframes labobo-antenna {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(10deg); }
 }
 
 .assistant-backdrop {
