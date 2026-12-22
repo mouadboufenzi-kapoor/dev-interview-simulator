@@ -5,6 +5,7 @@ import { ASSISTANT_REPLIES, ASSISTANT_WELCOME, type AssistantReply } from '../co
 import { useAssistantChat, type AssistantMessage } from '../hooks/useAssistantChat';
 import { AssistantQuickReplies } from './AssistantQuickReplies';
 import { LaboboAvatar } from './LaboboAvatar';
+import { LABOBO_OPEN_EVENT } from '../utils/laboboIntro';
 import { useLaboboGaze } from '../hooks/useLaboboGaze';
 
 type FaqState = 'hidden' | 'visible' | 'leaving';
@@ -40,6 +41,12 @@ export const AssistantWidget = () => {
   const { messages, pending, send, answerLocally, reset } = useAssistantChat();
   const bubbleRef = useRef<HTMLButtonElement | null>(null);
   const gaze = useLaboboGaze(bubbleRef, !open);
+
+  useEffect(() => {
+    const openFromOutside = () => setOpen(true);
+    window.addEventListener(LABOBO_OPEN_EVENT, openFromOutside);
+    return () => window.removeEventListener(LABOBO_OPEN_EVENT, openFromOutside);
+  }, []);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const messagesRef = useRef<HTMLDivElement | null>(null);
   const faqButtonRef = useRef<HTMLButtonElement | null>(null);
