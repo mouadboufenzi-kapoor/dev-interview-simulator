@@ -9,11 +9,18 @@ public class ChatClientStep implements ChatStep {
 
     private final ChatProvider provider;
     private final String label;
+    private final String rotationGroup;
     private final ChatClient chatClient;
 
     public ChatClientStep(ChatProvider provider, String label, ChatClient chatClient) {
+        this(provider, label, label, chatClient);
+    }
+
+    public ChatClientStep(ChatProvider provider, String label, String rotationGroup,
+                          ChatClient chatClient) {
         this.provider = provider;
         this.label = label;
+        this.rotationGroup = rotationGroup;
         this.chatClient = chatClient;
     }
 
@@ -25,6 +32,11 @@ public class ChatClientStep implements ChatStep {
     @Override
     public String label() {
         return label;
+    }
+
+    @Override
+    public String rotationGroup() {
+        return rotationGroup;
     }
 
     @Override

@@ -3,11 +3,14 @@ package com.interview.simulator.assistant.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 @ConfigurationProperties(prefix = "assistant.chat")
 public class AssistantChatProperties {
 
     private String chain = "ollama";
+    private Groq groq = new Groq();
     private Duration semaphoreWait = Duration.ofSeconds(20);
     private Duration defaultCooldown = Duration.ofSeconds(60);
     private Concurrency concurrency = new Concurrency();
@@ -19,6 +22,14 @@ public class AssistantChatProperties {
 
     public void setChain(String chain) {
         this.chain = chain;
+    }
+
+    public Groq getGroq() {
+        return groq;
+    }
+
+    public void setGroq(Groq groq) {
+        this.groq = groq;
     }
 
     public Duration getSemaphoreWait() {
@@ -51,6 +62,19 @@ public class AssistantChatProperties {
 
     public void setTimeouts(Timeouts timeouts) {
         this.timeouts = timeouts;
+    }
+
+    public static class Groq {
+
+        private List<String> apiKeys = new ArrayList<>();
+
+        public List<String> getApiKeys() {
+            return apiKeys;
+        }
+
+        public void setApiKeys(List<String> apiKeys) {
+            this.apiKeys = apiKeys;
+        }
     }
 
     public static class Concurrency {

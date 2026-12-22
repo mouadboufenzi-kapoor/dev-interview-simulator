@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class AssistantChatGateway {
 
@@ -32,7 +33,7 @@ public class AssistantChatGateway {
     private static final int FORBIDDEN = 403;
     private static final long NANOS_PER_MILLI = 1_000_000L;
 
-    private final List<StepState> steps;
+    private final List<StepGroup> groups;
     private final Map<ChatProvider, Semaphore> semaphores;
     private final Duration semaphoreWait;
     private final Duration defaultCooldown;
@@ -44,7 +45,7 @@ public class AssistantChatGateway {
             Duration semaphoreWait,
             Duration defaultCooldown,
             Clock clock) {
-        this.steps = steps.stream().map(StepState::new).toList();
+        this.groups = groupSteps(steps);
         this.semaphores = semaphores;
         this.semaphoreWait = semaphoreWait;
         this.defaultCooldown = defaultCooldown;
@@ -53,31 +54,50 @@ public class AssistantChatGateway {
 
     public String chat(String systemPrompt, List<Message> history, String userMessage) {
         List<String> reasons = new ArrayList<>();
-        for (StepState state : steps) {
-            String label = state.label();
-            if (state.paused(clock.instant())) {
-                reasons.add(label + " : en pause");
-                continue;
-            }
-            Semaphore semaphore = semaphores.get(state.provider());
-            if (!acquire(semaphore)) {
-                log.warn("Assistant chat : fournisseur {} saturé", state.provider().key());
-                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, BUSY_MESSAGE);
-            }
-            long startNanos = System.nanoTime();
-            try {
-                String reply = state.step().call(systemPrompt, history, userMessage);
-                log.info("Assistant chat : étape {} utilisée en {} ms{}", label,
-                        elapsedMillis(startNanos), formatReasons(reasons));
-                return reply;
-            } catch (RuntimeException exception) {
-                reasons.add(state.label() + " : " + handleFailure(state, exception));
-            } finally {
-                semaphore.release();
+        for (StepGroup group : groups) {
+            int start = group.nextStart();
+            for (int offset = 0; offset < group.size(); offset++) {
+                StepState state = group.stateAt(start + offset);
+                String label = state.label();
+                if (state.paused(clock.instant())) {
+                    reasons.add(label + " : en pause");
+                    continue;
+                }
+                Semaphore semaphore = semaphores.get(state.provider());
+                if (!acquire(semaphore)) {
+                    log.warn("Assistant chat : fournisseur {} saturé", state.provider().key());
+                    throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, BUSY_MESSAGE);
+                }
+                long startNanos = System.nanoTime();
+                try {
+                    String reply = state.step().call(systemPrompt, history, userMessage);
+                    log.info("Assistant chat : étape {} utilisée en {} ms{}", label,
+                            elapsedMillis(startNanos), formatReasons(reasons));
+                    return reply;
+                } catch (RuntimeException exception) {
+                    reasons.add(state.label() + " : " + handleFailure(state, exception));
+                } finally {
+                    semaphore.release();
+                }
             }
         }
         log.warn("Assistant chat : toutes les étapes ont échoué ({})", String.join(" ; ", reasons));
         throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, UNAVAILABLE_MESSAGE);
+    }
+
+    private static List<StepGroup> groupSteps(List<ChatStep> steps) {
+        List<StepGroup> grouped = new ArrayList<>();
+        for (ChatStep step : steps) {
+            StepGroup last = grouped.isEmpty() ? null : grouped.get(grouped.size() - 1);
+            if (last != null && last.matches(step.rotationGroup())) {
+                last.add(new StepState(step));
+                continue;
+            }
+            StepGroup group = new StepGroup(step.rotationGroup());
+            group.add(new StepState(step));
+            grouped.add(group);
+        }
+        return List.copyOf(grouped);
     }
 
     private String handleFailure(StepState state, RuntimeException exception) {
@@ -179,6 +199,37 @@ public class AssistantChatGateway {
 
         static StepError other(String reason) {
             return new StepError(false, false, null, null, reason);
+        }
+    }
+
+    private static final class StepGroup {
+
+        private final String rotationGroup;
+        private final List<StepState> states = new ArrayList<>();
+        private final AtomicInteger cursor = new AtomicInteger();
+
+        StepGroup(String rotationGroup) {
+            this.rotationGroup = rotationGroup;
+        }
+
+        void add(StepState state) {
+            states.add(state);
+        }
+
+        boolean matches(String candidate) {
+            return rotationGroup.equals(candidate);
+        }
+
+        int size() {
+            return states.size();
+        }
+
+        int nextStart() {
+            return Math.floorMod(cursor.getAndIncrement(), states.size());
+        }
+
+        StepState stateAt(int index) {
+            return states.get(index % states.size());
         }
     }
 
