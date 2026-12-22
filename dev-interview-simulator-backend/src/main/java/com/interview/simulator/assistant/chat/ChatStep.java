@@ -10,5 +10,9 @@ public interface ChatStep {
 
     String label();
 
+    default String rotationGroup() {
+        return label();
+    }
+
     String call(String systemPrompt, List<Message> history, String userMessage);
 }

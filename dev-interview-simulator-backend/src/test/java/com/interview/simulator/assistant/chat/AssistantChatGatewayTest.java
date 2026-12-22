@@ -57,7 +57,7 @@ class AssistantChatGatewayTest {
         assertEquals("Secours", gateway.chat("system", List.of(), "q2"));
         assertEquals(1, first.calls.get());
 
-        first.failureSupplier = () -> null;
+        first.failureSupplier = null;
         clock.advance(Duration.ofSeconds(2));
         assertEquals("Réponse", gateway.chat("system", List.of(), "q3"));
         assertEquals(2, first.calls.get());
@@ -138,6 +138,62 @@ class AssistantChatGatewayTest {
         semaphore.release();
     }
 
+    @Test
+    void requestsRotateAcrossStepsOfSameGroupBeforeFallback() {
+        FakeStep first = FakeStep.successInGroup(ChatProvider.GROQ, "groq:model#1", "groq:model", "Réponse 1");
+        FakeStep second = FakeStep.successInGroup(ChatProvider.GROQ, "groq:model#2", "groq:model", "Réponse 2");
+        FakeStep third = FakeStep.successInGroup(ChatProvider.GROQ, "groq:model#3", "groq:model", "Réponse 3");
+        FakeStep fallback = FakeStep.success(ChatProvider.OLLAMA, "ollama", "Secours");
+        AssistantChatGateway gateway = gateway(List.of(first, second, third, fallback), new MutableClock());
+
+        assertEquals("Réponse 1", gateway.chat("system", List.of(), "q1"));
+        assertEquals("Réponse 2", gateway.chat("system", List.of(), "q2"));
+        assertEquals("Réponse 3", gateway.chat("system", List.of(), "q3"));
+        assertEquals("Réponse 1", gateway.chat("system", List.of(), "q4"));
+        assertEquals(2, first.calls.get());
+        assertEquals(1, second.calls.get());
+        assertEquals(1, third.calls.get());
+        assertEquals(0, fallback.calls.get());
+    }
+
+    @Test
+    void rateLimitedKeyIsPausedWhileOtherKeysServe() {
+        FakeStep first = FakeStep.successInGroup(ChatProvider.GROQ, "groq:model#1", "groq:model", "Réponse 1");
+        first.failureSupplier = () -> rateLimited("5");
+        FakeStep second = FakeStep.successInGroup(ChatProvider.GROQ, "groq:model#2", "groq:model", "Réponse 2");
+        MutableClock clock = new MutableClock();
+        AssistantChatGateway gateway = gateway(List.of(first, second), clock);
+
+        assertEquals("Réponse 2", gateway.chat("system", List.of(), "q1"));
+        assertEquals(1, first.calls.get());
+        assertEquals(1, second.calls.get());
+
+        assertEquals("Réponse 2", gateway.chat("system", List.of(), "q2"));
+        assertEquals(1, first.calls.get());
+        assertEquals(2, second.calls.get());
+
+        first.failureSupplier = null;
+        clock.advance(Duration.ofSeconds(5));
+        assertEquals("Réponse 1", gateway.chat("system", List.of(), "q3"));
+        assertEquals(2, first.calls.get());
+    }
+
+    @Test
+    void allKeysOfGroupPausedFallsBackToNextGroup() {
+        FakeStep first = FakeStep.failingInGroup(ChatProvider.GROQ, "groq:model#1", "groq:model",
+                () -> rateLimited("60"));
+        FakeStep second = FakeStep.failingInGroup(ChatProvider.GROQ, "groq:model#2", "groq:model",
+                () -> rateLimited("60"));
+        FakeStep fallback = FakeStep.success(ChatProvider.OLLAMA, "ollama", "Secours");
+        AssistantChatGateway gateway = gateway(List.of(first, second, fallback), new MutableClock());
+
+        assertEquals("Secours", gateway.chat("system", List.of(), "q1"));
+        assertEquals("Secours", gateway.chat("system", List.of(), "q2"));
+        assertEquals(1, first.calls.get());
+        assertEquals(1, second.calls.get());
+        assertEquals(2, fallback.calls.get());
+    }
+
     private static AssistantChatGateway gateway(List<ChatStep> steps, Clock clock) {
         return new AssistantChatGateway(
                 steps,
@@ -161,23 +217,36 @@ class AssistantChatGatewayTest {
 
         private final ChatProvider provider;
         private final String label;
+        private final String rotationGroup;
         private final String reply;
         private java.util.function.Supplier<RuntimeException> failureSupplier;
         private final AtomicInteger calls = new AtomicInteger();
 
-        private FakeStep(ChatProvider provider, String label, String reply) {
+        private FakeStep(ChatProvider provider, String label, String rotationGroup, String reply) {
             this.provider = provider;
             this.label = label;
+            this.rotationGroup = rotationGroup;
             this.reply = reply;
         }
 
         static FakeStep success(ChatProvider provider, String label, String reply) {
-            return new FakeStep(provider, label, reply);
+            return new FakeStep(provider, label, label, reply);
+        }
+
+        static FakeStep successInGroup(ChatProvider provider, String label, String rotationGroup, String reply) {
+            return new FakeStep(provider, label, rotationGroup, reply);
         }
 
         static FakeStep failing(ChatProvider provider, String label,
                                 java.util.function.Supplier<RuntimeException> failureSupplier) {
-            FakeStep step = new FakeStep(provider, label, null);
+            FakeStep step = new FakeStep(provider, label, label, null);
+            step.failureSupplier = failureSupplier;
+            return step;
+        }
+
+        static FakeStep failingInGroup(ChatProvider provider, String label, String rotationGroup,
+                                       java.util.function.Supplier<RuntimeException> failureSupplier) {
+            FakeStep step = new FakeStep(provider, label, rotationGroup, null);
             step.failureSupplier = failureSupplier;
             return step;
         }
@@ -190,6 +259,11 @@ class AssistantChatGatewayTest {
         @Override
         public String label() {
             return label;
+        }
+
+        @Override
+        public String rotationGroup() {
+            return rotationGroup;
         }
 
         @Override

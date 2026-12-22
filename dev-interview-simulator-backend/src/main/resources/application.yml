@@ -156,6 +156,14 @@ assistant:
     similarity-threshold: ${ASSISTANT_RAG_SIMILARITY_THRESHOLD:0.55}
   chat:
     chain: ${ASSISTANT_CHAT_CHAIN:ollama}
+    groq:
+      api-keys:
+        - "${GROQ_API_KEY_1:}"
+        - "${GROQ_API_KEY_2:}"
+        - "${GROQ_API_KEY_3:}"
+        - "${GROQ_API_KEY_4:}"
+        - "${GROQ_API_KEY_5:}"
+        - "${GROQ_API_KEY:}"
     semaphore-wait: ${ASSISTANT_CHAT_SEMAPHORE_WAIT:PT20S}
     default-cooldown: ${ASSISTANT_CHAT_DEFAULT_COOLDOWN:PT60S}
     concurrency:

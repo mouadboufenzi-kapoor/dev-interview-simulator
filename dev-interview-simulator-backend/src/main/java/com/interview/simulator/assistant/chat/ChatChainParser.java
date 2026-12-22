@@ -14,7 +14,7 @@ public final class ChatChainParser {
     private ChatChainParser() {
     }
 
-    public static List<ChatChainStepSpec> parse(String chain, String groqApiKey, String geminiApiKey) {
+    public static List<ChatChainStepSpec> parse(String chain, List<String> groqApiKeys, String geminiApiKey) {
         if (chain == null || chain.isBlank()) {
             throw new IllegalStateException(
                     "ASSISTANT_CHAT_CHAIN est vide : indique au moins une étape (ollama par défaut).");
@@ -25,12 +25,12 @@ public final class ChatChainParser {
             if (token.isEmpty()) {
                 throw new IllegalStateException("Étape vide dans ASSISTANT_CHAT_CHAIN : " + chain + ".");
             }
-            steps.add(parseStep(token, groqApiKey, geminiApiKey));
+            steps.add(parseStep(token, groqApiKeys, geminiApiKey));
         }
         return List.copyOf(steps);
     }
 
-    private static ChatChainStepSpec parseStep(String token, String groqApiKey, String geminiApiKey) {
+    private static ChatChainStepSpec parseStep(String token, List<String> groqApiKeys, String geminiApiKey) {
         int separator = token.indexOf(SEPARATOR);
         String providerKey = separator < 0 ? token : token.substring(0, separator);
         String model = separator < 0 ? null : token.substring(separator + 1).trim();
@@ -42,7 +42,7 @@ public final class ChatChainParser {
         }
         if (GROQ.equals(providerKey)) {
             requireModel(model, token);
-            requireKey(groqApiKey, token, "GROQ_API_KEY");
+            requireGroqKey(groqApiKeys, token);
             return new ChatChainStepSpec(ChatProvider.GROQ, model);
         }
         if (GEMINI.equals(providerKey)) {
@@ -64,6 +64,15 @@ public final class ChatChainParser {
         if (apiKey == null || apiKey.isBlank()) {
             throw new IllegalStateException("Clé API manquante pour l'étape " + token
                     + " : définis la variable " + envName + ".");
+        }
+    }
+
+    private static void requireGroqKey(List<String> apiKeys, String token) {
+        boolean present = apiKeys != null
+                && apiKeys.stream().anyMatch(key -> key != null && !key.isBlank());
+        if (!present) {
+            throw new IllegalStateException("Clé API manquante pour l'étape " + token
+                    + " : définis GROQ_API_KEY_1 à GROQ_API_KEY_5 (ou GROQ_API_KEY).");
         }
     }
 

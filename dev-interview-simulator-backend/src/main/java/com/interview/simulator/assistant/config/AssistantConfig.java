@@ -38,6 +38,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -115,7 +116,6 @@ public class AssistantConfig {
     @Bean
     public AssistantChatGateway assistantChatGateway(
             AssistantChatProperties properties,
-            @Value("${app.generation.groq.api-key:}") String groqApiKey,
             @Value("${app.generation.gemini.api-key:}") String geminiApiKey,
             @Value("${spring.ai.ollama.base-url:http://localhost:11434}") String ollamaBaseUrl,
             @Value("${assistant.ollama.tunnel-secret:}") String tunnelSecret,
@@ -125,18 +125,32 @@ public class AssistantConfig {
             @Value("${spring.ai.ollama.chat.options.num-ctx:4096}") int numCtx,
             @Value("${spring.ai.ollama.chat.options.keep-alive:30m}") String keepAlive,
             RestClient.Builder restClientBuilder) {
-        List<ChatChainStepSpec> specs = ChatChainParser.parse(properties.getChain(), groqApiKey, geminiApiKey);
+        List<String> groqApiKeys = groqApiKeys(properties.getGroq().getApiKeys());
+        List<ChatChainStepSpec> specs = ChatChainParser.parse(properties.getChain(), groqApiKeys, geminiApiKey);
         Map<ChatProvider, Semaphore> semaphores = semaphores(properties.getConcurrency());
-        List<ChatStep> steps = buildSteps(specs, properties.getTimeouts(), groqApiKey, geminiApiKey,
+        List<ChatStep> steps = buildSteps(specs, properties.getTimeouts(), groqApiKeys, geminiApiKey,
                 ollamaBaseUrl, tunnelSecret, restClientBuilder, temperature, maxTokens, numCtx, keepAlive, ollamaModel);
         return new AssistantChatGateway(steps, semaphores, properties.getSemaphoreWait(),
                 properties.getDefaultCooldown(), Clock.systemUTC());
     }
 
+    static List<String> groqApiKeys(List<String> configured) {
+        if (configured == null || configured.isEmpty()) {
+            return List.of();
+        }
+        LinkedHashSet<String> unique = new LinkedHashSet<>();
+        for (String key : configured) {
+            if (key != null && !key.isBlank()) {
+                unique.add(key.trim());
+            }
+        }
+        return List.copyOf(unique);
+    }
+
     private List<ChatStep> buildSteps(
             List<ChatChainStepSpec> specs,
             AssistantChatProperties.Timeouts timeouts,
-            String groqApiKey,
+            List<String> groqApiKeys,
             String geminiApiKey,
             String ollamaBaseUrl,
             String tunnelSecret,
@@ -148,28 +162,41 @@ public class AssistantConfig {
             String ollamaModel) {
         List<ChatStep> steps = new ArrayList<>();
         OllamaApi ollamaApi = null;
-        OpenAiApi groqApi = null;
+        List<OpenAiApi> groqApis = new ArrayList<>();
+        for (int index = 0; index < groqApiKeys.size(); index++) {
+            groqApis.add(null);
+        }
         OpenAiApi geminiApi = null;
         for (ChatChainStepSpec spec : specs) {
-            ChatModel model;
             if (spec.provider() == ChatProvider.OLLAMA) {
                 if (ollamaApi == null) {
                     ollamaApi = ollamaApi(ollamaBaseUrl, tunnelSecret, timeouts.getOllama(), restClientBuilder);
                 }
-                model = ollamaChatModel(ollamaApi, ollamaModel, temperature, maxTokens, numCtx, keepAlive);
+                ChatModel model = ollamaChatModel(
+                        ollamaApi, ollamaModel, temperature, maxTokens, numCtx, keepAlive);
+                steps.add(new ChatClientStep(spec.provider(), spec.label(), ChatClient.builder(model).build()));
             } else if (spec.provider() == ChatProvider.GROQ) {
-                if (groqApi == null) {
-                    groqApi = openAiApi(GROQ_BASE_URL, GROQ_CHAT_PATH, groqApiKey, timeouts.getGroq());
+                for (int index = 0; index < groqApiKeys.size(); index++) {
+                    if (groqApis.get(index) == null) {
+                        groqApis.set(index, openAiApi(
+                                GROQ_BASE_URL, GROQ_CHAT_PATH, groqApiKeys.get(index), timeouts.getGroq()));
+                    }
+                    ChatModel model = openAiChatModel(
+                            groqApis.get(index), spec.model(), temperature, maxTokens);
+                    String label = groqApiKeys.size() == 1
+                            ? spec.label()
+                            : spec.label() + "#" + (index + 1);
+                    steps.add(new ChatClientStep(
+                            spec.provider(), label, spec.label(), ChatClient.builder(model).build()));
                 }
-                model = openAiChatModel(groqApi, spec.model(), temperature, maxTokens);
             } else {
                 if (geminiApi == null) {
                     geminiApi = openAiApi(GEMINI_OPENAI_BASE_URL, GEMINI_CHAT_PATH, geminiApiKey,
                             timeouts.getGemini());
                 }
-                model = openAiChatModel(geminiApi, spec.model(), temperature, maxTokens);
+                ChatModel model = openAiChatModel(geminiApi, spec.model(), temperature, maxTokens);
+                steps.add(new ChatClientStep(spec.provider(), spec.label(), ChatClient.builder(model).build()));
             }
-            steps.add(new ChatClientStep(spec.provider(), spec.label(), ChatClient.builder(model).build()));
         }
         return steps;
     }
