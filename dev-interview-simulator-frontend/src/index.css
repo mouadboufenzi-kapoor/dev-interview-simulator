@@ -535,6 +535,13 @@
   filter: drop-shadow(3px 3px 0 var(--color-accent));
 }
 
+.labobo-header-avatar {
+  filter:
+    drop-shadow(0 0 1px color-mix(in srgb, var(--color-card) 70%, transparent))
+    drop-shadow(0 0 1.5px color-mix(in srgb, var(--color-card) 45%, transparent))
+    drop-shadow(2px 2px 0 var(--color-accent));
+}
+
 .labobo-pupils {
   transition: transform 180ms ease-out;
 }
@@ -563,6 +570,13 @@
 
 .assistant-backdrop {
   animation: assistant-fade-in 200ms ease-out both;
+}
+.assistant-backdrop-leaving {
+  animation: assistant-fade-out 180ms ease-in both;
+}
+
+.assistant-panel-leaving {
+  animation: assistant-panel-out 180ms ease-in both;
 }
 
 .assistant-chip-in > button {
@@ -620,6 +634,17 @@
 
 @keyframes assistant-fade-in {
   from { opacity: 0; }
+}
+
+@keyframes assistant-fade-out {
+  to { opacity: 0; }
+}
+
+@keyframes assistant-panel-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 @keyframes assistant-panel-in {

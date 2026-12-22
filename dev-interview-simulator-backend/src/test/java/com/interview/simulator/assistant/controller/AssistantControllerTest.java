@@ -4,11 +4,17 @@ import com.interview.simulator.analytics.service.ClientIpResolver;
 import com.interview.simulator.assistant.dto.AssistantChatResponse;
 import com.interview.simulator.assistant.service.AssistantRateLimiter;
 import com.interview.simulator.assistant.service.AssistantService;
+import com.interview.simulator.assistant.usage.AssistantUsageEntry;
+import com.interview.simulator.assistant.usage.AssistantUsageOutcome;
+import com.interview.simulator.assistant.usage.AssistantUsageRecorder;
 import com.interview.simulator.auth.service.JwtAuthenticationFilter;
 import com.interview.simulator.auth.service.JwtService;
 import com.interview.simulator.config.SecurityConfig;
 import com.interview.simulator.exception.ApiException;
+import com.interview.simulator.exception.RateLimitExceededException;
 import com.interview.simulator.user.repository.UserRepository;
+import com.interview.simulator.user.service.UserResolver;
+import org.mockito.ArgumentCaptor;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,8 +26,11 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -52,6 +61,12 @@ class AssistantControllerTest {
     @MockitoBean
     private UserRepository userRepository;
 
+    @MockitoBean
+    private AssistantUsageRecorder usageRecorder;
+
+    @MockitoBean
+    private UserResolver userResolver;
+
     @Test
     void rejectsEmptyMessage() throws Exception {
         mockMvc.perform(post("/api/assistant/chat")
@@ -61,6 +76,7 @@ class AssistantControllerTest {
                 .andExpect(jsonPath("$.status").value(400));
 
         verifyNoInteractions(assistantService);
+        assertEquals(AssistantUsageOutcome.INVALID, lastRecordedEntry().outcome());
     }
 
     @Test
@@ -74,6 +90,7 @@ class AssistantControllerTest {
                         .value("L'identifiant de conversation est invalide."));
 
         verifyNoInteractions(assistantService);
+        assertEquals(AssistantUsageOutcome.INVALID, lastRecordedEntry().outcome());
     }
 
     @Test
@@ -88,6 +105,29 @@ class AssistantControllerTest {
                         .content("{\"message\":\"" + longMessage + "\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void recordsRateLimitedIpWithoutCallingAssistant() throws Exception {
+        given(clientIpResolver.resolve(any(HttpServletRequest.class))).willReturn("203.0.113.7");
+        doThrow(new RateLimitExceededException(30, "Trop de messages."))
+                .when(rateLimiter).check("203.0.113.7");
+
+        mockMvc.perform(post("/api/assistant/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"Bonjour\"}"))
+                .andExpect(status().isTooManyRequests());
+
+        AssistantUsageEntry entry = lastRecordedEntry();
+        assertEquals(AssistantUsageOutcome.RATE_LIMITED_IP, entry.outcome());
+        assertEquals("Bonjour".length(), entry.messageLength());
+        verifyNoInteractions(assistantService);
+    }
+
+    private AssistantUsageEntry lastRecordedEntry() {
+        ArgumentCaptor<AssistantUsageEntry> captor = ArgumentCaptor.forClass(AssistantUsageEntry.class);
+        verify(usageRecorder).record(captor.capture());
+        return captor.getValue();
     }
 
     @Test

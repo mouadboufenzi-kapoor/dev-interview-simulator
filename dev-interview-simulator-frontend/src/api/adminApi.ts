@@ -307,6 +307,40 @@ export const statsApi = {
   }
 };
 
+export type AssistantStatsDays = 1 | 7 | 30;
+
+export interface AssistantDailyStats {
+  date: string;
+  messages: number;
+  conversations: number;
+  opens: number;
+}
+
+export interface AssistantStats {
+  opens: number;
+  uniqueVisitors: number;
+  messages: number;
+  conversations: number;
+  messagesPerConversation: number | null;
+  openToMessageRate: number | null;
+  quickReplyClicks: number;
+  introTalkClicks: number;
+  outcomes: Record<string, number>;
+  chatSteps: Record<string, number>;
+  fallbackRate: number | null;
+  latencyMedianMs: number | null;
+  latencyP95Ms: number | null;
+  authenticatedShare: number | null;
+  daily: AssistantDailyStats[];
+}
+
+export const assistantStatsApi = {
+  getStats: async (days: AssistantStatsDays): Promise<AssistantStats> => {
+    const { data } = await apiClient.get('/admin/assistant/stats', { params: { days } });
+    return data;
+  }
+};
+
 export interface AdminProfile {
   id: number;
   code: string;

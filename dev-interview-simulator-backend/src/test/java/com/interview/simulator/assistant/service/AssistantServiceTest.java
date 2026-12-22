@@ -6,6 +6,11 @@ import com.interview.simulator.assistant.chat.ChatProvider;
 import com.interview.simulator.assistant.dto.AssistantChatResponse;
 import com.interview.simulator.assistant.rag.KnowledgeHit;
 import com.interview.simulator.assistant.rag.KnowledgeRetriever;
+import com.interview.simulator.assistant.usage.AssistantUsageEntry;
+import com.interview.simulator.assistant.usage.AssistantUsageOutcome;
+import com.interview.simulator.assistant.usage.AssistantUsageRecorder;
+import com.interview.simulator.user.entity.User;
+import com.interview.simulator.user.service.UserResolver;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.exception.RateLimitExceededException;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +35,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 
@@ -60,6 +66,8 @@ class AssistantServiceTest {
     private AssistantReplyGuard replyGuard;
     private AssistantConversationResolver resolver;
     private AssistantChatGateway gateway;
+    private AssistantUsageRecorder usageRecorder;
+    private UserResolver userResolver;
     private AssistantService service;
     private AssistantService disabledService;
 
@@ -75,6 +83,8 @@ class AssistantServiceTest {
         resolver = new AssistantConversationResolver(memory);
         knowledgeRetriever = mock(KnowledgeRetriever.class);
         given(knowledgeRetriever.retrieve(any(), any())).willReturn(List.of());
+        usageRecorder = mock(AssistantUsageRecorder.class);
+        userResolver = mock(UserResolver.class);
         AssistantPromptAssembler promptAssembler = new AssistantPromptAssembler();
         gateway = new AssistantChatGateway(
                 List.of(new ChatClientStep(ChatProvider.OLLAMA, "ollama", ChatClient.builder(chatModel).build())),
@@ -85,11 +95,11 @@ class AssistantServiceTest {
         service = new AssistantService(
                 gateway, replyGuard, resolver, knowledgeRetriever,
                 promptAssembler, new AssistantGlobalRateLimiter(60, 2000), memory,
-                SYSTEM_PROMPT, true, MAX_MESSAGE_LENGTH);
+                SYSTEM_PROMPT, true, MAX_MESSAGE_LENGTH, usageRecorder, userResolver);
         disabledService = new AssistantService(
                 gateway, replyGuard, resolver, knowledgeRetriever,
                 promptAssembler, new AssistantGlobalRateLimiter(60, 2000), memory,
-                SYSTEM_PROMPT, false, MAX_MESSAGE_LENGTH);
+                SYSTEM_PROMPT, false, MAX_MESSAGE_LENGTH, usageRecorder, userResolver);
     }
 
     @Test
@@ -279,7 +289,7 @@ class AssistantServiceTest {
         AssistantService limitedService = new AssistantService(
                 gateway, replyGuard, resolver, knowledgeRetriever,
                 new AssistantPromptAssembler(), new AssistantGlobalRateLimiter(1, 1), memory,
-                SYSTEM_PROMPT, true, MAX_MESSAGE_LENGTH);
+                SYSTEM_PROMPT, true, MAX_MESSAGE_LENGTH, usageRecorder, userResolver);
         given(chatModel.call(any(Prompt.class))).willReturn(response("Réponse"));
         limitedService.reply("Bonjour", null);
 
@@ -289,6 +299,120 @@ class AssistantServiceTest {
         assertEquals(AssistantGlobalRateLimiter.GLOBAL_LIMIT_MESSAGE, exception.getMessage());
         verify(knowledgeRetriever, times(1)).retrieve(any(), any());
         verify(chatModel, times(1)).call(any(Prompt.class));
+        ArgumentCaptor<AssistantUsageEntry> captor = ArgumentCaptor.forClass(AssistantUsageEntry.class);
+        verify(usageRecorder, times(2)).record(captor.capture());
+        assertEquals(AssistantUsageOutcome.ANSWERED, captor.getAllValues().get(0).outcome());
+        assertEquals(AssistantUsageOutcome.RATE_LIMITED_GLOBAL, captor.getAllValues().get(1).outcome());
+    }
+
+    @Test
+    void recordsAnsweredUsage() {
+        given(chatModel.call(any(Prompt.class))).willReturn(response("Réponse"));
+
+        service.reply("Bonjour", null);
+
+        AssistantUsageEntry entry = singleRecordedEntry();
+        assertEquals(AssistantUsageOutcome.ANSWERED, entry.outcome());
+        assertEquals("ollama", entry.chatStep());
+        assertEquals(0, entry.fallbackCount());
+        assertTrue(entry.newConversation());
+        assertTrue(!entry.authenticated());
+        assertEquals("Bonjour".length(), entry.messageLength());
+    }
+
+    @Test
+    void recordsAuthenticatedUsage() {
+        given(userResolver.currentAuthenticatedOrNull()).willReturn(Optional.of(mock(User.class)));
+        given(chatModel.call(any(Prompt.class))).willReturn(response("Réponse"));
+
+        service.reply("Bonjour", null);
+
+        assertTrue(singleRecordedEntry().authenticated());
+    }
+
+    @Test
+    void recordsCodeGuardOutcome() {
+        given(chatModel.call(any(Prompt.class)))
+                .willReturn(response("Voici du code :\n```python\nprint('bonjour')\n```"));
+
+        service.reply("Écris-moi une fonction Python.", null);
+
+        AssistantUsageEntry entry = singleRecordedEntry();
+        assertEquals(AssistantUsageOutcome.GUARD_CODE, entry.outcome());
+        assertEquals("ollama", entry.chatStep());
+        assertTrue(entry.newConversation());
+    }
+
+    @Test
+    void recordsLanguageGuardOutcome() {
+        given(chatModel.call(any(Prompt.class)))
+                .willReturn(response("The assistant is not available right now. Please try again later."));
+
+        service.reply("Hello", null);
+
+        AssistantUsageEntry entry = singleRecordedEntry();
+        assertEquals(AssistantUsageOutcome.GUARD_LANGUAGE, entry.outcome());
+        assertEquals("ollama", entry.chatStep());
+    }
+
+    @Test
+    void recordsUnavailableOutcomeWhenModelFails() {
+        given(chatModel.call(any(Prompt.class)))
+                .willThrow(new IllegalStateException("Ollama injoignable"));
+
+        assertThrows(ApiException.class, () -> service.reply("Bonjour", null));
+
+        assertEquals(AssistantUsageOutcome.UNAVAILABLE, singleRecordedEntry().outcome());
+    }
+
+    @Test
+    void recordsInvalidOutcomeWhenMessageIsTooLong() {
+        String longMessage = "a".repeat(MAX_MESSAGE_LENGTH + 1);
+
+        assertThrows(ApiException.class, () -> service.reply(longMessage, null));
+
+        AssistantUsageEntry entry = singleRecordedEntry();
+        assertEquals(AssistantUsageOutcome.INVALID, entry.outcome());
+        assertEquals(MAX_MESSAGE_LENGTH + 1, entry.messageLength());
+    }
+
+    @Test
+    void recordsInvalidOutcomeWhenConversationIdIsMalformed() {
+        assertThrows(ApiException.class, () -> service.reply("Bonjour", "pas-un-uuid"));
+
+        assertEquals(AssistantUsageOutcome.INVALID, singleRecordedEntry().outcome());
+    }
+
+    @Test
+    void recordsBusyOutcomeWhenSemaphoreIsSaturated() throws InterruptedException {
+        Semaphore semaphore = new Semaphore(1);
+        semaphore.acquire();
+        try {
+            AssistantChatGateway busyGateway = new AssistantChatGateway(
+                    List.of(new ChatClientStep(ChatProvider.OLLAMA, "ollama", ChatClient.builder(chatModel).build())),
+                    Map.of(ChatProvider.OLLAMA, semaphore),
+                    Duration.ofMillis(10),
+                    Duration.ofSeconds(60),
+                    Clock.systemUTC());
+            AssistantService busyService = new AssistantService(
+                    busyGateway, replyGuard, resolver, knowledgeRetriever,
+                    new AssistantPromptAssembler(), new AssistantGlobalRateLimiter(60, 2000), memory,
+                    SYSTEM_PROMPT, true, MAX_MESSAGE_LENGTH, usageRecorder, userResolver);
+
+            ApiException exception = assertThrows(ApiException.class,
+                    () -> busyService.reply("Bonjour", null));
+
+            assertEquals(AssistantChatGateway.BUSY_MESSAGE, exception.getMessage());
+            assertEquals(AssistantUsageOutcome.BUSY, singleRecordedEntry().outcome());
+        } finally {
+            semaphore.release();
+        }
+    }
+
+    private AssistantUsageEntry singleRecordedEntry() {
+        ArgumentCaptor<AssistantUsageEntry> captor = ArgumentCaptor.forClass(AssistantUsageEntry.class);
+        verify(usageRecorder).record(captor.capture());
+        return captor.getValue();
     }
 
     private static ChatResponse response(String content) {

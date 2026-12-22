@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { sendAssistantMessage } from '../api/assistantApi';
+import { trackEvent } from '../api/events';
 
 export type AssistantMessageFrom = 'user' | 'assistant';
 export type AssistantMessageKind = 'error' | 'fallback';
@@ -168,6 +169,7 @@ export const useAssistantChat = (): AssistantChat => {
     async (text: string) => {
       const trimmed = text.trim();
       if (!trimmed || pendingRef.current) return;
+      trackEvent('assistant_message_sent');
       pendingRef.current = true;
       setPending(true);
       const generation = generationRef.current;

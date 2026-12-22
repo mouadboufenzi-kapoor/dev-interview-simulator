@@ -26,6 +26,9 @@ public class AssistantMemoryPurgeService {
             )
             """;
 
+    private static final String DELETE_EXPIRED_USAGE = "DELETE FROM assistant_usage WHERE created_at < ?";
+    private static final int USAGE_RETENTION_DAYS = 90;
+
     private final JdbcTemplate jdbcTemplate;
     private final Duration retention;
 
@@ -39,8 +42,11 @@ public class AssistantMemoryPurgeService {
     @Scheduled(fixedDelayString = "${app.assistant.memory.purge-interval:PT1H}")
     @Transactional
     public void purgeExpired() {
-        LocalDateTime cutoff = LocalDateTime.now().minus(retention);
-        int deleted = jdbcTemplate.update(DELETE_EXPIRED_CONVERSATIONS, Timestamp.valueOf(cutoff));
-        log.info("Assistant chat memory purge removed {} messages", deleted);
+        LocalDateTime now = LocalDateTime.now();
+        int deleted = jdbcTemplate.update(
+                DELETE_EXPIRED_CONVERSATIONS, Timestamp.valueOf(now.minus(retention)));
+        int deletedUsage = jdbcTemplate.update(
+                DELETE_EXPIRED_USAGE, Timestamp.valueOf(now.minusDays(USAGE_RETENTION_DAYS)));
+        log.info("Assistant purge removed {} messages and {} usage rows", deleted, deletedUsage);
     }
 }

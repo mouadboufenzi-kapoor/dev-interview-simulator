@@ -25,7 +25,11 @@ export type AnalyticsEventName =
   | 'auth_modal_opened'
   | 'auth_method_chosen'
   | 'signup_completed'
-  | 'login_completed';
+  | 'login_completed'
+  | 'assistant_opened'
+  | 'assistant_message_sent'
+  | 'assistant_quick_reply_clicked'
+  | 'assistant_intro_talk_clicked';
 
 export interface AnalyticsEventProperties {
   simulationId?: number | null;

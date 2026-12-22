@@ -26,6 +26,9 @@ class AssistantMemoryPurgeServiceTest {
             ScriptUtils.executeSqlScript(
                     connection,
                     new ClassPathResource("db/migration/V49__create_assistant_chat_memory.sql"));
+            ScriptUtils.executeSqlScript(
+                    connection,
+                    new ClassPathResource("db/migration/V52__create_assistant_usage.sql"));
         }
         JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
         LocalDateTime now = LocalDateTime.now();
@@ -34,12 +37,29 @@ class AssistantMemoryPurgeServiceTest {
         insert(jdbcTemplate, "mixed-conversation", "question ancienne", "USER", now.minusHours(48));
         insert(jdbcTemplate, "mixed-conversation", "reponse recente", "ASSISTANT", now.minusHours(1));
         insert(jdbcTemplate, "recent-conversation", "question recente", "USER", now.minusMinutes(10));
+        insertUsage(jdbcTemplate, now.minusDays(91));
+        insertUsage(jdbcTemplate, now.minusDays(89));
 
         new AssistantMemoryPurgeService(jdbcTemplate, RETENTION).purgeExpired();
 
         assertEquals(0, count(jdbcTemplate, "old-conversation"));
         assertEquals(2, count(jdbcTemplate, "mixed-conversation"));
         assertEquals(1, count(jdbcTemplate, "recent-conversation"));
+        assertEquals(1, countUsage(jdbcTemplate));
+    }
+
+    private void insertUsage(JdbcTemplate jdbcTemplate, LocalDateTime createdAt) {
+        jdbcTemplate.update(
+                "INSERT INTO assistant_usage (created_at, new_conversation, authenticated, outcome, "
+                        + "chat_step, fallback_count, latency_ms, message_length) "
+                        + "VALUES (?, FALSE, FALSE, 'ANSWERED', 'ollama', 0, 120, 10)",
+                Timestamp.valueOf(createdAt));
+    }
+
+    private int countUsage(JdbcTemplate jdbcTemplate) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM assistant_usage", Integer.class);
+        return count == null ? 0 : count;
     }
 
     private void insert(
