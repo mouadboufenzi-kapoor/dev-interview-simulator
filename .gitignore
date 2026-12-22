@@ -16,6 +16,7 @@ docs/**/*.log
 
 # --- Sorties locales d'outils ---
 *.log
+docs/p316/runner.mjs
 
 # --- P4.5 : états, rapports, sorties JSON et lots du runner (jamais versionnés) ---
 docs/p316/state*.json
@@ -29,3 +30,6 @@ docs/p316/ready-*.json
 docs/p316/lot-*.json
 docs/p316/scenarios-a-relire.json
 docs/p316/.tmp-*
+
+# --- Résultats du banc d'évaluation de l'assistant ---
+tools/assistant-eval/results/

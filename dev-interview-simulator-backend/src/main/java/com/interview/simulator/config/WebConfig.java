@@ -8,12 +8,12 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
-    /**
-     * Origines CORS autorisees, parametrables par variable d'environnement
-     * (CORS_ORIGINS, virgulees) — aujourd'hui localhost en dev ; en production
-     * l'origin exacte du frontend devra etre declaree ici, sinon le navigateur
-     * bloquera les appels API cross-origin.
-     */
+    private static final String[] ALLOWED_HEADERS = {
+            "Authorization",
+            "Content-Type",
+            "X-Guest-Access-Token"
+    };
+
     @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:3000}")
     private String[] allowedOrigins;
 
@@ -22,7 +22,7 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addMapping("/api/**")
                 .allowedOrigins(allowedOrigins)
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                .allowedHeaders("*")
-                .allowCredentials(true);
+                .allowedHeaders(ALLOWED_HEADERS)
+                .allowCredentials(false);
     }
 }

@@ -31,9 +31,12 @@ import { Navbar } from './components/common/Navbar';
 import { ProfileRibbon } from './components/ProfileRibbon';
 import { PlacementProfilesPage } from './components/PlacementProfilesPage';
 import { Footer } from './components/common/Footer';
+import { AssistantWidget } from './components/AssistantWidget';
 import { AlertCircle, X } from 'lucide-react';
 import { UserDashboard } from './components/UserDashboard';
 import { ProfileIntroModal } from './components/ProfileIntroModal';
+import { LaboboIntroModal } from './components/LaboboIntroModal';
+import { LABOBO_OPEN_EVENT, hasSeenLaboboIntro, markLaboboIntroSeen } from './utils/laboboIntro';
 import { UserAccessModal, type AuthUser } from './components/UserAccessModal';
 import { AdminDashboard } from './components/AdminDashboard';
 import { SettingsScreen } from './components/SettingsScreen';
@@ -120,6 +123,7 @@ export default function App() {
   const [setupOnConfiguration, setSetupOnConfiguration] = useState(false);
   const [dashboardRefreshKey, setDashboardRefreshKey] = useState(0);
   const [showProfileIntro, setShowProfileIntro] = useState(false);
+  const [showLaboboIntro, setShowLaboboIntro] = useState(false);
   const introFetchedFor = useRef<number | null>(null);
   const profileEntryHandled = useRef(false);
   // Garde anti double-clic sur « Réviser » : évite deux démarrages simultanés.
@@ -267,6 +271,11 @@ export default function App() {
       isMounted = false;
     };
   }, [authReady, user, openProfileSelection]);
+
+  useEffect(() => {
+    if (!user || screen !== 'DASHBOARD' || user.id === undefined) return;
+    if (!hasSeenLaboboIntro(user.id)) setShowLaboboIntro(true);
+  }, [user, screen]);
 
   useEffect(() => {
     if (!user || screen !== 'DASHBOARD' || user.id === undefined) return;
@@ -666,6 +675,16 @@ export default function App() {
     profileApi.markProfileIntroSeen().catch(() => {});
   };
 
+  const closeLaboboIntro = () => {
+    setShowLaboboIntro(false);
+    if (user?.id !== undefined) markLaboboIntroSeen(user.id);
+  };
+
+  const talkToLabobo = () => {
+    closeLaboboIntro();
+    window.dispatchEvent(new Event(LABOBO_OPEN_EVENT));
+  };
+
   const handleOpenResult = async (simulationId: number) => {
     if (resultInFlight.current) return;
     resultInFlight.current = true;
@@ -911,6 +930,14 @@ export default function App() {
         open={showProfileIntro && screen === 'DASHBOARD'}
         onClose={closeProfileIntro}
       />
+
+      <LaboboIntroModal
+        open={showLaboboIntro && !showProfileIntro && screen === 'DASHBOARD'}
+        onClose={closeLaboboIntro}
+        onTalk={talkToLabobo}
+      />
+
+      {screen !== 'QUIZ' && <AssistantWidget />}
 
       {/* Discreet Editorial Footer */}
       {/* Pendant une simulation : footer sans liens, pour ne pas offrir une sortie

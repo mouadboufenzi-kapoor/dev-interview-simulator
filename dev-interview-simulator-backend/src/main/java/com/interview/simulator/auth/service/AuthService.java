@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -20,10 +21,6 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class AuthService {
 
-    /**
-     * Squelette multiprofil : profil rattaché par défaut à chaque nouveau compte.
-     * DEVELOPER est le seul profil réel de l'application aujourd'hui.
-     */
     public static final String DEFAULT_PROFILE_CODE = "DEVELOPER";
 
     private final UserRepository userRepository;
@@ -33,6 +30,7 @@ public class AuthService {
     private final ProfileRepository profileRepository;
     private final ProfileService profileService;
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
+    private final LoginAttemptLimiter loginAttemptLimiter;
 
     public AuthService(UserRepository userRepository,
             PasswordEncoder passwordEncoder,
@@ -40,7 +38,8 @@ public class AuthService {
             JwtService jwtService,
             ProfileRepository profileRepository,
             ProfileService profileService,
-            GoogleIdTokenVerifier googleIdTokenVerifier) {
+            GoogleIdTokenVerifier googleIdTokenVerifier,
+            LoginAttemptLimiter loginAttemptLimiter) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
@@ -48,6 +47,7 @@ public class AuthService {
         this.profileRepository = profileRepository;
         this.profileService = profileService;
         this.googleIdTokenVerifier = googleIdTokenVerifier;
+        this.loginAttemptLimiter = loginAttemptLimiter;
     }
 
     public AuthResponse register(RegisterRequest request) {
@@ -61,9 +61,6 @@ public class AuthService {
         User user = new User(request.username(), request.email());
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setRole(UserRole.USER);
-        // Squelette multiprofil : le nouveau compte est rattaché au seul profil
-        // réel (DEVELOPER), qui devient son profil actif. Profil absent du catalogue
-        // => aucun rattachement (jamais de crash), comportement identique à avant.
         profileRepository.findByCode(DEFAULT_PROFILE_CODE).ifPresent(profile -> {
             user.getProfiles().add(profile);
             user.setActiveProfile(profile);
@@ -73,41 +70,35 @@ public class AuthService {
     }
 
     public AuthResponse login(LoginRequest request) {
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(
-                        request.usernameOrEmail(),
-                        request.password()
-                )
-        );
+        loginAttemptLimiter.checkAllowed(request.usernameOrEmail());
+        Authentication authentication;
+        try {
+            authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(
+                            request.usernameOrEmail(),
+                            request.password()
+                    )
+            );
+        } catch (AuthenticationException exception) {
+            loginAttemptLimiter.recordFailure(request.usernameOrEmail());
+            throw exception;
+        }
 
         User user = userRepository.findByUsername(authentication.getName())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED,
                         "Utilisateur introuvable."
                 ));
+        loginAttemptLimiter.reset(request.usernameOrEmail());
         if (applyActiveProfileFallback(user)) {
             userRepository.save(user);
         }
         return toResponse(user, false);
     }
 
-    /**
-     * Connexion via Google Identity Services.
-     *
-     * Etapes : verification serveur du ID token -> find-or-create ->
-     * rattachement du profil par defaut si creation -> NOTRE JWT (inchange).
-     *
-     * Trois cas :
-     *  1. google_sub connu -> simple emission de JWT (connexion suivante) ;
-     *  2. email deja present (compte email/mot de passe) -> ON LIE google_sub a
-     *     ce compte (account linking) : historique/role/profil conserves, les
-     *     deux methodes de connexion restent utilisables ;
-     *  3. email inconnu -> creation du compte local (password_hash = null).
-     */
     public AuthResponse googleLogin(String idToken) {
         GoogleIdTokenVerifier.GoogleProfile google = googleIdTokenVerifier.verify(idToken);
 
-        // 1. Deja connecte par Google auparavant.
         java.util.Optional<User> bySub = userRepository.findByGoogleSub(google.sub());
         if (bySub.isPresent()) {
             User existing = bySub.get();
@@ -117,26 +108,28 @@ public class AuthService {
             return toResponse(existing, false);
         }
 
-        // 2. Email deja en base -> compte classique : on lie le compte Google.
         java.util.Optional<User> byEmail = userRepository.findByEmail(google.email());
         if (byEmail.isPresent()) {
-            User linked = byEmail.get();
-            linked.setGoogleSub(google.sub());
-            if (google.picture() != null && !google.picture().isBlank()) {
-                linked.setPictureUrl(google.picture());
+            User existing = byEmail.get();
+            if (existing.getGoogleSub() == null && hasPassword(existing)) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Un compte existe déjà avec cet e-mail. Connecte-toi avec ton mot de passe."
+                );
             }
-            applyActiveProfileFallback(linked);
-            userRepository.save(linked);
-            return toResponse(linked, false);
+            existing.setGoogleSub(google.sub());
+            if (google.picture() != null && !google.picture().isBlank()) {
+                existing.setPictureUrl(google.picture());
+            }
+            applyActiveProfileFallback(existing);
+            userRepository.save(existing);
+            return toResponse(existing, false);
         }
 
-        // 3. Nouveau compte Google-only.
         User user = new User(resolveUniqueUsername(google), google.email());
         user.setGoogleSub(google.sub());
         user.setPictureUrl(google.picture());
-        // password_hash reste NULL : la colonne est nullable depuis V5.
         user.setRole(UserRole.USER);
-        // Meme logique que register() : rattachement au profil par defaut.
         profileRepository.findByCode(DEFAULT_PROFILE_CODE).ifPresent(profile -> {
             user.getProfiles().add(profile);
             user.setActiveProfile(profile);
@@ -145,10 +138,10 @@ public class AuthService {
         return toResponse(user, true);
     }
 
-    /**
-     * Derive un username unique depuis l'email Google (username est UNIQUE NOT NULL).
-     * Jamais d'ecrasement d'un compte existant : suffixe numerique en cas de collision.
-     */
+    private boolean hasPassword(User user) {
+        return user.getPasswordHash() != null && !user.getPasswordHash().isBlank();
+    }
+
     private String resolveUniqueUsername(GoogleIdTokenVerifier.GoogleProfile google) {
         String localPart = google.email().substring(0, google.email().indexOf('@'))
                 .toLowerCase(java.util.Locale.ROOT)

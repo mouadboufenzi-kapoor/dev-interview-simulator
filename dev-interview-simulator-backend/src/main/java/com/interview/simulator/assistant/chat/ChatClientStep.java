@@ -1,0 +1,39 @@
+package com.interview.simulator.assistant.chat;
+
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.Message;
+
+import java.util.List;
+
+public class ChatClientStep implements ChatStep {
+
+    private final ChatProvider provider;
+    private final String label;
+    private final ChatClient chatClient;
+
+    public ChatClientStep(ChatProvider provider, String label, ChatClient chatClient) {
+        this.provider = provider;
+        this.label = label;
+        this.chatClient = chatClient;
+    }
+
+    @Override
+    public ChatProvider provider() {
+        return provider;
+    }
+
+    @Override
+    public String label() {
+        return label;
+    }
+
+    @Override
+    public String call(String systemPrompt, List<Message> history, String userMessage) {
+        ChatClient.ChatClientRequestSpec request = chatClient.prompt().system(systemPrompt);
+        if (!history.isEmpty()) {
+            request = request.messages(history);
+        }
+        String content = request.user(userMessage).call().content();
+        return content == null ? "" : content;
+    }
+}

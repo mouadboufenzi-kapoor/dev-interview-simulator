@@ -26,7 +26,7 @@ const SECTIONS: readonly { title: string; body: string }[] = [
   {
     title: "Ce qu'on ne fait jamais",
     body:
-      "Aucune revente de données, aucun partage avec des annonceurs, aucune revente de profil. On ne demande pas ton numéro de téléphone et on ne lit pas tes conversations : l'assistant de la page d'accueil répond avec des textes préparés, sans rien envoyer à un service extérieur.",
+      "Aucune revente de données, aucun partage avec des annonceurs, aucune revente de profil. On ne demande pas ton numéro de téléphone et on ne lit pas tes conversations : l'assistant de la page d'accueil répond avec un modèle d'IA hébergé par InterviewLab. Tes messages servent uniquement à te répondre : ils sont conservés 24 heures pour suivre la conversation, puis supprimés. N'y écris pas d'informations personnelles.",
   },
   {
     title: 'Sans compte',
