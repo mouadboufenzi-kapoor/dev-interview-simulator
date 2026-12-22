@@ -7,50 +7,61 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ClientIpResolverTest {
 
-    private static final String TRUSTED_PROXIES =
-            "10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}";
+    private static final String PEER_ADDRESS = "10.0.0.5";
 
-    private final ClientIpResolver disabled = new ClientIpResolver(false, TRUSTED_PROXIES);
-    private final ClientIpResolver enabled = new ClientIpResolver(true, TRUSTED_PROXIES);
+    private final ClientIpResolver disabled = new ClientIpResolver("X-Forwarded-For", 0);
+    private final ClientIpResolver oneHop = new ClientIpResolver("X-Forwarded-For", 1);
+    private final ClientIpResolver twoHops = new ClientIpResolver("X-Forwarded-For", 2);
 
     @Test
-    void disabledResolverKeepsTheSocketAddress() {
-        assertEquals("127.0.0.1", disabled.resolve(request("127.0.0.1", "198.51.100.77")));
+    void zeroTrustedHopsKeepsTheSocketAddress() {
+        MockHttpServletRequest request = request("198.51.100.77");
+        assertEquals(PEER_ADDRESS, disabled.resolve(request));
     }
 
     @Test
-    void trustedProxyAddressIsReplacedByTheForwardedClient() {
-        assertEquals("198.51.100.77", enabled.resolve(request("10.0.0.5", "198.51.100.77")));
-        assertEquals("203.0.113.42", enabled.resolve(request("10.0.0.5", "203.0.113.42")));
+    void forgedLeftEntriesAreIgnoredWithOneHop() {
+        MockHttpServletRequest request = request("198.51.100.66, 198.51.100.77");
+        assertEquals("198.51.100.77", oneHop.resolve(request));
     }
 
     @Test
-    void forwardedHeaderFromAnUntrustedPeerIsIgnored() {
-        MockHttpServletRequest request = request("203.0.113.9", "198.51.100.77");
-        request.addHeader("X-Forwarded-For", "198.51.100.99");
-
-        assertEquals("203.0.113.9", enabled.resolve(request));
+    void takesTheSecondAddressFromTheRightWithTwoHops() {
+        MockHttpServletRequest request = request("198.51.100.66, 198.51.100.77, 10.0.0.9");
+        assertEquals("198.51.100.77", twoHops.resolve(request));
     }
 
     @Test
-    void xForwardedForIsNeverTrusted() {
-        MockHttpServletRequest request = request("10.0.0.5", null);
-        request.addHeader("X-Forwarded-For", "198.51.100.99");
-
-        assertEquals("10.0.0.5", enabled.resolve(request));
+    void invalidValueFallsBackToTheSocketAddress() {
+        assertEquals(PEER_ADDRESS, oneHop.resolve(request("not-an-ip")));
+        assertEquals(PEER_ADDRESS, oneHop.resolve(request("999.999.999.999")));
     }
 
     @Test
-    void missingProxyHeaderFallsBackToTheSocketAddress() {
-        assertEquals("10.0.0.5", enabled.resolve(request("10.0.0.5", "  ")));
+    void hopsGreaterThanListLengthFallsBackToTheSocketAddress() {
+        assertEquals(PEER_ADDRESS, twoHops.resolve(request("198.51.100.77")));
     }
 
-    private static MockHttpServletRequest request(String peerAddress, String clientIp) {
+    @Test
+    void missingHeaderFallsBackToTheSocketAddress() {
         MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setRemoteAddr(peerAddress);
-        if (clientIp != null) {
-            request.addHeader("CF-Connecting-IP", clientIp);
-        }
+        request.setRemoteAddr(PEER_ADDRESS);
+        assertEquals(PEER_ADDRESS, oneHop.resolve(request));
+    }
+
+    @Test
+    void configuredHeaderNameIsUsed() {
+        ClientIpResolver custom = new ClientIpResolver("X-Real-IP", 1);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr(PEER_ADDRESS);
+        request.addHeader("X-Real-IP", "203.0.113.42");
+        assertEquals("203.0.113.42", custom.resolve(request));
+    }
+
+    private static MockHttpServletRequest request(String forwardedFor) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr(PEER_ADDRESS);
+        request.addHeader("X-Forwarded-For", forwardedFor);
         return request;
     }
 }

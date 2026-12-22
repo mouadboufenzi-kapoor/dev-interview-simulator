@@ -21,11 +21,15 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final Pattern CONSTRAINT_NAME = Pattern.compile("constraint \"([^\"]+)\"");
+    private static final String UNKNOWN_CONSTRAINT = "inconnue";
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiErrorResponse> handleApiException(ApiException exception, HttpServletRequest request) {
@@ -90,16 +94,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleDataIntegrityViolation(
             DataIntegrityViolationException exception,
             HttpServletRequest request) {
-        log.warn("Data integrity violation on {} {}", request.getMethod(), request.getRequestURI(), exception);
+        log.warn("Data integrity violation on {} {}: {} constraint={}",
+                request.getMethod(), request.getRequestURI(),
+                exception.getClass().getSimpleName(), constraintName(exception));
         return error(HttpStatus.CONFLICT, "L'opération ne peut pas être effectuée avec ces données.", request);
     }
 
-    /**
-     * Les ResponseStatusException levees par les services (register 409,
-     * login/introuvable 401, connexion Google invalide 401…) doivent conserver
-     * leur STATUT : sans ce handler, le catch-all Exception.class ci-dessous les
-     * interceptait et transformait tout 409/401 en 500 "erreur interne".
-     */
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ApiErrorResponse> handleResponseStatusException(
             ResponseStatusException exception, HttpServletRequest request) {
@@ -119,10 +119,16 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.INTERNAL_SERVER_ERROR, "Une erreur interne est survenue.", request);
     }
 
-    // Les handlers doivent fixer le STATUT HTTP réel : renvoyer le body sans
-    // ResponseEntity (ni @ResponseStatus) faisait répondre HTTP 200 pour TOUTES
-    // les erreurs — Axios les traitait alors comme des succès et le frontend
-    // affichait des messages trompeurs (ex. « aucune question » pour un 422).
+    private String constraintName(DataIntegrityViolationException exception) {
+        Throwable cause = exception.getMostSpecificCause();
+        String message = cause == null ? null : cause.getMessage();
+        if (message == null) {
+            return UNKNOWN_CONSTRAINT;
+        }
+        Matcher matcher = CONSTRAINT_NAME.matcher(message);
+        return matcher.find() ? matcher.group(1) : UNKNOWN_CONSTRAINT;
+    }
+
     private ResponseEntity<ApiErrorResponse> error(HttpStatus status, String message, HttpServletRequest request) {
         return ResponseEntity.status(status).body(errorBody(status, message, request, Map.of()));
     }

@@ -137,7 +137,7 @@ public class GoogleIdTokenVerifier {
             throw e;
         } catch (Exception e) {
             // Ne jamais logger le contenu du token.
-            logger.debug("Échec de vérification du token Google : {}", e.getMessage());
+            logger.debug("Échec de vérification du token Google : {}", e.getClass().getSimpleName());
             throw unauthorized();
         }
     }

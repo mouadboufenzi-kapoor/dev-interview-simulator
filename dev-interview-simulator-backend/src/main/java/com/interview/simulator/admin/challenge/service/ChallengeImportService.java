@@ -30,6 +30,8 @@ import com.interview.simulator.skill.entity.Skill;
 import com.interview.simulator.skill.repository.SkillRepository;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -49,6 +51,7 @@ import java.util.stream.Collectors;
 @Service
 public class ChallengeImportService {
 
+    private static final Logger logger = LoggerFactory.getLogger(ChallengeImportService.class);
     private static final int MAX_QUESTIONS_PER_FILE = 500;
     private static final int DEFAULT_POINTS = 10;
     private static final String LEGACY_EXTERNAL_ID_PREFIX = "legacy-";
@@ -147,7 +150,8 @@ public class ChallengeImportService {
             }
             return request.questions();
         } catch (IOException e) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Fichier JSON illisible : " + e.getMessage());
+            logger.warn("Fichier JSON d'import illisible", e);
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Fichier JSON illisible.");
         }
     }
 

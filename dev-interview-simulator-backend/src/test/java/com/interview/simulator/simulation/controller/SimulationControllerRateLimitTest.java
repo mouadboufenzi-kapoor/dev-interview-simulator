@@ -39,7 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.simulation.rate-limit.window=PT1H",
         "app.simulation.rate-limit.guest-limit=1",
         "app.simulation.rate-limit.user-limit=1",
-        "app.client-ip.trust-proxy-headers=true"
+        "app.client-ip.trusted-hops=1"
 })
 class SimulationControllerRateLimitTest {
 
@@ -95,7 +95,7 @@ class SimulationControllerRateLimitTest {
                             request.setRemoteAddr("10.0.0.5");
                             return request;
                         })
-                        .header("CF-Connecting-IP", "198.51.100.1")
+                        .header("X-Forwarded-For", "198.51.100.1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(REQUEST_BODY))
                 .andExpect(status().isCreated());
@@ -105,7 +105,7 @@ class SimulationControllerRateLimitTest {
                             request.setRemoteAddr("10.0.0.5");
                             return request;
                         })
-                        .header("CF-Connecting-IP", "198.51.100.1")
+                        .header("X-Forwarded-For", "198.51.100.1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(REQUEST_BODY))
                 .andExpect(status().isTooManyRequests());
@@ -115,7 +115,7 @@ class SimulationControllerRateLimitTest {
                             request.setRemoteAddr("10.0.0.5");
                             return request;
                         })
-                        .header("CF-Connecting-IP", "198.51.100.2")
+                        .header("X-Forwarded-For", "198.51.100.2")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(REQUEST_BODY))
                 .andExpect(status().isCreated());
