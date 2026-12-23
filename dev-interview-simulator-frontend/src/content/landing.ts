@@ -56,7 +56,7 @@ export const FAQ_ITEMS: readonly FaqItem[] = [
     id: 'contenu',
     question: 'Combien de questions dans la base ?',
     answer:
-      "Plus de 13 000 questions et mises en situation, enrichies chaque jour : le contenu grandit en permanence, donc tu ne retombes jamais sur les mêmes questions.",
+      "Plus de 15 000 questions et mises en situation, enrichies chaque jour : le contenu grandit en permanence, donc tu ne retombes jamais sur les mêmes questions.",
   },
   {
     id: 'profils',
@@ -98,13 +98,13 @@ export const ASSISTANT_REPLIES: readonly AssistantReply[] = [
     id: 'fonctionnement',
     question: 'Comment ça marche ?',
     answer:
-      "Tu choisis un profil, tu fais un test de 6 questions sans inscription, puis tu t'entraînes sur une base de plus de 13 000 questions et mises en situation, enrichie chaque jour.",
+      "Tu choisis un profil, tu fais un test de 6 questions sans inscription, puis tu t'entraînes sur une base de plus de 15 000 questions et mises en situation, enrichie chaque jour.",
   },
   {
     id: 'contenu',
     question: 'Combien de questions ?',
     answer:
-      "Plus de 13 000 questions et mises en situation, enrichies chaque jour : la base grandit en permanence, donc les questions changent d'une session à l'autre.",
+      "Plus de 15 000 questions et mises en situation, enrichies chaque jour : la base grandit en permanence, donc les questions changent d'une session à l'autre.",
   },
   {
     id: 'niveaux',

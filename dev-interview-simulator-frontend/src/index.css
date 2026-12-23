@@ -654,17 +654,24 @@
   }
 }
 
-/* Bandeau des profils (mobile) : défilement horizontal continu et lent.
-   Une seule animation de transform, composée par le GPU, sans JS : la liste
-   est dupliquée dans le DOM pour une boucle sans trou. */
-@keyframes profile-ribbon-scroll {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-50%, 0, 0); }
+.tech-ribbon-track {
+  --tech-fade-start: 0px;
+  --tech-fade-end: 0px;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--tech-fade-start), #000 calc(100% - var(--tech-fade-end)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--tech-fade-start), #000 calc(100% - var(--tech-fade-end)), transparent);
 }
 
-.profile-ribbon-track {
-  animation: profile-ribbon-scroll 34s linear infinite;
-  will-change: transform;
+.tech-ribbon-track::-webkit-scrollbar {
+  display: none;
+}
+
+.tech-ribbon-fade-start {
+  --tech-fade-start: 28px;
+}
+
+.tech-ribbon-fade-end {
+  --tech-fade-end: 28px;
 }
 
 /* ===== Coloration syntaxique des extraits « code review » =====
@@ -707,11 +714,6 @@
   /* Aucun translate sous mouvement réduit : les boutons restent plats. */
   button, a, .translate-cta {
     transform: none !important;
-  }
-  /* Le bandeau des profils redevient statique (début de liste). */
-  .profile-ribbon-track {
-    animation: none;
-    transform: none;
   }
 }
 

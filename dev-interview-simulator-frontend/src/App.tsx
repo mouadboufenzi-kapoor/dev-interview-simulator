@@ -28,7 +28,7 @@ import { useEffect } from 'react';
 import { authApi } from './api/authApi';
 import { ResultScreen } from './components/ResultScreen';
 import { Navbar } from './components/common/Navbar';
-import { ProfileRibbon } from './components/ProfileRibbon';
+import { TechRibbon } from './components/TechRibbon';
 import { PlacementProfilesPage } from './components/PlacementProfilesPage';
 import { Footer } from './components/common/Footer';
 import { AssistantWidget } from './components/AssistantWidget';
@@ -753,7 +753,7 @@ export default function App() {
         onOpenAdmin={() => setScreen('ADMIN')}
       />
 
-      {screen === 'SETUP' && !setupOnConfiguration && <ProfileRibbon profiles={profiles} loading={!profilesReady} />}
+      {screen === 'SETUP' && !setupOnConfiguration && <TechRibbon profiles={profiles} loading={!profilesReady} onSelectProfile={handleSelectProfile} />}
 
       {/* Main Content Area */}
       <main className={`relative z-10 flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex flex-col ${screen === 'QUIZ' ? 'lg:max-w-6xl' : ''}`}>

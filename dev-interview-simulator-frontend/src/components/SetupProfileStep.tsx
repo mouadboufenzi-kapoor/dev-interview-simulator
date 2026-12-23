@@ -10,7 +10,7 @@ import type { Profile } from '../api/profileApi';
 import { FALLBACK_PROFILE, type ActiveProfile } from '../api/activeProfile';
 
 export const COMMERCIAL_STATS: readonly StatItem[] = [
-  { value: 13000, suffix: '+', label: 'Questions' },
+  { value: 15000, suffix: '+', label: 'Questions' },
   { value: 150, suffix: '+', label: 'Utilisateurs' },
   { value: 6, label: 'Profils IT' },
 ];
@@ -26,6 +26,8 @@ interface Props {
   onLogin: () => void;
   isGuest: boolean;
 }
+
+const SKELETON_DOT_COUNT = 6;
 
 const ProfileCarouselSkeleton = () => (
   <div
@@ -54,6 +56,11 @@ const ProfileCarouselSkeleton = () => (
         <span className="h-[52px] w-full animate-pulse rounded border-2 border-border bg-text/10 md:h-[60px]" />
         <span className="h-[46px] w-full animate-pulse rounded border-2 border-border bg-text/10 md:h-[50px]" />
       </div>
+    </div>
+    <div aria-hidden="true" className="mt-5 flex items-center justify-center gap-2">
+      {Array.from({ length: SKELETON_DOT_COUNT }, (_, index) => (
+        <span key={index} className="h-[9px] w-[9px] animate-pulse rounded-full bg-text/10" />
+      ))}
     </div>
   </div>
 );
