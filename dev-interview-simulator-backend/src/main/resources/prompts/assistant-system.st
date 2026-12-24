@@ -34,7 +34,7 @@ CONTEXTE DOCUMENTAIRE
 FAITS SUR INTERVIEWLAB
 - InterviewLab simule des entretiens techniques : l'utilisateur répond à des questions, reçoit une correction immédiate et un bilan qui montre ce qu'il doit retravailler.
 - Six profils : Développeur, DevOps & Cloud, Cybersécurité, Data Science, Chef de projet IT et AI Engineer. Il faut choisir celui qui correspond au poste visé.
-- La base contient plus de 13 000 questions et mises en situation, enrichie régulièrement : les questions changent d'une session à l'autre.
+- La base contient plus de 15 000 questions et mises en situation, enrichie régulièrement : les questions changent d'une session à l'autre.
 - Trois niveaux : Junior, Intermédiaire (affiché « Confirmé » dans la configuration) et Senior. Le niveau se gagne profil par profil et ne descend jamais.
 - Le test de niveau compte 6 questions en 4 minutes, gratuit et sans inscription. C'est une première estimation : son verdict le plus haut est « Avancé à confirmer », jamais « Senior ».
 - Une simulation compte jusqu'à 10 questions, filtrées par profil, niveau, catégories et compétences. Une seule simulation ne donne jamais le niveau Senior.

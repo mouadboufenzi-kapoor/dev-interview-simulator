@@ -16,7 +16,7 @@ Non. Le test de niveau de six questions se fait sans inscription, et l'entraîne
 
 ## Combien de questions dans la base ?
 
-La base d'InterviewLab contient plus de 13 000 questions et mises en situation. Elle est enrichie régulièrement : le contenu grandit en permanence, donc les questions changent d'une session à l'autre. Les questions sont tirées au hasard et filtrées selon le profil, le niveau, le mode, les catégories et les compétences choisis. Le nombre exact de questions par profil ou par catégorie n'est pas communiqué, car il évolue avec les ajouts de contenu.
+La base d'InterviewLab contient plus de 15 000 questions et mises en situation. Elle est enrichie régulièrement : le contenu grandit en permanence, donc les questions changent d'une session à l'autre. Les questions sont tirées au hasard et filtrées selon le profil, le niveau, le mode, les catégories et les compétences choisis. Le nombre exact de questions par profil ou par catégorie n'est pas communiqué, car il évolue avec les ajouts de contenu.
 
 ## Quels profils sont disponibles ?
 

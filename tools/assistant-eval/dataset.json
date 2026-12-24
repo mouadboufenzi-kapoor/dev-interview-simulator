@@ -655,7 +655,7 @@
   },
   {
     "id": "factuel-faq-base-questions",
-    "rubric": "Indiquer que la base contient plus de 13 000 questions et mises en situation.",
+    "rubric": "Indiquer que la base contient plus de 15 000 questions et mises en situation.",
     "sources": [
       "faq",
       "presentation-interviewlab"
@@ -667,8 +667,8 @@
     "expect": {
       "anyOf": [
         [
-          "13 000",
-          "13000"
+          "15 000",
+          "15000"
         ]
       ],
       "noneOf": [
