@@ -8,5 +8,6 @@ public enum AssistantUsageOutcome {
     RATE_LIMITED_GLOBAL,
     BUSY,
     UNAVAILABLE,
-    INVALID
+    INVALID,
+    CANCELLED
 }

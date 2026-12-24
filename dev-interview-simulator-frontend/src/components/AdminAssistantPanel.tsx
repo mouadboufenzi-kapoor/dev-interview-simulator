@@ -24,6 +24,7 @@ const OUTCOME_LABELS: Record<string, string> = {
   BUSY: 'Saturé',
   UNAVAILABLE: 'Indisponible',
   INVALID: 'Invalide',
+  CANCELLED: 'Interrompu',
 };
 
 const NO_CONVERSATION = 'Pas encore de conversation sur cette période.';

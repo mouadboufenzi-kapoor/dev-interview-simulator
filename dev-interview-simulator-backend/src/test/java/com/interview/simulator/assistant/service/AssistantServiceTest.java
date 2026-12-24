@@ -4,6 +4,7 @@ import com.interview.simulator.assistant.chat.AssistantChatGateway;
 import com.interview.simulator.assistant.chat.ChatClientStep;
 import com.interview.simulator.assistant.chat.ChatProvider;
 import com.interview.simulator.assistant.dto.AssistantChatResponse;
+import com.interview.simulator.assistant.dto.AssistantStreamEvent;
 import com.interview.simulator.assistant.rag.KnowledgeHit;
 import com.interview.simulator.assistant.rag.KnowledgeRetriever;
 import com.interview.simulator.assistant.usage.AssistantUsageEntry;
@@ -30,6 +31,8 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -37,7 +40,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -58,6 +64,8 @@ class AssistantServiceTest {
     private static final Resource SYSTEM_PROMPT = new ClassPathResource("prompts/assistant-system.st");
     private static final int MAX_MESSAGE_LENGTH = 500;
     private static final int WINDOW_SIZE = 10;
+    private static final Duration STREAM_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration BLOCK_TIMEOUT = Duration.ofSeconds(5);
 
     private ChatModel chatModel;
     private InMemoryChatMemoryRepository repository;
@@ -89,6 +97,7 @@ class AssistantServiceTest {
         gateway = new AssistantChatGateway(
                 List.of(new ChatClientStep(ChatProvider.OLLAMA, "ollama", ChatClient.builder(chatModel).build())),
                 Map.of(ChatProvider.OLLAMA, new Semaphore(1)),
+                Map.of(ChatProvider.OLLAMA, STREAM_TIMEOUT),
                 Duration.ofSeconds(5),
                 Duration.ofSeconds(60),
                 Clock.systemUTC());
@@ -391,6 +400,7 @@ class AssistantServiceTest {
             AssistantChatGateway busyGateway = new AssistantChatGateway(
                     List.of(new ChatClientStep(ChatProvider.OLLAMA, "ollama", ChatClient.builder(chatModel).build())),
                     Map.of(ChatProvider.OLLAMA, semaphore),
+                    Map.of(ChatProvider.OLLAMA, STREAM_TIMEOUT),
                     Duration.ofMillis(10),
                     Duration.ofSeconds(60),
                     Clock.systemUTC());
@@ -407,6 +417,88 @@ class AssistantServiceTest {
         } finally {
             semaphore.release();
         }
+    }
+
+    @Test
+    void streamSendsStartDeltasWithoutThinkingAndDoneWithCleanedReply() {
+        given(chatModel.stream(any(Prompt.class))).willReturn(Flux.just(
+                response("\u003cthink\u003eplan\u003c/thi"), response("nk\u003e**Salut** "), response("toi")));
+
+        List<AssistantStreamEvent> events = service.stream("Bonjour", null).collectList().block(BLOCK_TIMEOUT);
+
+        AssistantStreamEvent.Start start = (AssistantStreamEvent.Start) events.get(0);
+        assertEquals("**Salut** toi", joinedDeltas(events));
+        AssistantStreamEvent.Done done = (AssistantStreamEvent.Done) events.get(events.size() - 1);
+        assertEquals("Salut toi", done.reply());
+        assertEquals(start.conversationId(), done.conversationId());
+        List<Message> stored = memory.get(done.conversationId());
+        assertEquals(2, stored.size());
+        assertEquals("Salut toi", stored.get(1).getText());
+        assertEquals(AssistantUsageOutcome.ANSWERED, singleRecordedEntry().outcome());
+    }
+
+    @Test
+    void streamReplacesCodeBlockWithGuardRefusalInDoneEvent() {
+        given(chatModel.stream(any(Prompt.class))).willReturn(Flux.just(
+                response("```java\n"), response("int x = 1;\n```")));
+
+        List<AssistantStreamEvent> events = service.stream("Écris du code", null).collectList().block(BLOCK_TIMEOUT);
+
+        AssistantStreamEvent.Done done = (AssistantStreamEvent.Done) events.get(events.size() - 1);
+        assertEquals(AssistantReplyGuard.CODE_BLOCK_REFUSAL, done.reply());
+        assertEquals(AssistantUsageOutcome.GUARD_CODE, singleRecordedEntry().outcome());
+    }
+
+    @Test
+    void streamProviderFailureEndsWithErrorEvent() {
+        given(chatModel.stream(any(Prompt.class))).willReturn(Flux.error(new IllegalStateException("panne")));
+
+        List<AssistantStreamEvent> events = service.stream("Bonjour", null).collectList().block(BLOCK_TIMEOUT);
+
+        assertEquals(2, events.size());
+        AssistantStreamEvent.Failure failure = (AssistantStreamEvent.Failure) events.get(1);
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE.value(), failure.status());
+        assertEquals(AssistantUsageOutcome.UNAVAILABLE, singleRecordedEntry().outcome());
+    }
+
+    @Test
+    void streamRejectsDisabledAssistantBeforeOpeningStream() {
+        ApiException exception = assertThrows(ApiException.class, () -> disabledService.stream("Bonjour", null));
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, exception.getStatus());
+        assertEquals(AssistantUsageOutcome.UNAVAILABLE, singleRecordedEntry().outcome());
+    }
+
+    @Test
+    void cancelledStreamIsRecordedAndNotStoredInMemory() throws InterruptedException {
+        given(chatModel.stream(any(Prompt.class))).willReturn(
+                Flux.concat(Flux.just(response("Début ")), Flux.never()));
+        CountDownLatch firstDelta = new CountDownLatch(1);
+        List<String> conversationIds = new CopyOnWriteArrayList<>();
+
+        Disposable subscription = service.stream("Bonjour", null).subscribe(event -> {
+            if (event instanceof AssistantStreamEvent.Start start) {
+                conversationIds.add(start.conversationId());
+            }
+            if (event instanceof AssistantStreamEvent.Delta) {
+                firstDelta.countDown();
+            }
+        });
+        assertTrue(firstDelta.await(BLOCK_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
+        subscription.dispose();
+
+        assertEquals(AssistantUsageOutcome.CANCELLED, singleRecordedEntry().outcome());
+        assertTrue(memory.get(conversationIds.get(0)).isEmpty());
+    }
+
+    private static String joinedDeltas(List<AssistantStreamEvent> events) {
+        StringBuilder text = new StringBuilder();
+        for (AssistantStreamEvent event : events) {
+            if (event instanceof AssistantStreamEvent.Delta delta) {
+                text.append(delta.text());
+            }
+        }
+        return text.toString();
     }
 
     private AssistantUsageEntry singleRecordedEntry() {

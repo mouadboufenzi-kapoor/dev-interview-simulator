@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { sendAssistantMessage } from '../api/assistantApi';
+import { streamAssistantMessage } from '../api/assistantApi';
 import { trackEvent } from '../api/events';
 
 export type AssistantMessageFrom = 'user' | 'assistant';
@@ -114,6 +114,7 @@ const isInvalidConversationError = (message?: string): boolean =>
 export interface AssistantChat {
   messages: AssistantMessage[];
   pending: boolean;
+  streamingMessageId: string | null;
   send: (text: string) => Promise<void>;
   answerLocally: (question: string, answer: string) => void;
   reset: () => void;
@@ -125,6 +126,8 @@ export const useAssistantChat = (): AssistantChat => {
   const [conversationId, setConversationId] = useState<string | null>(readStoredConversationId);
   const [pendingRef] = useState(() => ({ current: false }));
   const [generationRef] = useState(() => ({ current: 0 }));
+  const [abortRef] = useState(() => ({ current: null as AbortController | null }));
+  const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
 
   const updateMessages = useCallback(
     (updater: (current: AssistantMessage[]) => AssistantMessage[]) => {
@@ -165,6 +168,68 @@ export const useAssistantChat = (): AssistantChat => {
     [appendMessage]
   );
 
+  const runStream = useCallback(
+    async (text: string, sentConversationId: string | undefined, generation: number) => {
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const streamingId = createMessageId();
+      let bubbleShown = false;
+      const isCurrent = () => generation === generationRef.current;
+      const removeBubble = (current: AssistantMessage[]) =>
+        current.filter((message) => message.id !== streamingId);
+      try {
+        await streamAssistantMessage(
+          text,
+          sentConversationId,
+          {
+            onStart: (startedConversationId) => {
+              if (!isCurrent()) return;
+              persistConversationId(startedConversationId);
+              setConversationId(startedConversationId);
+            },
+            onDelta: (delta) => {
+              if (!isCurrent()) return;
+              if (!bubbleShown) {
+                bubbleShown = true;
+                setStreamingMessageId(streamingId);
+                setMessages((current) => [
+                  ...current,
+                  { id: streamingId, from: 'assistant', text: delta },
+                ]);
+                return;
+              }
+              setMessages((current) =>
+                current.map((message) =>
+                  message.id === streamingId ? { ...message, text: message.text + delta } : message
+                )
+              );
+            },
+            onDone: (response) => {
+              if (!isCurrent()) return;
+              updateMessages((current) => [
+                ...removeBubble(current),
+                { id: streamingId, from: 'assistant', text: response.reply },
+              ]);
+            },
+            onError: (status, message) => {
+              if (!isCurrent()) return;
+              updateMessages(removeBubble);
+              reportError({ status, message });
+            },
+          },
+          controller.signal
+        );
+      } catch (error) {
+        if (isCurrent() && bubbleShown) updateMessages(removeBubble);
+        throw error;
+      } finally {
+        if (abortRef.current === controller) abortRef.current = null;
+        if (isCurrent()) setStreamingMessageId(null);
+      }
+    },
+    [abortRef, generationRef, reportError, updateMessages]
+  );
+
   const send = useCallback(
     async (text: string) => {
       const trimmed = text.trim();
@@ -176,11 +241,7 @@ export const useAssistantChat = (): AssistantChat => {
       appendMessage({ id: createMessageId(), from: 'user', text: trimmed });
       const sentConversationId = conversationId;
       try {
-        const response = await sendAssistantMessage(trimmed, sentConversationId ?? undefined);
-        if (generation !== generationRef.current) return;
-        persistConversationId(response.conversationId);
-        setConversationId(response.conversationId);
-        appendMessage({ id: createMessageId(), from: 'assistant', text: response.reply });
+        await runStream(trimmed, sentConversationId ?? undefined, generation);
       } catch (error) {
         if (generation !== generationRef.current) return;
         const details = readErrorDetails(error);
@@ -192,11 +253,7 @@ export const useAssistantChat = (): AssistantChat => {
           persistConversationId(null);
           setConversationId(null);
           try {
-            const retry = await sendAssistantMessage(trimmed);
-            if (generation !== generationRef.current) return;
-            persistConversationId(retry.conversationId);
-            setConversationId(retry.conversationId);
-            appendMessage({ id: createMessageId(), from: 'assistant', text: retry.reply });
+            await runStream(trimmed, undefined, generation);
           } catch (retryError) {
             if (generation !== generationRef.current) return;
             reportError(readErrorDetails(retryError));
@@ -211,7 +268,7 @@ export const useAssistantChat = (): AssistantChat => {
         }
       }
     },
-    [appendMessage, conversationId, generationRef, pendingRef, reportError]
+    [appendMessage, conversationId, generationRef, pendingRef, reportError, runStream]
   );
 
   const answerLocally = useCallback(
@@ -227,12 +284,15 @@ export const useAssistantChat = (): AssistantChat => {
 
   const reset = useCallback(() => {
     generationRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
     pendingRef.current = false;
     setPending(false);
+    setStreamingMessageId(null);
     setConversationId(null);
     setMessages([]);
     clearStoredConversation();
-  }, [generationRef, pendingRef]);
+  }, [abortRef, generationRef, pendingRef]);
 
-  return { messages, pending, send, answerLocally, reset };
+  return { messages, pending, streamingMessageId, send, answerLocally, reset };
 };

@@ -13,6 +13,7 @@ import com.interview.simulator.exception.GlobalExceptionHandler;
 import com.interview.simulator.exception.RateLimitExceededException;
 import com.interview.simulator.user.service.UserResolver;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.LocalDateTime;
 
@@ -32,6 +34,7 @@ public class AssistantController {
     private static final String MESSAGE_FIELD = "message";
 
     private final AssistantService assistantService;
+    private final AssistantStreamResponder streamResponder;
     private final AssistantRateLimiter rateLimiter;
     private final ClientIpResolver clientIpResolver;
     private final AssistantUsageRecorder usageRecorder;
@@ -40,12 +43,14 @@ public class AssistantController {
 
     public AssistantController(
             AssistantService assistantService,
+            AssistantStreamResponder streamResponder,
             AssistantRateLimiter rateLimiter,
             ClientIpResolver clientIpResolver,
             AssistantUsageRecorder usageRecorder,
             UserResolver userResolver,
             GlobalExceptionHandler globalExceptionHandler) {
         this.assistantService = assistantService;
+        this.streamResponder = streamResponder;
         this.rateLimiter = rateLimiter;
         this.clientIpResolver = clientIpResolver;
         this.usageRecorder = usageRecorder;
@@ -57,14 +62,18 @@ public class AssistantController {
     public AssistantChatResponse chat(
             @Valid @RequestBody AssistantChatRequest request,
             HttpServletRequest httpRequest) {
-        String clientAddress = clientIpResolver.resolve(httpRequest);
-        try {
-            rateLimiter.check(clientAddress);
-        } catch (RateLimitExceededException exception) {
-            recordRejected(request.message(), AssistantUsageOutcome.RATE_LIMITED_IP);
-            throw exception;
-        }
+        checkClientRate(request, httpRequest);
         return assistantService.reply(request.message(), request.conversationId());
+    }
+
+    @PostMapping("/chat/stream")
+    public SseEmitter chatStream(
+            @Valid @RequestBody AssistantChatRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        checkClientRate(request, httpRequest);
+        return streamResponder.open(
+                assistantService.stream(request.message(), request.conversationId()), httpResponse);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -83,6 +92,16 @@ public class AssistantController {
         }
         Object value = exception.getBindingResult().getFieldValue(MESSAGE_FIELD);
         return value instanceof String message ? message : null;
+    }
+
+    private void checkClientRate(AssistantChatRequest request, HttpServletRequest httpRequest) {
+        String clientAddress = clientIpResolver.resolve(httpRequest);
+        try {
+            rateLimiter.check(clientAddress);
+        } catch (RateLimitExceededException exception) {
+            recordRejected(request.message(), AssistantUsageOutcome.RATE_LIMITED_IP);
+            throw exception;
+        }
     }
 
     private void recordRejected(String message, AssistantUsageOutcome outcome) {

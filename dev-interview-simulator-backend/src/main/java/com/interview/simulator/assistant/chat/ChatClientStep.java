@@ -2,6 +2,7 @@ package com.interview.simulator.assistant.chat;
 
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.Message;
+import reactor.core.publisher.Flux;
 
 import java.util.List;
 
@@ -41,11 +42,21 @@ public class ChatClientStep implements ChatStep {
 
     @Override
     public String call(String systemPrompt, List<Message> history, String userMessage) {
+        String content = request(systemPrompt, history, userMessage).call().content();
+        return content == null ? "" : content;
+    }
+
+    @Override
+    public Flux<String> stream(String systemPrompt, List<Message> history, String userMessage) {
+        return request(systemPrompt, history, userMessage).stream().content();
+    }
+
+    private ChatClient.ChatClientRequestSpec request(
+            String systemPrompt, List<Message> history, String userMessage) {
         ChatClient.ChatClientRequestSpec request = chatClient.prompt().system(systemPrompt);
         if (!history.isEmpty()) {
             request = request.messages(history);
         }
-        String content = request.user(userMessage).call().content();
-        return content == null ? "" : content;
+        return request.user(userMessage);
     }
 }

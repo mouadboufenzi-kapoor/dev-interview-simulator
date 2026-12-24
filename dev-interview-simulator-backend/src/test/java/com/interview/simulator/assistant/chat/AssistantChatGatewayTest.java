@@ -9,6 +9,9 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
 
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
@@ -19,16 +22,24 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AssistantChatGatewayTest {
 
     private static final Duration WAIT = Duration.ofSeconds(1);
     private static final Duration COOLDOWN = Duration.ofSeconds(60);
+    private static final Duration BLOCK_TIMEOUT = Duration.ofSeconds(5);
+    private static final Map<ChatProvider, Duration> STREAM_TIMEOUTS = Map.of(
+            ChatProvider.GROQ, Duration.ofSeconds(2),
+            ChatProvider.GEMINI, Duration.ofSeconds(2),
+            ChatProvider.OLLAMA, Duration.ofSeconds(2));
 
     @Test
     void firstStepSuccessIsReturnedWithoutCallingNextStep() {
@@ -125,6 +136,7 @@ class AssistantChatGatewayTest {
         AssistantChatGateway gateway = new AssistantChatGateway(
                 List.of(first),
                 Map.of(ChatProvider.OLLAMA, semaphore),
+                STREAM_TIMEOUTS,
                 Duration.ofMillis(10),
                 COOLDOWN,
                 new MutableClock());
@@ -219,6 +231,95 @@ class AssistantChatGatewayTest {
         assertEquals(1, fallbackResult.fallbackCount());
     }
 
+    @Test
+    void streamFallsBackToNextStepWhenFailingBeforeFirstChunk() {
+        FakeStep first = FakeStep.failing(ChatProvider.GROQ, "groq:model-a",
+                () -> new HttpServerErrorException(HttpStatus.INTERNAL_SERVER_ERROR));
+        FakeStep second = FakeStep.success(ChatProvider.GEMINI, "gemini:model", "Réponse en direct");
+
+        List<ChatStreamPart> parts = gateway(List.of(first, second), new MutableClock())
+                .stream("system", List.of(), "Bonjour").collectList().block(BLOCK_TIMEOUT);
+
+        assertEquals("Réponse en direct", joinedDeltas(parts));
+        ChatStreamPart.Completed completed = (ChatStreamPart.Completed) parts.get(parts.size() - 1);
+        assertEquals("gemini:model", completed.step());
+        assertEquals(1, completed.fallbackCount());
+        assertEquals(1, first.calls.get());
+        assertEquals(1, second.calls.get());
+    }
+
+    @Test
+    void streamFailureAfterFirstChunkDoesNotFallBack() {
+        FakeStep first = FakeStep.success(ChatProvider.OLLAMA, "ollama", "Début de réponse");
+        first.midStreamFailure = new IllegalStateException("coupure");
+        FakeStep second = FakeStep.success(ChatProvider.GROQ, "groq:model-a", "Secours");
+        Semaphore ollamaSemaphore = new Semaphore(1);
+        AssistantChatGateway gateway = gateway(List.of(first, second), ollamaSemaphore, STREAM_TIMEOUTS);
+
+        assertThrows(IllegalStateException.class,
+                () -> gateway.stream("system", List.of(), "Bonjour").collectList().block(BLOCK_TIMEOUT));
+
+        assertEquals(0, second.calls.get());
+        assertEquals(1, ollamaSemaphore.availablePermits());
+    }
+
+    @Test
+    void streamTimeoutBeforeFirstChunkFallsBackAndReleasesSemaphore() {
+        FakeStep first = FakeStep.hanging(ChatProvider.OLLAMA, "ollama");
+        FakeStep second = FakeStep.success(ChatProvider.GROQ, "groq:model-a", "Secours");
+        Semaphore ollamaSemaphore = new Semaphore(1);
+        Map<ChatProvider, Duration> shortTimeouts = Map.of(
+                ChatProvider.GROQ, Duration.ofSeconds(1),
+                ChatProvider.GEMINI, Duration.ofSeconds(1),
+                ChatProvider.OLLAMA, Duration.ofMillis(50));
+
+        List<ChatStreamPart> parts = gateway(List.of(first, second), ollamaSemaphore, shortTimeouts)
+                .stream("system", List.of(), "Bonjour").collectList().block(BLOCK_TIMEOUT);
+
+        assertEquals("Secours", joinedDeltas(parts));
+        assertEquals(1, ollamaSemaphore.availablePermits());
+    }
+
+    @Test
+    void cancelledStreamReleasesSemaphore() throws InterruptedException {
+        FakeStep first = FakeStep.hanging(ChatProvider.OLLAMA, "ollama");
+        Semaphore ollamaSemaphore = new Semaphore(1);
+        AssistantChatGateway gateway = gateway(List.of(first), ollamaSemaphore, STREAM_TIMEOUTS);
+
+        Disposable subscription = gateway.stream("system", List.of(), "Bonjour").subscribe();
+        assertTrue(first.subscribed.await(BLOCK_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
+        subscription.dispose();
+
+        assertTrue(ollamaSemaphore.tryAcquire(BLOCK_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
+        ollamaSemaphore.release();
+    }
+
+    @Test
+    void streamRateLimitFromWebClientPausesStep() {
+        FakeStep first = FakeStep.success(ChatProvider.GROQ, "groq:model-a", "Réponse");
+        first.failureSupplier = () -> webClientRateLimited("30");
+        FakeStep second = FakeStep.success(ChatProvider.OLLAMA, "ollama", "Secours");
+        AssistantChatGateway gateway = gateway(List.of(first, second), new MutableClock());
+
+        assertEquals("Secours", joinedDeltas(
+                gateway.stream("system", List.of(), "q1").collectList().block(BLOCK_TIMEOUT)));
+        assertEquals("Secours", joinedDeltas(
+                gateway.stream("system", List.of(), "q2").collectList().block(BLOCK_TIMEOUT)));
+
+        assertEquals(1, first.calls.get());
+        assertEquals(2, second.calls.get());
+    }
+
+    private static String joinedDeltas(List<ChatStreamPart> parts) {
+        StringBuilder text = new StringBuilder();
+        for (ChatStreamPart part : parts) {
+            if (part instanceof ChatStreamPart.Delta delta) {
+                text.append(delta.text());
+            }
+        }
+        return text.toString();
+    }
+
     private static AssistantChatGateway gateway(List<ChatStep> steps, Clock clock) {
         return new AssistantChatGateway(
                 steps,
@@ -226,9 +327,31 @@ class AssistantChatGatewayTest {
                         ChatProvider.GROQ, new Semaphore(4),
                         ChatProvider.GEMINI, new Semaphore(4),
                         ChatProvider.OLLAMA, new Semaphore(4)),
+                STREAM_TIMEOUTS,
                 WAIT,
                 COOLDOWN,
                 clock);
+    }
+
+    private static AssistantChatGateway gateway(
+            List<ChatStep> steps, Semaphore ollamaSemaphore, Map<ChatProvider, Duration> streamTimeouts) {
+        return new AssistantChatGateway(
+                steps,
+                Map.of(
+                        ChatProvider.GROQ, new Semaphore(4),
+                        ChatProvider.GEMINI, new Semaphore(4),
+                        ChatProvider.OLLAMA, ollamaSemaphore),
+                streamTimeouts,
+                WAIT,
+                COOLDOWN,
+                new MutableClock());
+    }
+
+    private static WebClientResponseException webClientRateLimited(String retryAfterSeconds) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER, retryAfterSeconds);
+        return WebClientResponseException.create(429, "too many requests",
+                headers, new byte[0], StandardCharsets.UTF_8);
     }
 
     private static HttpClientErrorException rateLimited(String retryAfterSeconds) {
@@ -245,7 +368,10 @@ class AssistantChatGatewayTest {
         private final String rotationGroup;
         private final String reply;
         private java.util.function.Supplier<RuntimeException> failureSupplier;
+        private RuntimeException midStreamFailure;
+        private boolean hanging;
         private final AtomicInteger calls = new AtomicInteger();
+        private final CountDownLatch subscribed = new CountDownLatch(1);
 
         private FakeStep(ChatProvider provider, String label, String rotationGroup, String reply) {
             this.provider = provider;
@@ -266,6 +392,12 @@ class AssistantChatGatewayTest {
                                 java.util.function.Supplier<RuntimeException> failureSupplier) {
             FakeStep step = new FakeStep(provider, label, label, null);
             step.failureSupplier = failureSupplier;
+            return step;
+        }
+
+        static FakeStep hanging(ChatProvider provider, String label) {
+            FakeStep step = new FakeStep(provider, label, label, null);
+            step.hanging = true;
             return step;
         }
 
@@ -299,6 +431,21 @@ class AssistantChatGatewayTest {
                 throw exception;
             }
             return reply;
+        }
+
+        @Override
+        public Flux<String> stream(String systemPrompt, List<Message> history, String userMessage) {
+            calls.incrementAndGet();
+            subscribed.countDown();
+            if (hanging) {
+                return Flux.never();
+            }
+            RuntimeException exception = failureSupplier == null ? null : failureSupplier.get();
+            if (exception != null) {
+                return Flux.error(exception);
+            }
+            Flux<String> chunks = Flux.fromArray(reply.split("(?<= )"));
+            return midStreamFailure == null ? chunks : chunks.take(1).concatWith(Flux.error(midStreamFailure));
         }
     }
 

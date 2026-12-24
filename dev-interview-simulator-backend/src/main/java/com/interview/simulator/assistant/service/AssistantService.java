@@ -2,7 +2,10 @@ package com.interview.simulator.assistant.service;
 
 import com.interview.simulator.assistant.chat.AssistantChatGateway;
 import com.interview.simulator.assistant.chat.ChatResult;
+import com.interview.simulator.assistant.chat.ChatStreamPart;
+import com.interview.simulator.assistant.chat.ThinkBlockStreamFilter;
 import com.interview.simulator.assistant.dto.AssistantChatResponse;
+import com.interview.simulator.assistant.dto.AssistantStreamEvent;
 import com.interview.simulator.assistant.rag.KnowledgeHit;
 import com.interview.simulator.assistant.rag.KnowledgeRetriever;
 import com.interview.simulator.assistant.service.AssistantConversationResolver.Conversation;
@@ -25,11 +28,16 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
 public class AssistantService {
@@ -81,57 +89,122 @@ public class AssistantService {
     }
 
     public AssistantChatResponse reply(String message, String conversationId) {
-        long startNanos = System.nanoTime();
-        boolean authenticated = userResolver.currentAuthenticatedOrNull().isPresent();
-        int messageLength = message == null ? 0 : message.length();
-        Conversation conversation = null;
-        String chatStep = null;
-        int fallbackCount = 0;
+        Exchange exchange = openExchange(message);
         try {
-            if (!enabled) {
-                throw unavailable();
-            }
-            if (message == null || message.isBlank()) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, EMPTY_MESSAGE_MESSAGE);
-            }
-            if (message.length() > maxMessageLength) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, MESSAGE_TOO_LONG_MESSAGE);
-            }
-            globalRateLimiter.check();
-            conversation = conversationResolver.resolve(conversationId);
-            List<Message> history = limitedHistory(conversation.history());
-            List<KnowledgeHit> hits = knowledgeRetriever.retrieve(message, previousUserMessage(history));
-            String system = promptAssembler.assemble(systemPrompt, hits);
-            ChatResult result = chatGateway.chat(system, history, message);
-            chatStep = result.step();
-            fallbackCount = result.fallbackCount();
-            GuardedReply guarded = replyGuard.clean(result.reply());
-            String reply = guarded.text();
-            if (reply.isEmpty()) {
-                log.warn("Assistant model returned an empty reply after {} ms", elapsedMillis(startNanos));
-                throw unavailable();
-            }
-            chatMemory.add(conversation.id(), List.of(new UserMessage(message), new AssistantMessage(reply)));
-            log.debug("Assistant answered {} characters in {} ms for a {}-character message",
-                    reply.length(), elapsedMillis(startNanos), message.length());
-            AssistantUsageOutcome outcome = outcomeFor(guarded.status());
-            recordUsage(conversation, authenticated, outcome, chatStep, fallbackCount, startNanos, messageLength);
-            return new AssistantChatResponse(reply, conversation.id());
-        } catch (RateLimitExceededException exception) {
-            recordUsage(conversation, authenticated, AssistantUsageOutcome.RATE_LIMITED_GLOBAL, chatStep,
-                    fallbackCount, startNanos, messageLength);
-            throw exception;
-        } catch (ApiException exception) {
-            recordUsage(conversation, authenticated, outcomeFor(exception), chatStep, fallbackCount,
-                    startNanos, messageLength);
-            throw exception;
+            PreparedChat prepared = prepare(exchange, message, conversationId);
+            ChatResult result = chatGateway.chat(prepared.system(), prepared.history(), message);
+            exchange.served(result.step(), result.fallbackCount());
+            String reply = complete(exchange, prepared, message, result.reply());
+            return new AssistantChatResponse(reply, prepared.conversationId());
         } catch (RuntimeException exception) {
-            log.warn("Assistant model call failed ({}) after {} ms",
-                    exception.getClass().getSimpleName(), elapsedMillis(startNanos));
-            recordUsage(conversation, authenticated, AssistantUsageOutcome.UNAVAILABLE, chatStep, fallbackCount,
-                    startNanos, messageLength);
+            throw failure(exchange, exception);
+        }
+    }
+
+    public Flux<AssistantStreamEvent> stream(String message, String conversationId) {
+        Exchange exchange = openExchange(message);
+        PreparedChat prepared;
+        try {
+            prepared = prepare(exchange, message, conversationId);
+        } catch (RuntimeException exception) {
+            throw failure(exchange, exception);
+        }
+        StringBuilder rawReply = new StringBuilder();
+        ThinkBlockStreamFilter thinkFilter = new ThinkBlockStreamFilter();
+        Flux<AssistantStreamEvent> body = chatGateway.stream(prepared.system(), prepared.history(), message)
+                .concatMap(part -> switch (part) {
+                    case ChatStreamPart.Delta delta -> visibleDelta(delta.text(), rawReply, thinkFilter);
+                    case ChatStreamPart.Completed completed ->
+                            finishStream(exchange, prepared, message, completed, rawReply);
+                })
+                .onErrorResume(error -> onBlockingThread(() -> streamFailure(exchange, error)))
+                .doOnCancel(() -> exchange.record(AssistantUsageOutcome.CANCELLED));
+        return Flux.concat(Mono.just(new AssistantStreamEvent.Start(prepared.conversationId())), body);
+    }
+
+    private PreparedChat prepare(Exchange exchange, String message, String conversationId) {
+        if (!enabled) {
             throw unavailable();
         }
+        if (message == null || message.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, EMPTY_MESSAGE_MESSAGE);
+        }
+        if (message.length() > maxMessageLength) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, MESSAGE_TOO_LONG_MESSAGE);
+        }
+        globalRateLimiter.check();
+        Conversation conversation = conversationResolver.resolve(conversationId);
+        exchange.conversation(conversation);
+        List<Message> history = limitedHistory(conversation.history());
+        List<KnowledgeHit> hits = knowledgeRetriever.retrieve(message, previousUserMessage(history));
+        return new PreparedChat(conversation.id(), history, promptAssembler.assemble(systemPrompt, hits));
+    }
+
+    private String complete(Exchange exchange, PreparedChat prepared, String message, String rawReply) {
+        GuardedReply guarded = replyGuard.clean(rawReply);
+        String reply = guarded.text();
+        if (reply.isEmpty()) {
+            log.warn("Assistant model returned an empty reply after {} ms", exchange.elapsedMillis());
+            throw unavailable();
+        }
+        chatMemory.add(prepared.conversationId(), List.of(new UserMessage(message), new AssistantMessage(reply)));
+        log.debug("Assistant answered {} characters in {} ms for a {}-character message",
+                reply.length(), exchange.elapsedMillis(), message.length());
+        exchange.record(outcomeFor(guarded.status()));
+        return reply;
+    }
+
+    private Flux<AssistantStreamEvent> visibleDelta(
+            String text, StringBuilder rawReply, ThinkBlockStreamFilter thinkFilter) {
+        rawReply.append(text);
+        String visible = thinkFilter.accept(text);
+        return visible.isEmpty() ? Flux.empty() : Flux.just(new AssistantStreamEvent.Delta(visible));
+    }
+
+    private Flux<AssistantStreamEvent> finishStream(
+            Exchange exchange,
+            PreparedChat prepared,
+            String message,
+            ChatStreamPart.Completed completed,
+            StringBuilder rawReply) {
+        exchange.served(completed.step(), completed.fallbackCount());
+        return onBlockingThread(() -> new AssistantStreamEvent.Done(
+                complete(exchange, prepared, message, rawReply.toString()), prepared.conversationId()));
+    }
+
+    private AssistantStreamEvent streamFailure(Exchange exchange, Throwable error) {
+        RuntimeException cause = error instanceof RuntimeException runtime
+                ? runtime
+                : new IllegalStateException(error);
+        RuntimeException failure = failure(exchange, cause);
+        if (failure instanceof ApiException apiException) {
+            return new AssistantStreamEvent.Failure(apiException.getStatus().value(), apiException.getMessage());
+        }
+        return new AssistantStreamEvent.Failure(HttpStatus.SERVICE_UNAVAILABLE.value(), UNAVAILABLE_MESSAGE);
+    }
+
+    private Flux<AssistantStreamEvent> onBlockingThread(Callable<AssistantStreamEvent> task) {
+        return Mono.fromCallable(task).subscribeOn(Schedulers.boundedElastic()).flux();
+    }
+
+    private RuntimeException failure(Exchange exchange, RuntimeException exception) {
+        if (exception instanceof RateLimitExceededException) {
+            exchange.record(AssistantUsageOutcome.RATE_LIMITED_GLOBAL);
+            return exception;
+        }
+        if (exception instanceof ApiException apiException) {
+            exchange.record(outcomeFor(apiException));
+            return apiException;
+        }
+        log.warn("Assistant model call failed ({}) after {} ms",
+                exception.getClass().getSimpleName(), exchange.elapsedMillis());
+        exchange.record(AssistantUsageOutcome.UNAVAILABLE);
+        return unavailable();
+    }
+
+    private Exchange openExchange(String message) {
+        boolean authenticated = userResolver.currentAuthenticatedOrNull().isPresent();
+        return new Exchange(authenticated, message == null ? 0 : message.length());
     }
 
     private List<Message> limitedHistory(List<Message> history) {
@@ -169,28 +242,6 @@ public class AssistantService {
         return AssistantUsageOutcome.INVALID;
     }
 
-    private void recordUsage(
-            Conversation conversation,
-            boolean authenticated,
-            AssistantUsageOutcome outcome,
-            String chatStep,
-            int fallbackCount,
-            long startNanos,
-            int messageLength) {
-        boolean newConversation = conversation != null
-                && conversation.newConversation()
-                && isConversationKept(outcome);
-        usageRecorder.record(new AssistantUsageEntry(
-                LocalDateTime.now(),
-                newConversation,
-                authenticated,
-                outcome,
-                chatStep,
-                fallbackCount,
-                (int) Math.min(Integer.MAX_VALUE, elapsedMillis(startNanos)),
-                messageLength));
-    }
-
     private boolean isConversationKept(AssistantUsageOutcome outcome) {
         return outcome == AssistantUsageOutcome.ANSWERED
                 || outcome == AssistantUsageOutcome.GUARD_CODE
@@ -201,15 +252,61 @@ public class AssistantService {
         return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, UNAVAILABLE_MESSAGE);
     }
 
-    private long elapsedMillis(long startNanos) {
-        return (System.nanoTime() - startNanos) / 1_000_000L;
-    }
-
     private String loadSystemPrompt(Resource resource) {
         try {
             return resource.getContentAsString(StandardCharsets.UTF_8);
         } catch (IOException exception) {
             throw new IllegalStateException("Impossible de charger le prompt système de l'assistant.", exception);
+        }
+    }
+
+    private record PreparedChat(String conversationId, List<Message> history, String system) {
+    }
+
+    private final class Exchange {
+
+        private final long startNanos = System.nanoTime();
+        private final boolean authenticated;
+        private final int messageLength;
+        private final AtomicBoolean recorded = new AtomicBoolean();
+        private volatile Conversation conversation;
+        private volatile String chatStep;
+        private volatile int fallbackCount;
+
+        private Exchange(boolean authenticated, int messageLength) {
+            this.authenticated = authenticated;
+            this.messageLength = messageLength;
+        }
+
+        void conversation(Conversation resolved) {
+            conversation = resolved;
+        }
+
+        void served(String step, int fallbacks) {
+            chatStep = step;
+            fallbackCount = fallbacks;
+        }
+
+        long elapsedMillis() {
+            return (System.nanoTime() - startNanos) / 1_000_000L;
+        }
+
+        void record(AssistantUsageOutcome outcome) {
+            if (!recorded.compareAndSet(false, true)) {
+                return;
+            }
+            boolean newConversation = conversation != null
+                    && conversation.newConversation()
+                    && isConversationKept(outcome);
+            usageRecorder.record(new AssistantUsageEntry(
+                    LocalDateTime.now(),
+                    newConversation,
+                    authenticated,
+                    outcome,
+                    chatStep,
+                    fallbackCount,
+                    (int) Math.min(Integer.MAX_VALUE, elapsedMillis()),
+                    messageLength));
         }
     }
 }

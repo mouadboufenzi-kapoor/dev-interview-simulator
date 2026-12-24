@@ -42,7 +42,8 @@ export const AssistantWidget = () => {
   const [faqState, setFaqState] = useState<FaqState>('hidden');
   const [dismissedFallbackId, setDismissedFallbackId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
-  const { messages, pending, send, answerLocally, reset } = useAssistantChat();
+  const { messages, pending, streamingMessageId, send, answerLocally, reset } = useAssistantChat();
+  const streaming = streamingMessageId !== null;
   const bubbleRef = useRef<HTMLButtonElement | null>(null);
   const wasOpenRef = useRef(false);
   const gaze = useLaboboGaze(bubbleRef, !open);
@@ -263,6 +264,7 @@ export const AssistantWidget = () => {
             ref={messagesRef}
             className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 md:px-4 md:py-3"
             aria-live="polite"
+            aria-busy={streaming}
           >
             <p className={ASSISTANT_BUBBLE_CLASS}>{ASSISTANT_WELCOME}</p>
             {(messages.length > 0 || pending) && (
@@ -272,7 +274,7 @@ export const AssistantWidget = () => {
                     {message.text}
                   </p>
                 ))}
-                {pending && (
+                {pending && !streaming && (
                   <div
                     role="status"
                     className="flex max-w-[90%] items-center gap-1.5 self-start rounded-2xl rounded-bl-md border border-border/30 bg-selected p-2.5 md:p-3"

@@ -29,11 +29,14 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.reactive.JdkClientHttpConnector;
 import org.springframework.retry.support.RetryTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.reactive.function.client.WebClient;
 
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -130,8 +133,16 @@ public class AssistantConfig {
         Map<ChatProvider, Semaphore> semaphores = semaphores(properties.getConcurrency());
         List<ChatStep> steps = buildSteps(specs, properties.getTimeouts(), groqApiKeys, geminiApiKey,
                 ollamaBaseUrl, tunnelSecret, restClientBuilder, temperature, maxTokens, numCtx, keepAlive, ollamaModel);
-        return new AssistantChatGateway(steps, semaphores, properties.getSemaphoreWait(),
-                properties.getDefaultCooldown(), Clock.systemUTC());
+        return new AssistantChatGateway(steps, semaphores, streamTimeouts(properties.getTimeouts()),
+                properties.getSemaphoreWait(), properties.getDefaultCooldown(), Clock.systemUTC());
+    }
+
+    private Map<ChatProvider, Duration> streamTimeouts(AssistantChatProperties.Timeouts timeouts) {
+        Map<ChatProvider, Duration> streamTimeouts = new EnumMap<>(ChatProvider.class);
+        streamTimeouts.put(ChatProvider.GROQ, timeouts.getGroq());
+        streamTimeouts.put(ChatProvider.GEMINI, timeouts.getGemini());
+        streamTimeouts.put(ChatProvider.OLLAMA, timeouts.getOllama());
+        return streamTimeouts;
     }
 
     static List<String> groqApiKeys(List<String> configured) {
@@ -219,7 +230,26 @@ public class AssistantConfig {
         return OllamaApi.builder()
                 .baseUrl(baseUrl)
                 .restClientBuilder(restClientBuilder)
+                .webClientBuilder(ollamaWebClientBuilder(tunnelSecret, readTimeout))
                 .build();
+    }
+
+    private WebClient.Builder ollamaWebClientBuilder(String tunnelSecret, Duration readTimeout) {
+        WebClient.Builder builder = providerWebClientBuilder(readTimeout);
+        if (tunnelSecret != null && !tunnelSecret.isBlank()) {
+            builder.defaultHeader(TUNNEL_SECRET_HEADER, tunnelSecret);
+        }
+        return builder;
+    }
+
+    private WebClient.Builder providerWebClientBuilder(Duration readTimeout) {
+        HttpClient httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofMillis(CONNECT_TIMEOUT_MILLIS))
+                .build();
+        JdkClientHttpConnector connector = new JdkClientHttpConnector(httpClient);
+        connector.setReadTimeout(readTimeout);
+        return WebClient.builder().clientConnector(connector);
     }
 
     static void requireSecureTunnel(String baseUrl, String tunnelSecret) {
@@ -269,6 +299,7 @@ public class AssistantConfig {
                 .embeddingsPath(GEMINI_EMBEDDINGS_PATH)
                 .apiKey(apiKey)
                 .restClientBuilder(providerRestClientBuilder(readTimeout))
+                .webClientBuilder(providerWebClientBuilder(readTimeout))
                 .build();
     }
 

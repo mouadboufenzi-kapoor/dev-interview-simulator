@@ -47,6 +47,9 @@ class AssistantControllerTest {
     private AssistantService assistantService;
 
     @MockitoBean
+    private AssistantStreamResponder streamResponder;
+
+    @MockitoBean
     private AssistantRateLimiter rateLimiter;
 
     @MockitoBean
@@ -66,6 +69,35 @@ class AssistantControllerTest {
 
     @MockitoBean
     private UserResolver userResolver;
+
+    @Test
+    void streamRejectsEmptyMessageWithJsonError() throws Exception {
+        mockMvc.perform(post("/api/assistant/chat/stream")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"   \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        verifyNoInteractions(assistantService, streamResponder);
+        assertEquals(AssistantUsageOutcome.INVALID, lastRecordedEntry().outcome());
+    }
+
+    @Test
+    void streamRejectsClientOverIpLimitBeforeOpeningStream() throws Exception {
+        given(clientIpResolver.resolve(any(HttpServletRequest.class))).willReturn("203.0.113.9");
+        doThrow(new RateLimitExceededException(30, "Trop de messages."))
+                .when(rateLimiter).check("203.0.113.9");
+
+        mockMvc.perform(post("/api/assistant/chat/stream")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"Bonjour\"}"))
+                .andExpect(status().isTooManyRequests());
+
+        verifyNoInteractions(assistantService, streamResponder);
+        assertEquals(AssistantUsageOutcome.RATE_LIMITED_IP, lastRecordedEntry().outcome());
+    }
 
     @Test
     void rejectsEmptyMessage() throws Exception {
