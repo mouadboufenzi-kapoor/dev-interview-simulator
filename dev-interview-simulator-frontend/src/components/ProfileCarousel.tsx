@@ -61,7 +61,7 @@ const ProfileCard = ({ profile, onPrimary, onSecondary }: CardProps) => {
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border-2 border-[#0a2342] bg-[#eaeef5] text-[#0a2342] md:h-9 md:w-9">
           {PROFILE_ICONS[profile.code] ?? GENERIC_ICON}
         </div>
-        <h2 className="min-w-0 flex-1 truncate font-serif text-[24px] font-bold leading-none text-[#0a2342] dark:text-text md:text-[26px]">
+        <h2 className="min-w-0 flex-1 truncate font-serif text-[24px] font-bold leading-[1.12] tracking-[-0.02em] text-brand md:text-[28px]">
           {profile.name}
         </h2>
         {badge && (
