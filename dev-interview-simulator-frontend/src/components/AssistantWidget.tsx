@@ -70,8 +70,8 @@ export const AssistantWidget = () => {
   const lastAssistantId = lastAssistantMessage?.id ?? null;
   const isFallback = lastAssistantMessage?.kind === 'fallback';
   const autoOpenFaq = isFallback && lastAssistantId !== dismissedFallbackId;
-  const faqVisible = !pending && messages.length > 0 && (faqState === 'visible' || autoOpenFaq);
-  const faqRendered = messages.length > 0 && (faqVisible || faqState === 'leaving');
+  const faqVisible = !pending && (faqState === 'visible' || autoOpenFaq);
+  const faqRendered = faqVisible || faqState === 'leaving';
   const canSend = !pending && draft.trim().length > 0;
 
   useEffect(() => {
@@ -289,20 +289,10 @@ export const AssistantWidget = () => {
                 )}
               </div>
             )}
-            {messages.length === 0 && (
-              <div className="mt-2.5 md:mt-3">
-                <AssistantQuickReplies
-                  replies={ASSISTANT_REPLIES}
-                  onSelect={handleQuickReply}
-                  variant="grid"
-                />
-              </div>
-            )}
             {faqRendered && (
               <AssistantQuickReplies
                 replies={ASSISTANT_REPLIES}
                 onSelect={handleQuickReply}
-                variant="compact"
                 className={`mt-2.5 md:mt-3 ${faqVisible ? 'assistant-chip-in' : 'assistant-chip-out'}`}
                 onAnimationEnd={handleChipAnimationEnd}
               />
@@ -311,19 +301,17 @@ export const AssistantWidget = () => {
 
           <form onSubmit={handleSubmit} className="shrink-0 px-3 pb-1.5 pt-2">
             <div className="flex items-center gap-1 rounded-full border border-border/30 bg-selected py-1 pl-1.5 pr-1 transition-colors focus-within:border-accent">
-              {messages.length > 0 && (
-                <button
-                  ref={faqButtonRef}
-                  type="button"
-                  onClick={toggleFaq}
-                  aria-label="Questions fréquentes"
-                  aria-expanded={faqVisible}
-                  disabled={pending}
-                  className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:bg-black/5 hover:text-accent disabled:cursor-not-allowed disabled:opacity-60 ${faqVisible ? 'text-accent' : 'text-muted'}`}
-                >
-                  <CircleHelp size={18} strokeWidth={2} aria-hidden="true" />
-                </button>
-              )}
+              <button
+                ref={faqButtonRef}
+                type="button"
+                onClick={toggleFaq}
+                aria-label="Questions fréquentes"
+                aria-expanded={faqVisible}
+                disabled={pending}
+                className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:bg-black/5 hover:text-accent disabled:cursor-not-allowed disabled:opacity-60 ${faqVisible ? 'text-accent' : 'text-muted'}`}
+              >
+                <CircleHelp size={18} strokeWidth={2} aria-hidden="true" />
+              </button>
               <input
                 type="text"
                 value={draft}
@@ -345,7 +333,7 @@ export const AssistantWidget = () => {
             </div>
           </form>
           <p
-            className={`shrink-0 truncate pb-2 pr-3 text-left text-[10.5px] ${messages.length > 0 ? 'pl-[61px]' : 'pl-[25px]'} ${draft.length >= MAX_MESSAGE_LENGTH ? 'text-accent' : 'text-muted'}`}
+            className={`shrink-0 truncate pb-2 pl-[61px] pr-3 text-left text-[10.5px] ${draft.length >= MAX_MESSAGE_LENGTH ? 'text-accent' : 'text-muted'}`}
             aria-live="polite"
           >
             {draft.length >= LENGTH_WARNING_THRESHOLD
