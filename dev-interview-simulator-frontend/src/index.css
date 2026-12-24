@@ -503,7 +503,7 @@
 /* Ouverture du panneau de l'assistant (200 ms, désactivée en mouvement réduit
    par la règle globale prefers-reduced-motion plus bas). */
 .assistant-panel {
-  animation: assistant-panel-in 200ms ease-out both;
+  animation: popup-rise-in 200ms ease-out both;
 }
 
 /* Bulle collée au bord droit (mobile) : elle dépasse de temps en temps pour
@@ -569,14 +569,30 @@
 }
 
 .assistant-backdrop {
-  animation: assistant-fade-in 200ms ease-out both;
+  animation: popup-fade-in 200ms ease-out both;
 }
 .assistant-backdrop-leaving {
-  animation: assistant-fade-out 180ms ease-in both;
+  animation: popup-fade-out 180ms ease-in both;
 }
 
 .assistant-panel-leaving {
-  animation: assistant-panel-out 180ms ease-in both;
+  animation: popup-rise-out 180ms ease-in both;
+}
+
+.popup-backdrop {
+  animation: popup-fade-in 200ms ease-out both;
+}
+
+.popup-backdrop-leaving {
+  animation: popup-fade-out 180ms ease-in both;
+}
+
+.popup-panel {
+  animation: popup-rise-in 200ms ease-out both;
+}
+
+.popup-panel-leaving {
+  animation: popup-rise-out 180ms ease-in both;
 }
 
 .assistant-chip-in > button {
@@ -632,22 +648,22 @@
   }
 }
 
-@keyframes assistant-fade-in {
+@keyframes popup-fade-in {
   from { opacity: 0; }
 }
 
-@keyframes assistant-fade-out {
+@keyframes popup-fade-out {
   to { opacity: 0; }
 }
 
-@keyframes assistant-panel-out {
+@keyframes popup-rise-out {
   to {
     opacity: 0;
     transform: translateY(8px);
   }
 }
 
-@keyframes assistant-panel-in {
+@keyframes popup-rise-in {
   from {
     opacity: 0;
     transform: translateY(8px);

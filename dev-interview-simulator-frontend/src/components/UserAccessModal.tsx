@@ -5,6 +5,7 @@ import { Mail, UserRound, X } from 'lucide-react';
 import { authApi } from '../api/authApi';
 import { clearStoredAuth } from '../api/authStorage';
 import { trackEvent } from '../api/events';
+import { backdropAnimation, panelAnimation } from '../hooks/usePresence';
 
 export interface AuthUser {
   id?: number;
@@ -15,6 +16,7 @@ export interface AuthUser {
 }
 
 interface Props {
+  leaving: boolean;
   onClose: () => void;
   onAuthenticated: (user: AuthUser) => void;
   initialMode?: AccessMode;
@@ -55,6 +57,7 @@ const loadGoogleScript = (): Promise<void> => {
 };
 
 export const UserAccessModal = ({
+  leaving,
   onClose,
   onAuthenticated,
   initialMode = 'login',
@@ -181,8 +184,8 @@ export const UserAccessModal = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/25 p-4 backdrop-blur-[2px]">
-      <div className="w-full max-w-md rounded-2xl border-[0.5px] border-card-border bg-surface p-6 shadow-modal">
+    <div className={`fixed inset-0 z-50 flex items-center justify-center bg-ink/25 p-4 backdrop-blur-[2px] ${backdropAnimation(leaving)}`}>
+      <div className={`w-full max-w-md rounded-2xl border-[0.5px] border-card-border bg-surface p-6 shadow-modal ${panelAnimation(leaving)}`}>
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
@@ -291,7 +294,7 @@ export const UserAccessModal = ({
         </form>
 
         {!googleFirst && GOOGLE_CLIENT_ID && (
-          <div className="mt-5 border-t border-border-subtle pt-5">
+          <div className="mt-5">
             <div className="mb-3 flex items-center gap-3 text-[11px] uppercase tracking-[0.14em] text-ink-muted">
               <span className="h-px flex-1 bg-border-subtle" />
               ou

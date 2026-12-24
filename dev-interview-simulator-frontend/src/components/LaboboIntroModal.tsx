@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { backdropAnimation, panelAnimation, usePresence } from '../hooks/usePresence';
 import { Button } from './common/Button';
 import { LaboboAvatar } from './LaboboAvatar';
 
@@ -13,12 +14,13 @@ interface Props {
 export const LaboboIntroModal = ({ open, onClose, onTalk }: Props) => {
   const panelRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(panelRef, open, onClose);
+  const { mounted, leaving } = usePresence(open);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 ${backdropAnimation(leaving)}`}
       onClick={onClose}
     >
       <div
@@ -28,7 +30,7 @@ export const LaboboIntroModal = ({ open, onClose, onTalk }: Props) => {
         aria-labelledby="labobo-intro-title"
         tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
-        className="w-full max-w-md rounded-xl border-2 border-border bg-surface p-5 shadow-2xl"
+        className={`w-full max-w-md rounded-xl border-2 border-border bg-surface p-5 shadow-2xl ${panelAnimation(leaving)}`}
       >
         <div className="flex items-center gap-3">
           <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-border bg-card">

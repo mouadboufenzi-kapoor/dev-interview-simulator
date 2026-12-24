@@ -5,6 +5,7 @@ import { Plus, X } from 'lucide-react';
 import type { DifficultyLevel } from '../types';
 import type { ProfileLevel } from '../api/profileApi';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { backdropAnimation, panelAnimation, usePresence } from '../hooks/usePresence';
 import { Button } from './common/Button';
 import { SkeletonLines } from './common/Skeleton';
 
@@ -42,6 +43,7 @@ export const ProfileSwitcher = ({
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [panelStyle, setPanelStyle] = useState<CSSProperties>({});
   useFocusTrap(panelRef, open, onClose);
+  const { mounted, leaving } = usePresence(open);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -62,7 +64,7 @@ export const ProfileSwitcher = ({
     return () => window.removeEventListener('resize', updatePosition);
   }, [open, anchorRef]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   const content = (
     <>
@@ -133,7 +135,11 @@ export const ProfileSwitcher = ({
 
   return createPortal(
     <>
-      <div className="fixed inset-0 z-40 bg-black/40" onClick={onClose} aria-hidden="true" />
+      <div
+        className={`fixed inset-0 z-40 bg-black/40 ${backdropAnimation(leaving)}`}
+        onClick={onClose}
+        aria-hidden="true"
+      />
       <div
         ref={panelRef}
         role="dialog"
@@ -141,7 +147,7 @@ export const ProfileSwitcher = ({
         aria-labelledby="profile-switcher-title"
         tabIndex={-1}
         style={panelStyle}
-        className="z-50 overflow-y-auto rounded-xl border-2 border-border bg-surface p-4 shadow-2xl"
+        className={`z-50 overflow-y-auto rounded-xl border-2 border-border bg-surface p-4 shadow-2xl ${panelAnimation(leaving)}`}
       >
         {content}
       </div>

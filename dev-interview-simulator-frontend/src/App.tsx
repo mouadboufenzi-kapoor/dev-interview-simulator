@@ -38,6 +38,7 @@ import { ProfileIntroModal } from './components/ProfileIntroModal';
 import { LaboboIntroModal } from './components/LaboboIntroModal';
 import { LABOBO_OPEN_EVENT, hasSeenLaboboIntro, markLaboboIntroSeen } from './utils/laboboIntro';
 import { UserAccessModal, type AuthUser } from './components/UserAccessModal';
+import { PopupPresence } from './components/common/PopupPresence';
 import { AdminDashboard } from './components/AdminDashboard';
 import { SettingsScreen } from './components/SettingsScreen';
 import { PrivacyPolicy } from './components/PrivacyPolicy';
@@ -915,17 +916,20 @@ export default function App() {
       {/* Modal de création de compte — ouverte depuis le CTA invité du bilan.
           Navbar possède sa propre instance : l'overlay empêche les clics tant
           qu'une modale est ouverte, les deux ne peuvent donc pas se chevaucher. */}
-      {showAccessModal && (
-        <UserAccessModal
-          initialMode={accessModalInitialMode}
-          googleFirst={accessModalGoogleFirst}
-          onClose={() => setShowAccessModal(false)}
-          onAuthenticated={(authenticatedUser) => {
-            setShowAccessModal(false);
-            handleAuthenticated(authenticatedUser);
-          }}
-        />
-      )}
+      <PopupPresence open={showAccessModal}>
+        {(leaving) => (
+          <UserAccessModal
+            leaving={leaving}
+            initialMode={accessModalInitialMode}
+            googleFirst={accessModalGoogleFirst}
+            onClose={() => setShowAccessModal(false)}
+            onAuthenticated={(authenticatedUser) => {
+              setShowAccessModal(false);
+              handleAuthenticated(authenticatedUser);
+            }}
+          />
+        )}
+      </PopupPresence>
 
       <ProfileIntroModal
         open={showProfileIntro && screen === 'DASHBOARD'}
