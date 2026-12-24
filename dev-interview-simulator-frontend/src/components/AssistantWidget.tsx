@@ -233,10 +233,10 @@ export const AssistantWidget = () => {
             <div className="flex min-w-0 items-center gap-2.5">
               <LaboboAvatar size={40} className="labobo-header-avatar shrink-0" />
               <div className="min-w-0 leading-tight">
-                <h2 className="text-[14px] font-bold md:text-[15px]">Coach Labobo</h2>
+                <h2 className="text-[14px] font-bold md:text-[15px]">Labobo</h2>
                 <p className="flex items-center gap-1.5 text-[11px] font-medium opacity-80">
                   <span aria-hidden="true" className="h-2 w-2 rounded-full border border-border bg-success" />
-                  En ligne, prêt à t'aider
+                  En ligne
                 </p>
               </div>
             </div>
