@@ -331,8 +331,15 @@ export const QuizScreen = ({
 
   const isMultiChoice = currentChallenge.selectionType === 'MULTIPLE_CHOICE';
   const isTimeWarning = secondsRemaining <= 15 && !feedback && !submitting;
+  const showCodeReviewLayout =
+    currentChallenge.type === 'CODE_REVIEW' && Boolean(currentChallenge.codeSnippet);
   const showTwoColumnLayout =
-    currentChallenge.type !== 'CODE_REVIEW' && Boolean(currentChallenge.context);
+    showCodeReviewLayout ||
+    (currentChallenge.type !== 'CODE_REVIEW' && Boolean(currentChallenge.context));
+  const materialColumnClass = showCodeReviewLayout
+    ? 'lg:col-span-7 lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto'
+    : 'lg:col-span-5';
+  const answerColumnClass = showCodeReviewLayout ? 'lg:col-span-5' : 'lg:col-span-7';
   const columnCardClass = showTwoColumnLayout
     ? `lg:border-2 lg:rounded-2xl lg:p-6 lg:shadow-elevated ${
         isTimeWarning
@@ -368,15 +375,24 @@ export const QuizScreen = ({
             : 'bg-surface border-card-border shadow-elevated'
         }`}
       >
-        <div className={`space-y-7 lg:col-span-5 ${columnCardClass}`}>
+        <div className={`space-y-7 ${materialColumnClass} ${columnCardClass}`}>
           <QuizChallengeBody
             challenge={currentChallenge}
             profileName={profileName}
             showMultiChoiceHint={isMultiChoice && !feedback}
+            section={showCodeReviewLayout ? 'material' : 'all'}
           />
         </div>
 
-        <div className={`space-y-7 lg:col-span-7 lg:flex lg:flex-col ${columnCardClass}`}>
+        <div className={`space-y-7 ${answerColumnClass} lg:flex lg:flex-col ${columnCardClass}`}>
+          {showCodeReviewLayout && (
+            <QuizChallengeBody
+              challenge={currentChallenge}
+              profileName={profileName}
+              showMultiChoiceHint={isMultiChoice && !feedback}
+              section="question"
+            />
+          )}
           {isSequentialChallenge ? (
             <QuizSequenceList
               challenge={currentChallenge}
