@@ -74,6 +74,9 @@ public class Challenge {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(nullable = false)
+    private boolean showcase = false;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ContentStatus status = ContentStatus.VALIDATED;
@@ -165,6 +168,8 @@ public class Challenge {
     public void setEstimatedTimeSeconds(Integer estimatedTimeSeconds) { this.estimatedTimeSeconds = estimatedTimeSeconds; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
+    public boolean isShowcase() { return showcase; }
+    public void setShowcase(boolean showcase) { this.showcase = showcase; }
     public ContentStatus getStatus() { return status; }
     public void setStatus(ContentStatus status) { this.status = status; }
     public LocalDateTime getCreatedAt() { return createdAt; }

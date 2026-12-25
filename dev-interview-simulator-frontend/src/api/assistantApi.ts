@@ -196,3 +196,19 @@ export const streamSimulationDebrief = async (
   if (nextPlacementLevel) request.nextPlacementLevel = nextPlacementLevel;
   await streamRequest(DEBRIEF_STREAM_URL, request, guestAccessToken, handlers, signal);
 };
+
+export interface AssistantQuota {
+  debriefAvailable: boolean;
+  chatAvailable: boolean;
+}
+
+export const fetchAssistantQuota = async (): Promise<AssistantQuota> => {
+  const response = await fetch(`${apiBaseUrl}/assistant/quota`, { headers: buildHeaders() });
+  if (!response.ok) {
+    throw new AssistantStreamError('Quota de l’assistant indisponible', {
+      status: response.status,
+      data: await readErrorBody(response),
+    });
+  }
+  return (await response.json()) as AssistantQuota;
+};

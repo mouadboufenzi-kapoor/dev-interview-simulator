@@ -70,6 +70,7 @@ public class SimulationService {
     private static final Logger LOGGER = LoggerFactory.getLogger(SimulationService.class);
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final int GUEST_TOKEN_BYTES = 32;
+    private static final int MIN_SHOWCASE_CANDIDATES = 10;
 
     private final SimulationRepository simulationRepository;
     private final ChallengeRepository challengeRepository;
@@ -311,7 +312,13 @@ public class SimulationService {
         if (candidates.isEmpty()) {
             return null;
         }
-        return candidates.get(SECURE_RANDOM.nextInt(candidates.size()));
+        List<Challenge> showcaseCandidates = candidates.stream()
+            .filter(Challenge::isShowcase)
+            .toList();
+        List<Challenge> pool = showcaseCandidates.size() >= MIN_SHOWCASE_CANDIDATES
+            ? showcaseCandidates
+            : candidates;
+        return pool.get(SECURE_RANDOM.nextInt(pool.size()));
     }
 
     private Set<String> categoriesOf(ProfilePlacementPosition position) {

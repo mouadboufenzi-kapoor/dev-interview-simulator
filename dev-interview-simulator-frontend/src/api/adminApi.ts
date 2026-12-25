@@ -412,6 +412,7 @@ export interface AdminPlacementPosition {
   difficulty: string;
   challengeType: string;
   categories: AdminPlacementCategoryCount[];
+  showcaseCount: number;
 }
 
 export interface AdminPlacementPositions {

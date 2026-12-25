@@ -43,7 +43,7 @@ public class AssistantQuotaService {
             @Value("${assistant.quota.hash-secret:dev-only-change-me}") String hashSecret,
             Environment environment,
             @Value("${assistant.quota.debrief.guest-limit:3}") int debriefGuestLimit,
-            @Value("${assistant.quota.debrief.guest-window:P30D}") Duration debriefGuestWindow,
+            @Value("${assistant.quota.debrief.guest-window:PT24H}") Duration debriefGuestWindow,
             @Value("${assistant.quota.debrief.ip-limit:10}") int debriefIpLimit,
             @Value("${assistant.quota.debrief.ip-window:PT24H}") Duration debriefIpWindow,
             @Value("${assistant.quota.debrief.ip-only-limit:3}") int debriefIpOnlyLimit,

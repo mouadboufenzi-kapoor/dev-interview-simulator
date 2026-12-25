@@ -188,7 +188,7 @@ assistant:
     hash-secret: ${ASSISTANT_QUOTA_HASH_SECRET:dev-only-change-me}
     debrief:
       guest-limit: ${ASSISTANT_QUOTA_DEBRIEF_GUEST_LIMIT:3}
-      guest-window: ${ASSISTANT_QUOTA_DEBRIEF_GUEST_WINDOW:P30D}
+      guest-window: ${ASSISTANT_QUOTA_DEBRIEF_GUEST_WINDOW:PT24H}
       ip-limit: ${ASSISTANT_QUOTA_DEBRIEF_IP_LIMIT:10}
       ip-window: ${ASSISTANT_QUOTA_DEBRIEF_IP_WINDOW:PT24H}
       ip-only-limit: ${ASSISTANT_QUOTA_DEBRIEF_IP_ONLY_LIMIT:3}

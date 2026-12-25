@@ -18,6 +18,7 @@ import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.exception.RateLimitExceededException;
 import com.interview.simulator.user.repository.UserRepository;
 import com.interview.simulator.user.service.UserResolver;
+import com.interview.simulator.assistant.service.AssistantQuotaService;
 import org.mockito.ArgumentCaptor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -39,6 +40,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -79,6 +81,25 @@ class AssistantControllerTest {
 
     @MockitoBean
     private UserResolver userResolver;
+
+    @MockitoBean
+    private AssistantQuotaService quotaService;
+
+    @Test
+    void quotaReportsWhatTheGuestCanStillUse() throws Exception {
+        String guestId = "3f2b8c1e-6d4a-4b7e-9c2f-1a2b3c4d5e6f";
+        given(clientIpResolver.resolve(any(HttpServletRequest.class))).willReturn("203.0.113.9");
+        given(userResolver.currentAuthenticatedOrNull()).willReturn(java.util.Optional.empty());
+        given(quotaService.checkDebrief(guestId, "203.0.113.9", null))
+                .willReturn(AssistantQuotaService.QuotaStatus.GUEST_LIMIT);
+        given(quotaService.checkChat(guestId, "203.0.113.9", null))
+                .willReturn(AssistantQuotaService.QuotaStatus.ALLOWED);
+
+        mockMvc.perform(get("/api/assistant/quota").header("X-Guest-Id", guestId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.debriefAvailable").value(false))
+                .andExpect(jsonPath("$.chatAvailable").value(true));
+    }
 
     @Test
     void streamRejectsEmptyMessageWithJsonError() throws Exception {

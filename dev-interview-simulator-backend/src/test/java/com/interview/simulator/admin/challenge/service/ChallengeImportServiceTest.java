@@ -134,6 +134,46 @@ class ChallengeImportServiceTest {
         verify(challengeRepository, never()).save(any(Challenge.class));
     }
 
+    @Test
+    void tooLongQcmIsRejectedInDryRunAndRealImport() {
+        ImportedQuestion tooLong = qcmQuestion("qcm-trop-long", words(46));
+
+        ChallengeImportReport dryRun = importService.importQuestions(
+                List.of(tooLong), ContentStatus.VALIDATED, true);
+        ChallengeImportReport real = importService.importQuestions(
+                List.of(tooLong), ContentStatus.VALIDATED, false);
+
+        assertEquals(1, dryRun.errors().size());
+        assertTrue(dryRun.errors().get(0).reason().contains("trop longue : explication 46/45 mots"));
+        assertEquals(1, real.errors().size());
+        assertTrue(real.errors().get(0).reason().contains("trop longue : explication 46/45 mots"));
+        verify(challengeRepository, never()).save(any(Challenge.class));
+    }
+
+    @Test
+    void importWithAllowLongQuestionsAcceptsATooLongQcm() {
+        devops.getAllowedTypes().add(ChallengeType.SITUATIONAL_QCM);
+        when(challengeIdentityService.contentHash(any(Challenge.class))).thenReturn(CONTENT_HASH);
+        when(challengeRepository.findByExternalId("qcm-trop-long")).thenReturn(Optional.empty());
+        when(challengeRepository.findByContentHash(CONTENT_HASH)).thenReturn(List.of());
+        when(categoryRepository.findByNameIn(Set.of("Cloud")))
+                .thenReturn(Set.of(new Category("Cloud", "Services cloud")));
+        when(skillRepository.findByNameIn(Set.of("Problem Solving")))
+                .thenReturn(Set.of(new Skill("Problem Solving", "Résolution")));
+        when(profileRepository.findByCodeIn(Set.of("DEVOPS_CLOUD"))).thenReturn(Set.of(devops));
+        when(challengeRepository.save(any(Challenge.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        stubTransaction();
+
+        ChallengeImportReport report = importService.importQuestions(
+                List.of(qcmQuestion("qcm-trop-long", words(46))), ContentStatus.VALIDATED, false,
+                Set.of(), false, true);
+
+        assertEquals(0, report.errors().size());
+        assertEquals(1, report.planned().created());
+        verify(challengeRepository).save(any(Challenge.class));
+    }
+
     private void allowArchitecture(boolean allowed) {
         devops.getAllowedTypes().add(ChallengeType.SITUATIONAL_QCM);
         if (allowed) {
@@ -203,6 +243,39 @@ class ChallengeImportServiceTest {
                         new ImportedOption("Supprimer le namespace", false, null, null, 2),
                         new ImportedOption("Redémarrer tous les nœuds", false, null, null, 3),
                         new ImportedOption("Ignorer l'alerte jusqu'au lendemain", false, null, null, 4)));
+    }
+
+    private ImportedQuestion qcmQuestion(String externalId, String explanation) {
+        return new ImportedQuestion(
+                externalId,
+                "Question QCM",
+                ChallengeType.SITUATIONAL_QCM,
+                DifficultyLevel.JUNIOR,
+                SelectionType.SINGLE_CHOICE,
+                "Un service répond lentement.",
+                "Que faire d'abord ?",
+                null,
+                null,
+                explanation,
+                null,
+                null,
+                90,
+                10,
+                Set.of("Cloud"),
+                Set.of("Problem Solving"),
+                Set.of("DEVOPS_CLOUD"),
+                null,
+                null,
+                null,
+                List.of(
+                        new ImportedOption("Lire les métriques", true, null, null, 0),
+                        new ImportedOption("Redémarrer le service", false, null, null, 1),
+                        new ImportedOption("Changer de version", false, null, null, 2),
+                        new ImportedOption("Ajouter des connexions", false, null, null, 3)));
+    }
+
+    private String words(int count) {
+        return String.join(" ", java.util.Collections.nCopies(count, "mot"));
     }
 
     private record ArgumentCaptorHolder(Challenge challenge) {

@@ -321,6 +321,81 @@ class SimulationServiceTest {
     }
 
     @Test
+    void placementDrawPrefersShowcaseQuestionsWhenAtLeastTenAreAvailable() {
+        User user = new User("guest", "guest@example.test");
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
+        List<Challenge> pool = new ArrayList<>();
+        List<Long> showcaseIds = new ArrayList<>();
+        for (long id = 101L; id <= 110L; id++) {
+            pool.add(showcasePlacementChallenge(id, "Java junior vitrine " + id,
+                ChallengeType.SITUATIONAL_QCM, DifficultyLevel.JUNIOR, "Java"));
+            showcaseIds.add(id);
+        }
+        pool.add(placementChallenge(111L, "Java junior normale un", ChallengeType.SITUATIONAL_QCM,
+            DifficultyLevel.JUNIOR, "Java"));
+        pool.add(placementChallenge(112L, "Java junior normale deux", ChallengeType.SITUATIONAL_QCM,
+            DifficultyLevel.JUNIOR, "Java"));
+        pool.add(placementChallenge(201L, "Spring junior", ChallengeType.SITUATIONAL_QCM,
+            DifficultyLevel.JUNIOR, "Spring Boot"));
+        pool.add(placementChallenge(301L, "Java intermediate", ChallengeType.SITUATIONAL_QCM,
+            DifficultyLevel.INTERMEDIATE, "Java"));
+        pool.add(placementChallenge(401L, "Spring review", ChallengeType.CODE_REVIEW,
+            DifficultyLevel.INTERMEDIATE, "Spring Boot"));
+        pool.add(placementChallenge(501L, "Spring intermediate", ChallengeType.SITUATIONAL_QCM,
+            DifficultyLevel.INTERMEDIATE, "Spring Boot"));
+        pool.add(placementChallenge(601L, "Java advanced", ChallengeType.SITUATIONAL_QCM,
+            DifficultyLevel.ADVANCED, "Java"));
+        stubPlacementPool(pool);
+        stubSimulationSave(31L);
+
+        for (int attempt = 0; attempt < 30; attempt++) {
+            SimulationResponse response = simulationService.startSimulation(new StartSimulationRequest(
+                ChallengeType.SITUATIONAL_QCM, null, null,
+                Set.of(), Set.of(), null, true));
+            assertTrue(showcaseIds.contains(response.challenges().get(0).challengeId()));
+        }
+    }
+
+    @Test
+    void placementDrawUsesAllQuestionsWhenShowcaseCountIsBelowTen() {
+        User user = new User("guest", "guest@example.test");
+        when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
+        List<Challenge> pool = new ArrayList<>();
+        for (long id = 101L; id <= 109L; id++) {
+            pool.add(showcasePlacementChallenge(id, "Java junior vitrine " + id,
+                ChallengeType.SITUATIONAL_QCM, DifficultyLevel.JUNIOR, "Java"));
+        }
+        for (long id = 110L; id <= 118L; id++) {
+            pool.add(placementChallenge(id, "Java junior normale " + id, ChallengeType.SITUATIONAL_QCM,
+                DifficultyLevel.JUNIOR, "Java"));
+        }
+        pool.add(placementChallenge(201L, "Spring junior", ChallengeType.SITUATIONAL_QCM,
+            DifficultyLevel.JUNIOR, "Spring Boot"));
+        pool.add(placementChallenge(301L, "Java intermediate", ChallengeType.SITUATIONAL_QCM,
+            DifficultyLevel.INTERMEDIATE, "Java"));
+        pool.add(placementChallenge(401L, "Spring review", ChallengeType.CODE_REVIEW,
+            DifficultyLevel.INTERMEDIATE, "Spring Boot"));
+        pool.add(placementChallenge(501L, "Spring intermediate", ChallengeType.SITUATIONAL_QCM,
+            DifficultyLevel.INTERMEDIATE, "Spring Boot"));
+        pool.add(placementChallenge(601L, "Java advanced", ChallengeType.SITUATIONAL_QCM,
+            DifficultyLevel.ADVANCED, "Java"));
+        stubPlacementPool(pool);
+        stubSimulationSave(32L);
+
+        boolean normalQuestionDrawn = false;
+        for (int attempt = 0; attempt < 40; attempt++) {
+            SimulationResponse response = simulationService.startSimulation(new StartSimulationRequest(
+                ChallengeType.SITUATIONAL_QCM, null, null,
+                Set.of(), Set.of(), null, true));
+            long drawnId = response.challenges().get(0).challengeId();
+            if (drawnId >= 110L && drawnId <= 118L) {
+                normalQuestionDrawn = true;
+            }
+        }
+        assertTrue(normalQuestionDrawn);
+    }
+
+    @Test
     void placementDrawFallsBackToOtherCategoryThenToQcm() {
         User user = new User("guest", "guest@example.test");
         when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
@@ -705,6 +780,14 @@ class SimulationServiceTest {
         for (String category : categories) {
             challenge.getCategories().add(new Category(category, null));
         }
+        return challenge;
+    }
+
+    private Challenge showcasePlacementChallenge(
+            Long id, String title, ChallengeType type, DifficultyLevel difficulty,
+            String... categories) {
+        Challenge challenge = placementChallenge(id, title, type, difficulty, categories);
+        challenge.setShowcase(true);
         return challenge;
     }
 

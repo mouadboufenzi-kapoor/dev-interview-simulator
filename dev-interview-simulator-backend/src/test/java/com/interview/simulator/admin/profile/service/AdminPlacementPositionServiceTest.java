@@ -6,6 +6,7 @@ import com.interview.simulator.admin.profile.dto.PlacementPositionsResponse;
 import com.interview.simulator.category.entity.Category;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
+import com.interview.simulator.challenge.repository.ChallengeRepository;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.profile.entity.Profile;
 import com.interview.simulator.profile.entity.ProfilePlacementPosition;
@@ -42,6 +43,7 @@ class AdminPlacementPositionServiceTest {
     @Mock private ProfileRepository profileRepository;
     @Mock private ProfilePlacementPositionRepository placementPositionRepository;
     @Mock private ProfileCoverageService profileCoverageService;
+    @Mock private ChallengeRepository challengeRepository;
 
     @Test
     void getPositionsOfAnInactiveProfileReturnsCoverageCounts() {
@@ -60,6 +62,24 @@ class AdminPlacementPositionServiceTest {
         assertEquals(20L, response.positions().get(0).categories().get(0).count());
         assertEquals(20L, response.positions().get(0).categories().get(0).required());
         assertFalse(response.positions().get(0).categories().get(0).missing());
+    }
+
+    @Test
+    void getPositionsExposesTheShowcaseCountPerPosition() {
+        Profile profile = profile(5L, "TEST", Set.of("Java"), Set.of());
+        when(profileRepository.findById(5L)).thenReturn(Optional.of(profile));
+        when(placementPositionRepository.findByIdProfileIdOrderByIdDisplayOrderAsc(5L))
+                .thenReturn(List.of(position(5L, 1, DifficultyLevel.JUNIOR,
+                        ChallengeType.SITUATIONAL_QCM, "Java")));
+        when(profileCoverageService.countByCategoryIncludingInactive(profile, DifficultyLevel.JUNIOR))
+                .thenReturn(Map.of("Java", 20L));
+        when(challengeRepository.countShowcaseForPlacement(
+                profile, ChallengeType.SITUATIONAL_QCM, DifficultyLevel.JUNIOR, List.of("Java")))
+                .thenReturn(12L);
+
+        PlacementPositionsResponse response = service().getPositions(5L);
+
+        assertEquals(12L, response.positions().get(0).showcaseCount());
     }
 
     @Test
@@ -280,7 +300,8 @@ class AdminPlacementPositionServiceTest {
 
     private AdminPlacementPositionService service() {
         return new AdminPlacementPositionService(
-                profileRepository, placementPositionRepository, profileCoverageService, 20);
+                profileRepository, placementPositionRepository, profileCoverageService,
+                challengeRepository, 20);
     }
 
     private PlacementPositionsRequest request(List<PlacementPositionRequest> positions) {

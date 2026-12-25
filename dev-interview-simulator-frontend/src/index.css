@@ -942,3 +942,64 @@
     background: conic-gradient(var(--color-brand) 0deg 180deg, var(--color-accent) 180deg 360deg);
   }
 }
+
+.labobo-asleep {
+  filter: grayscale(1);
+  opacity: 0.8;
+}
+
+@keyframes labobo-zzz-float {
+  0% { opacity: 0; transform: translate(0, 4px) scale(0.8); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-6px, -10px) scale(1.1); }
+}
+
+.labobo-zzz {
+  display: flex;
+  gap: 1px;
+}
+
+.labobo-zzz > span {
+  display: inline-block;
+  animation: labobo-zzz-float 2.4s ease-in-out infinite;
+}
+
+.labobo-zzz > span:nth-child(2) {
+  animation-delay: 0.4s;
+  font-size: 0.85em;
+}
+
+.labobo-zzz > span:nth-child(3) {
+  animation-delay: 0.8s;
+  font-size: 0.7em;
+}
+
+@keyframes labobo-typing-dot {
+  0%, 80%, 100% { opacity: 0.3; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+
+.labobo-typing-dots > span {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: labobo-typing-dot 1.2s ease-in-out infinite;
+}
+
+.labobo-typing-dots > span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.labobo-typing-dots > span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .labobo-zzz > span,
+  .labobo-typing-dots > span {
+    animation: none;
+    opacity: 1;
+  }
+}
