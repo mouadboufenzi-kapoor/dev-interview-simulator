@@ -1,7 +1,10 @@
 package com.interview.simulator.assistant.service;
 
+import com.interview.simulator.assistant.dto.DebriefNextStep;
 import com.interview.simulator.assistant.service.DebriefSignals.Observation;
 import com.interview.simulator.assistant.service.DebriefSignals.SignalType;
+import com.interview.simulator.challenge.entity.ChallengeType;
+import com.interview.simulator.challenge.entity.DifficultyLevel;
 import com.interview.simulator.simulation.dto.SimulationResultDTO.CompetencyResult;
 import org.junit.jupiter.api.Test;
 
@@ -9,6 +12,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DebriefFallbackWriterTest {
@@ -17,7 +21,7 @@ class DebriefFallbackWriterTest {
             "Si j'étais le recruteur en face, je ne te prendrais pas encore. "
                     + "58 % en Développeur Junior (7/12). "
                     + "Ton point faible, c'est Docker (1/4) : un recruteur te ferait travailler ça. "
-                    + "Lance une simulation ciblée sur Docker.";
+                    + "Travailler Docker avec une simulation ciblée.";
 
     private final DebriefFallbackWriter writer = new DebriefFallbackWriter();
 
@@ -44,7 +48,67 @@ class DebriefFallbackWriterTest {
                 "Si j'étais le recruteur en face, je ne te prendrais pas. "
                         + "25 % en Développeur Junior (1/4)."));
         assertTrue(text.contains("Ton point faible, c'est Docker (1/4)"));
-        assertTrue(text.endsWith("Lance une simulation ciblée sur Docker."));
+        assertTrue(text.endsWith("Travailler Docker avec une simulation ciblée."));
+    }
+
+    @Test
+    void nextStepTargetsWeakestCompetencyBelowHireThreshold() {
+        List<CompetencyResult> categories = List.of(new CompetencyResult(1L, "Docker", 1, 4));
+
+        DebriefNextStep step = writer.nextStep(facts(58, 7, 12, categories, categories));
+
+        assertEquals(DebriefNextStep.KIND_TARGETED, step.kind());
+        assertEquals("Travailler Docker", step.label());
+        assertEquals(DifficultyLevel.JUNIOR, step.simulation().difficulty());
+        assertEquals(ChallengeType.SITUATIONAL_QCM, step.simulation().mode());
+        assertEquals(List.of(1L), step.simulation().categoryIds().stream().toList());
+        assertTrue(step.simulation().skillIds().isEmpty());
+    }
+
+    @Test
+    void nextStepRepeatsSimulationWithoutWeakPointBelowHireThreshold() {
+        DebriefNextStep step = writer.nextStep(facts(58, 7, 12, List.of(), List.of()));
+
+        assertEquals(DebriefNextStep.KIND_REPEAT, step.kind());
+        assertEquals("Relancer une simulation", step.label());
+        assertEquals(DifficultyLevel.JUNIOR, step.simulation().difficulty());
+        assertEquals(ChallengeType.SITUATIONAL_QCM, step.simulation().mode());
+    }
+
+    @Test
+    void nextStepContinuesPlacementWithNextLevel() {
+        List<CompetencyResult> categories = List.of(new CompetencyResult(1L, "Docker", 1, 4));
+
+        DebriefNextStep step = writer.nextStep(
+                placementFacts(58, 7, 12, categories, categories, "Intermédiaire"));
+
+        assertEquals(DebriefNextStep.KIND_PLACEMENT_CONTINUE, step.kind());
+        assertEquals("Continuer en niveau Intermédiaire", step.label());
+        assertNull(step.simulation());
+    }
+
+    @Test
+    void nextStepLevelsUpAfterHireThresholdAtJuniorAndIntermediate() {
+        DebriefNextStep fromJunior = writer.nextStep(facts(80, 8, 10, List.of(), List.of()));
+        DebriefNextStep fromIntermediate = writer.nextStep(
+                withLevel(facts(80, 8, 10, List.of(), List.of()), "Junior", "Intermédiaire"));
+
+        assertEquals(DebriefNextStep.KIND_LEVEL_UP, fromJunior.kind());
+        assertEquals("Passer en Intermédiaire", fromJunior.label());
+        assertEquals(DifficultyLevel.INTERMEDIATE, fromJunior.simulation().difficulty());
+        assertEquals(DebriefNextStep.KIND_LEVEL_UP, fromIntermediate.kind());
+        assertEquals("Passer en Avancé", fromIntermediate.label());
+        assertEquals(DifficultyLevel.ADVANCED, fromIntermediate.simulation().difficulty());
+    }
+
+    @Test
+    void nextStepConfirmsAdvancedAfterHireThreshold() {
+        DebriefNextStep step = writer.nextStep(
+                withLevel(facts(80, 8, 10, List.of(), List.of()), "Senior", "Avancé"));
+
+        assertEquals(DebriefNextStep.KIND_CONFIRM, step.kind());
+        assertEquals("Confirmer en Avancé", step.label());
+        assertEquals(DifficultyLevel.ADVANCED, step.simulation().difficulty());
     }
 
     @Test
@@ -68,7 +132,7 @@ class DebriefFallbackWriterTest {
                 "Si j'étais le recruteur en face, je te prendrais. "
                         + "100 % en Développeur Junior (4/4)."));
         assertTrue(text.contains("Aucun point faible"));
-        assertTrue(text.endsWith("Enchaîne 2 ou 3 simulations pour confirmer que tu es prêt."));
+        assertTrue(text.endsWith("Passer en Intermédiaire pour confirmer ta progression."));
     }
 
     @Test
@@ -79,7 +143,7 @@ class DebriefFallbackWriterTest {
 
         assertTrue(text.startsWith("Si j'étais le recruteur en face, je ne te prendrais pas encore."));
         assertTrue(text.contains("Ton point faible, c'est Docker (1/2)"));
-        assertTrue(text.endsWith("Lance une simulation ciblée sur Docker."));
+        assertTrue(text.endsWith("Travailler Docker avec une simulation ciblée."));
     }
 
     @Test
@@ -200,7 +264,7 @@ class DebriefFallbackWriterTest {
 
         String text = writer.write(placementFacts(58, 7, 12, categories, weak, "Intermédiaire"));
 
-        assertTrue(text.contains("Continue le test en niveau Intermédiaire, en surveillant Docker."));
+        assertTrue(text.contains("Continuer en niveau Intermédiaire, en surveillant Docker."));
         assertFalse(text.contains("Lance une simulation ciblée"));
     }
 
@@ -218,7 +282,7 @@ class DebriefFallbackWriterTest {
                         + "58 % en Développeur Junior (7/12)."));
         assertTrue(text.contains("Tu laisses passer le chrono sur plusieurs questions : tranche plus vite quand tu hésites."));
         assertFalse(text.contains("Ton point faible"));
-        assertTrue(text.endsWith("Lance une simulation ciblée sur Docker."));
+        assertTrue(text.endsWith("Travailler Docker avec une simulation ciblée."));
     }
 
     @Test

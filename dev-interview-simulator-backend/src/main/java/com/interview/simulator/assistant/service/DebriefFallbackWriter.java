@@ -1,12 +1,18 @@
 package com.interview.simulator.assistant.service;
 
+import com.interview.simulator.assistant.dto.DebriefNextStep;
+import com.interview.simulator.assistant.dto.DebriefNextStep.NextSimulation;
 import com.interview.simulator.assistant.service.DebriefSignals.Observation;
 import com.interview.simulator.assistant.service.DebriefSignals.SignalType;
+import com.interview.simulator.challenge.entity.ChallengeType;
+import com.interview.simulator.challenge.entity.DifficultyLevel;
 import com.interview.simulator.simulation.dto.SimulationResultDTO;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Component
 public class DebriefFallbackWriter {
@@ -27,6 +33,22 @@ public class DebriefFallbackWriter {
     private static final String SENIOR_LEVEL = "Senior";
     private static final String ADVANCED_CONFIRM_LEVEL = "Avancé à confirmer";
     private static final String ADVANCED_DIFFICULTY = "Avancé";
+    private static final String MODE_QCM = "QCM";
+    private static final String MODE_PROBLEM_SOLVING = "Résolution de problème";
+    private static final String MODE_CODE_REVIEW = "Revue de code";
+    private static final String MODE_ARCHITECTURE = "Architecture";
+    private static final String MODE_SEQUENTIAL_REASONING = "Raisonnement séquentiel";
+    private static final String PLACEMENT_CONTINUE_LABEL = "Continuer en niveau ";
+    private static final String TARGETED_LABEL = "Travailler ";
+    private static final String REPEAT_LABEL = "Relancer une simulation";
+    private static final String LEVEL_UP_INTERMEDIATE_LABEL = "Passer en Intermédiaire";
+    private static final String LEVEL_UP_ADVANCED_LABEL = "Passer en Avancé";
+    private static final String CONFIRM_ADVANCED_LABEL = "Confirmer en Avancé";
+    private static final String PLACEMENT_WATCH_SUFFIX = ", en surveillant ";
+    private static final String TARGETED_ACTION_SUFFIX = " avec une simulation ciblée.";
+    private static final String REPEAT_ACTION_SUFFIX = " complète pour consolider tes acquis.";
+    private static final String LEVEL_UP_ACTION_SUFFIX = " pour confirmer ta progression.";
+    private static final String CONFIRM_ACTION_SUFFIX = " avec 2 ou 3 simulations.";
     private static final int UNKNOWN_LEVEL_RANK = -1;
     private static final int BEGINNER_RANK = 0;
     private static final int JUNIOR_RANK = 1;
@@ -105,7 +127,40 @@ public class DebriefFallbackWriter {
             Comparison comparison,
             List<DifficultyBreakdown> difficultyBreakdown,
             ProfileHistory profileHistory,
-            List<Observation> observations) {
+            List<Observation> observations,
+            Long simulationProfileId,
+            ChallengeType modeType,
+            DifficultyLevel difficultyType,
+            List<Long> excludeChallengeIds) {
+
+        public DebriefFacts(
+                String profileName,
+                String difficulty,
+                String mode,
+                boolean placement,
+                String estimatedLevel,
+                String nextPlacementLevel,
+                int scorePercent,
+                int correctAnswers,
+                int answeredQuestions,
+                int totalQuestions,
+                int timedOutQuestions,
+                int unansweredQuestions,
+                long averageSecondsPerQuestion,
+                List<SimulationResultDTO.CompetencyResult> categories,
+                List<SimulationResultDTO.CompetencyResult> skills,
+                List<SimulationResultDTO.CompetencyResult> weakCategories,
+                List<SimulationResultDTO.CompetencyResult> weakSkills,
+                Comparison comparison,
+                List<DifficultyBreakdown> difficultyBreakdown,
+                ProfileHistory profileHistory,
+                List<Observation> observations) {
+            this(profileName, difficulty, mode, placement, estimatedLevel, nextPlacementLevel,
+                    scorePercent, correctAnswers, answeredQuestions, totalQuestions, timedOutQuestions,
+                    unansweredQuestions, averageSecondsPerQuestion, categories, skills, weakCategories,
+                    weakSkills, comparison, difficultyBreakdown, profileHistory, observations,
+                    null, null, null, List.of());
+        }
     }
 
     public HireVerdict hireVerdict(DebriefFacts facts) {
@@ -136,6 +191,56 @@ public class DebriefFallbackWriter {
         text.append(observation == null ? weakPointSentence(facts, weakest) : observation);
         text.append(actionSentence(facts, weakest, verdict));
         return text.toString();
+    }
+
+    public DebriefNextStep nextStep(DebriefFacts facts) {
+        if (facts.placement()) {
+            if (facts.nextPlacementLevel() == null || facts.nextPlacementLevel().isBlank()) {
+                return null;
+            }
+            return new DebriefNextStep(DebriefNextStep.KIND_PLACEMENT_CONTINUE,
+                    PLACEMENT_CONTINUE_LABEL + facts.nextPlacementLevel(), null);
+        }
+        ChallengeType mode = simulationMode(facts);
+        DifficultyLevel difficulty = simulationDifficulty(facts);
+        if (mode == null) {
+            return null;
+        }
+        if (facts.scorePercent() < HIRE_MIN_SCORE) {
+            SimulationResultDTO.CompetencyResult weakest = weakest(facts);
+            if (weakest != null) {
+                boolean categoryTarget = facts.weakCategories() != null && !facts.weakCategories().isEmpty();
+                Set<Long> categoryIds = categoryTarget && weakest.id() != null
+                        ? Set.of(weakest.id())
+                        : Set.of();
+                Set<Long> skillIds = !categoryTarget && weakest.id() != null
+                        ? Set.of(weakest.id())
+                        : Set.of();
+                return new DebriefNextStep(DebriefNextStep.KIND_TARGETED,
+                        TARGETED_LABEL + weakest.name(),
+                        new NextSimulation(mode, difficulty, facts.simulationProfileId(),
+                                categoryIds, skillIds, excludedChallengeIds(facts)));
+            }
+            return new DebriefNextStep(DebriefNextStep.KIND_REPEAT, REPEAT_LABEL,
+                    new NextSimulation(mode, difficulty, facts.simulationProfileId(),
+                            Set.of(), Set.of(), excludedChallengeIds(facts)));
+        }
+        if (difficulty == DifficultyLevel.ADVANCED) {
+            return new DebriefNextStep(DebriefNextStep.KIND_CONFIRM, CONFIRM_ADVANCED_LABEL,
+                    new NextSimulation(mode, DifficultyLevel.ADVANCED, facts.simulationProfileId(),
+                            Set.of(), Set.of(), excludedChallengeIds(facts)));
+        }
+        if (difficulty == DifficultyLevel.JUNIOR) {
+            return new DebriefNextStep(DebriefNextStep.KIND_LEVEL_UP, LEVEL_UP_INTERMEDIATE_LABEL,
+                    new NextSimulation(mode, DifficultyLevel.INTERMEDIATE, facts.simulationProfileId(),
+                            Set.of(), Set.of(), excludedChallengeIds(facts)));
+        }
+        if (difficulty == DifficultyLevel.INTERMEDIATE) {
+            return new DebriefNextStep(DebriefNextStep.KIND_LEVEL_UP, LEVEL_UP_ADVANCED_LABEL,
+                    new NextSimulation(mode, DifficultyLevel.ADVANCED, facts.simulationProfileId(),
+                            Set.of(), Set.of(), excludedChallengeIds(facts)));
+        }
+        return null;
     }
 
     private boolean levelMeetsSimulation(DebriefFacts facts) {
@@ -309,11 +414,28 @@ public class DebriefFallbackWriter {
 
     private String actionSentence(DebriefFacts facts, SimulationResultDTO.CompetencyResult weakest,
                                   Verdict verdict) {
+        DebriefNextStep nextStep = nextStep(facts);
+        if (nextStep != null) {
+            return switch (nextStep.kind()) {
+                case DebriefNextStep.KIND_PLACEMENT_CONTINUE -> " " + nextStep.label()
+                        + (weakest == null ? "." : PLACEMENT_WATCH_SUFFIX + weakest.name() + ".");
+                case DebriefNextStep.KIND_TARGETED -> " " + nextStep.label() + TARGETED_ACTION_SUFFIX;
+                case DebriefNextStep.KIND_REPEAT -> " " + nextStep.label() + REPEAT_ACTION_SUFFIX;
+                case DebriefNextStep.KIND_LEVEL_UP -> " " + nextStep.label() + LEVEL_UP_ACTION_SUFFIX;
+                case DebriefNextStep.KIND_CONFIRM -> " " + nextStep.label() + CONFIRM_ACTION_SUFFIX;
+                default -> fallbackActionSentence(facts, weakest, verdict);
+            };
+        }
+        return fallbackActionSentence(facts, weakest, verdict);
+    }
+
+    private String fallbackActionSentence(DebriefFacts facts, SimulationResultDTO.CompetencyResult weakest,
+                                          Verdict verdict) {
         if (facts.placement() && facts.nextPlacementLevel() != null
                 && !facts.nextPlacementLevel().isBlank()) {
             String continuation = " Continue le test en niveau " + facts.nextPlacementLevel();
             if (weakest != null) {
-                return continuation + ", en surveillant " + weakest.name() + '.';
+                return continuation + PLACEMENT_WATCH_SUFFIX + weakest.name() + '.';
             }
             return continuation + '.';
         }
@@ -324,6 +446,49 @@ public class DebriefFallbackWriter {
             return " Lance une simulation ciblée sur " + weakest.name() + '.';
         }
         return CONSOLIDATE_RECOMMENDATION;
+    }
+
+    private ChallengeType simulationMode(DebriefFacts facts) {
+        if (facts.modeType() != null) {
+            return facts.modeType();
+        }
+        String mode = facts.mode();
+        if (mode == null) {
+            return null;
+        }
+        return switch (mode) {
+            case MODE_QCM -> ChallengeType.SITUATIONAL_QCM;
+            case MODE_PROBLEM_SOLVING -> ChallengeType.PROBLEM_SOLVING;
+            case MODE_CODE_REVIEW -> ChallengeType.CODE_REVIEW;
+            case MODE_ARCHITECTURE -> ChallengeType.ARCHITECTURE;
+            case MODE_SEQUENTIAL_REASONING -> ChallengeType.SEQUENTIAL_REASONING;
+            default -> null;
+        };
+    }
+
+    private DifficultyLevel simulationDifficulty(DebriefFacts facts) {
+        if (facts.difficultyType() != null) {
+            return facts.difficultyType();
+        }
+        String difficulty = facts.difficulty();
+        if (difficulty == null) {
+            return null;
+        }
+        return switch (difficulty) {
+            case JUNIOR_LEVEL -> DifficultyLevel.JUNIOR;
+            case INTERMEDIATE_LEVEL -> DifficultyLevel.INTERMEDIATE;
+            case ADVANCED_DIFFICULTY -> DifficultyLevel.ADVANCED;
+            default -> null;
+        };
+    }
+
+    private Set<Long> excludedChallengeIds(DebriefFacts facts) {
+        if (facts.excludeChallengeIds() == null) {
+            return Set.of();
+        }
+        return facts.excludeChallengeIds().stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private SimulationResultDTO.CompetencyResult weakest(DebriefFacts facts) {

@@ -37,10 +37,14 @@ import { UserDashboard } from './components/UserDashboard';
 import { ProfileIntroModal } from './components/ProfileIntroModal';
 import { LaboboIntroModal } from './components/LaboboIntroModal';
 import {
+  LABOBO_CONTINUE_PLACEMENT_EVENT,
   LABOBO_OPEN_EVENT,
   LABOBO_SIGNUP_EVENT,
+  LABOBO_START_SIMULATION_EVENT,
   hasSeenLaboboIntro,
   markLaboboIntroSeen,
+  type LaboboContinuePlacementDetail,
+  type LaboboStartSimulationDetail,
 } from './utils/laboboIntro';
 import { UserAccessModal, type AuthUser } from './components/UserAccessModal';
 import { PopupPresence } from './components/common/PopupPresence';
@@ -576,6 +580,25 @@ export default function App() {
     setSetupInitialDifficulty(placementNextDifficulty(estimatePlacementLevel(summary.questions)));
     goToSetup({ skipProfile: true });
   };
+
+  useEffect(() => {
+    const onLaboboContinuePlacement = (event: Event) => {
+      const detail = (event as CustomEvent<LaboboContinuePlacementDetail>).detail;
+      if (!detail || screen !== 'RESULT' || summary?.simulationId !== detail.simulationId) return;
+      handleContinuePlacement();
+    };
+    const onLaboboStartSimulation = (event: Event) => {
+      const detail = (event as CustomEvent<LaboboStartSimulationDetail>).detail;
+      if (!detail?.simulation) return;
+      void handleStartSimulation(detail.simulation);
+    };
+    window.addEventListener(LABOBO_CONTINUE_PLACEMENT_EVENT, onLaboboContinuePlacement);
+    window.addEventListener(LABOBO_START_SIMULATION_EVENT, onLaboboStartSimulation);
+    return () => {
+      window.removeEventListener(LABOBO_CONTINUE_PLACEMENT_EVENT, onLaboboContinuePlacement);
+      window.removeEventListener(LABOBO_START_SIMULATION_EVENT, onLaboboStartSimulation);
+    };
+  });
 
   // Page Paramètres (profil + apparence) — accessible depuis le menu utilisateur.
   const handleOpenPrivacy = () => {

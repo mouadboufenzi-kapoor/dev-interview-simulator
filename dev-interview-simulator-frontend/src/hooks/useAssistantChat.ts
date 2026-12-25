@@ -5,7 +5,7 @@ import {
   type AssistantStreamHandlers,
 } from '../api/assistantApi';
 import { trackEvent } from '../api/events';
-import type { AssistantChatResponse, DifficultyLevel } from '../types';
+import type { AssistantChatResponse, DebriefNextStep, DifficultyLevel } from '../types';
 import type { PlacementLevel } from '../utils/placementLevel';
 
 export type AssistantMessageFrom = 'user' | 'assistant';
@@ -18,6 +18,8 @@ export interface AssistantMessage {
   text: string;
   kind?: AssistantMessageKind;
   action?: AssistantMessageAction;
+  nextStep?: DebriefNextStep;
+  simulationId?: number;
 }
 
 interface RevealAdvance {
@@ -82,6 +84,25 @@ const readStoredConversationId = (): string | null => {
   }
 };
 
+const isNextSimulation = (value: unknown): boolean => {
+  if (value === null) return true;
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return typeof candidate.mode === 'string';
+};
+
+const isDebriefNextStep = (value: unknown): boolean => {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.kind === 'string' &&
+    typeof candidate.label === 'string' &&
+    (candidate.simulation === undefined ||
+      candidate.simulation === null ||
+      isNextSimulation(candidate.simulation))
+  );
+};
+
 const isStoredMessage = (value: unknown): value is AssistantMessage => {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Record<string, unknown>;
@@ -93,8 +114,17 @@ const isStoredMessage = (value: unknown): value is AssistantMessage => {
       candidate.kind === 'error' ||
       candidate.kind === 'fallback' ||
       candidate.kind === 'debrief') &&
-    (candidate.action === undefined || candidate.action === 'SIGNUP')
+    (candidate.action === undefined || candidate.action === 'SIGNUP') &&
+    (candidate.nextStep === undefined || isDebriefNextStep(candidate.nextStep)) &&
+    (candidate.simulationId === undefined || typeof candidate.simulationId === 'number')
   );
+};
+
+const toStoredMessage = (message: AssistantMessage): AssistantMessage => {
+  const stored: AssistantMessage = { id: message.id, from: message.from, text: message.text };
+  if (message.kind) stored.kind = message.kind;
+  if (message.action) stored.action = message.action;
+  return stored;
 };
 
 const readStoredMessages = (): AssistantMessage[] => {
@@ -103,7 +133,7 @@ const readStoredMessages = (): AssistantMessage[] => {
     if (!stored) return [];
     const parsed: unknown = JSON.parse(stored);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isStoredMessage).slice(-MAX_STORED_MESSAGES);
+    return parsed.filter(isStoredMessage).map(toStoredMessage).slice(-MAX_STORED_MESSAGES);
   } catch (error) {
     console.error('Lecture des messages mémorisés impossible', error);
     return [];
@@ -112,7 +142,10 @@ const readStoredMessages = (): AssistantMessage[] => {
 
 const writeStoredMessages = (messages: AssistantMessage[]): void => {
   try {
-    sessionStorage.setItem(MESSAGES_KEY, JSON.stringify(messages.slice(-MAX_STORED_MESSAGES)));
+    sessionStorage.setItem(
+      MESSAGES_KEY,
+      JSON.stringify(messages.map(toStoredMessage).slice(-MAX_STORED_MESSAGES))
+    );
   } catch (error) {
     console.error('Mémorisation des messages impossible', error);
   }
@@ -169,7 +202,7 @@ export interface AssistantChat {
     estimatedLevel: PlacementLevel | null,
     nextPlacementLevel: DifficultyLevel | null
   ) => Promise<void>;
-  playDebrief: (response: AssistantChatResponse) => Promise<void>;
+  playDebrief: (simulationId: number, response: AssistantChatResponse) => Promise<void>;
   answerLocally: (question: string, answer: string) => void;
   reset: () => void;
 }
@@ -234,7 +267,8 @@ export const useAssistantChat = (): AssistantChat => {
     async (
       stream: (handlers: AssistantStreamHandlers, signal: AbortSignal) => Promise<void>,
       generation: number,
-      kind?: AssistantMessageKind
+      kind?: AssistantMessageKind,
+      simulationId?: number
     ) => {
       const controller = new AbortController();
       abortRef.current = controller;
@@ -306,6 +340,7 @@ export const useAssistantChat = (): AssistantChat => {
         if (isCurrent()) {
           const action: AssistantMessageAction | undefined =
             response.action === 'SIGNUP' ? 'SIGNUP' : undefined;
+          const nextStep = response.nextStep ?? undefined;
           updateMessages((current) => [
             ...removeBubble(current),
             {
@@ -314,6 +349,8 @@ export const useAssistantChat = (): AssistantChat => {
               text: response.reply,
               ...(kind ? { kind } : {}),
               ...(action ? { action } : {}),
+              ...(nextStep ? { nextStep } : {}),
+              ...(simulationId !== undefined ? { simulationId } : {}),
             },
           ]);
         }
@@ -496,7 +533,8 @@ export const useAssistantChat = (): AssistantChat => {
               signal
             ),
           generation,
-          'debrief'
+          'debrief',
+          simulationId
         );
       } catch (error) {
         if (generation !== generationRef.current) return;
@@ -521,7 +559,7 @@ export const useAssistantChat = (): AssistantChat => {
   );
 
   const playDebrief = useCallback(
-    async (response: AssistantChatResponse) => {
+    async (simulationId: number, response: AssistantChatResponse) => {
       if (pendingRef.current) return;
       pendingRef.current = true;
       setPending(true);
@@ -534,7 +572,8 @@ export const useAssistantChat = (): AssistantChat => {
             handlers.onDone(response);
           },
           generation,
-          'debrief'
+          'debrief',
+          simulationId
         );
       } finally {
         if (generation === generationRef.current) {
