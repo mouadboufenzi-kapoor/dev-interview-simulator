@@ -4,7 +4,9 @@ import com.interview.simulator.analytics.service.ClientIpResolver;
 import com.interview.simulator.assistant.dto.AssistantChatRequest;
 import com.interview.simulator.assistant.dto.AssistantChatResponse;
 import com.interview.simulator.assistant.dto.AssistantDebriefRequest;
+import com.interview.simulator.assistant.dto.AssistantQuotaResponse;
 import com.interview.simulator.assistant.service.AssistantDebriefService;
+import com.interview.simulator.assistant.service.AssistantQuotaService;
 import com.interview.simulator.assistant.service.AssistantRateLimiter;
 import com.interview.simulator.assistant.service.AssistantService;
 import com.interview.simulator.assistant.usage.AssistantUsageEntry;
@@ -21,6 +23,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -44,6 +47,7 @@ public class AssistantController {
     private final AssistantUsageRecorder usageRecorder;
     private final UserResolver userResolver;
     private final GlobalExceptionHandler globalExceptionHandler;
+    private final AssistantQuotaService quotaService;
 
     public AssistantController(
             AssistantService assistantService,
@@ -53,7 +57,8 @@ public class AssistantController {
             ClientIpResolver clientIpResolver,
             AssistantUsageRecorder usageRecorder,
             UserResolver userResolver,
-            GlobalExceptionHandler globalExceptionHandler) {
+            GlobalExceptionHandler globalExceptionHandler,
+            AssistantQuotaService quotaService) {
         this.assistantService = assistantService;
         this.debriefService = debriefService;
         this.streamResponder = streamResponder;
@@ -62,6 +67,18 @@ public class AssistantController {
         this.usageRecorder = usageRecorder;
         this.userResolver = userResolver;
         this.globalExceptionHandler = globalExceptionHandler;
+        this.quotaService = quotaService;
+    }
+
+    @GetMapping("/quota")
+    public AssistantQuotaResponse quota(
+            @RequestHeader(value = "X-Guest-Id", required = false) String guestId,
+            HttpServletRequest httpRequest) {
+        String clientAddress = clientIpResolver.resolve(httpRequest);
+        Long userId = userResolver.currentAuthenticatedOrNull().map(user -> user.getId()).orElse(null);
+        return new AssistantQuotaResponse(
+                quotaService.checkDebrief(guestId, clientAddress, userId) == AssistantQuotaService.QuotaStatus.ALLOWED,
+                quotaService.checkChat(guestId, clientAddress, userId) == AssistantQuotaService.QuotaStatus.ALLOWED);
     }
 
     @PostMapping("/chat")

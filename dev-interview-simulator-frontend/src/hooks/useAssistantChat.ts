@@ -169,6 +169,7 @@ export interface AssistantChat {
     estimatedLevel: PlacementLevel | null,
     nextPlacementLevel: DifficultyLevel | null
   ) => Promise<void>;
+  playDebrief: (response: AssistantChatResponse) => Promise<void>;
   answerLocally: (question: string, answer: string) => void;
   reset: () => void;
 }
@@ -519,6 +520,32 @@ export const useAssistantChat = (): AssistantChat => {
     [appendMessage, generationRef, pendingRef, runStream]
   );
 
+  const playDebrief = useCallback(
+    async (response: AssistantChatResponse) => {
+      if (pendingRef.current) return;
+      pendingRef.current = true;
+      setPending(true);
+      const generation = generationRef.current;
+      try {
+        await runStream(
+          async (handlers) => {
+            handlers.onStart(response.conversationId);
+            handlers.onDelta(response.reply);
+            handlers.onDone(response);
+          },
+          generation,
+          'debrief'
+        );
+      } finally {
+        if (generation === generationRef.current) {
+          pendingRef.current = false;
+          setPending(false);
+        }
+      }
+    },
+    [generationRef, pendingRef, runStream]
+  );
+
   const answerLocally = useCallback(
     (question: string, answer: string) => {
       updateMessages((current) => [
@@ -543,5 +570,5 @@ export const useAssistantChat = (): AssistantChat => {
     clearStoredConversation();
   }, [abortRef, generationRef, pendingRef]);
 
-  return { messages, pending, streamingMessageId, send, startDebrief, answerLocally, reset };
+  return { messages, pending, streamingMessageId, send, startDebrief, playDebrief, answerLocally, reset };
 };
