@@ -8,6 +8,9 @@ import com.interview.simulator.assistant.debrief.SimulationDebriefRepository;
 import com.interview.simulator.assistant.dto.AssistantStreamEvent;
 import com.interview.simulator.assistant.dto.DebriefNextStep;
 import com.interview.simulator.assistant.dto.PlacementLevel;
+import com.interview.simulator.assistant.service.DebriefFallbackWriter.HireVerdict;
+import com.interview.simulator.assistant.service.DebriefVoiceSelector.Tone;
+import com.interview.simulator.assistant.service.DebriefVoiceSelector.Voice;
 import com.interview.simulator.assistant.service.AssistantQuotaService.QuotaStatus;
 import com.interview.simulator.assistant.usage.AssistantUsageEntry;
 import com.interview.simulator.assistant.usage.AssistantUsageOutcome;
@@ -79,10 +82,11 @@ class AssistantDebriefServiceTest {
     private static final String CLIENT_ADDRESS = "203.0.113.7";
     private static final Duration BLOCK_TIMEOUT = Duration.ofSeconds(5);
     private static final String EXPECTED_FALLBACK =
-            "Si j'étais le recruteur en face, je ne te prendrais pas encore. "
+            "Si tu étais en face de moi demain, je te dirais qu'il te manque encore pas mal de choses "
+                    + "avant de passer des entretiens. "
                     + "58 % en Développeur Junior (7/12). "
                     + "Tu laisses passer le chrono sur plusieurs questions : tranche plus vite quand tu hésites. "
-                    + "Travailler Docker avec une simulation ciblée.";
+                    + "Travaille Docker avec une simulation ciblée.";
 
     private Simulation simulation;
     private SimulationService simulationService;
@@ -222,6 +226,13 @@ class AssistantDebriefServiceTest {
         assertTrue(data.contains("Score : 58 %"));
         assertTrue(data.contains("Verdict d'embauche : je ne le prendrais pas encore"));
         assertTrue(data.indexOf("Verdict d'embauche") > data.indexOf("Score :"));
+        DebriefVoiceSelector selector = new DebriefVoiceSelector();
+        Tone tone = selector.toneFor(HireVerdict.NOT_YET);
+        Voice voice = selector.select(SIMULATION_ID, null);
+        assertTrue(data.contains("Ton imposé : " + tone.label() + " : " + tone.instruction()));
+        assertTrue(data.contains("Voix : " + voice.label() + " — " + voice.description()));
+        assertTrue(data.contains("Phrase d'ouverture suggérée : "
+                + new DebriefOpenings().opening(voice, tone, SIMULATION_ID)));
         assertTrue(data.contains("Catégories : SQL : 4/4 ; Docker : 1/4"));
         assertTrue(data.contains("Catégories faibles : Docker"));
         assertTrue(data.contains("Hors temps : 2"));
@@ -337,7 +348,7 @@ class AssistantDebriefServiceTest {
         AssistantStreamEvent.Done done = assertInstanceOf(AssistantStreamEvent.Done.class, events.get(1));
         assertEquals(EXPECTED_FALLBACK, done.reply());
         assertNotNull(done.nextStep());
-        assertTrue(done.reply().contains(done.nextStep().label()));
+        assertTrue(done.reply().contains(done.nextStep().label().substring(done.nextStep().label().indexOf(' ') + 1)));
         verify(debriefRepository, never()).save(any());
         List<Message> stored = memory.get(done.conversationId());
         assertEquals(2, stored.size());
@@ -354,7 +365,7 @@ class AssistantDebriefServiceTest {
 
         AssistantStreamEvent.Done done = assertInstanceOf(AssistantStreamEvent.Done.class, events.get(1));
         assertNotNull(done.nextStep());
-        assertTrue(done.reply().contains(done.nextStep().label()));
+        assertTrue(done.reply().contains(done.nextStep().label().substring(done.nextStep().label().indexOf(' ') + 1)));
     }
 
     @Test
@@ -780,7 +791,9 @@ class AssistantDebriefServiceTest {
                 memory,
                 usageRecorder,
                 userResolver,
-                new DebriefFallbackWriter(),
+                new DebriefFallbackWriter(new DebriefVoiceSelector(), new DebriefOpenings()),
+                new DebriefVoiceSelector(),
+                new DebriefOpenings(),
                 quotaService,
                 challengeRepository,
                 new DebriefSignals(),

@@ -2,6 +2,8 @@ package com.interview.simulator.assistant.service;
 
 import com.interview.simulator.assistant.dto.DebriefNextStep;
 import com.interview.simulator.assistant.dto.DebriefNextStep.NextSimulation;
+import com.interview.simulator.assistant.service.DebriefVoiceSelector.Tone;
+import com.interview.simulator.assistant.service.DebriefVoiceSelector.Voice;
 import com.interview.simulator.assistant.service.DebriefSignals.Observation;
 import com.interview.simulator.assistant.service.DebriefSignals.SignalType;
 import com.interview.simulator.challenge.entity.ChallengeType;
@@ -10,6 +12,7 @@ import com.interview.simulator.simulation.dto.SimulationResultDTO;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -38,6 +41,12 @@ public class DebriefFallbackWriter {
     private static final String MODE_CODE_REVIEW = "Revue de code";
     private static final String MODE_ARCHITECTURE = "Architecture";
     private static final String MODE_SEQUENTIAL_REASONING = "Raisonnement séquentiel";
+    private static final Map<String, String> IMPERATIVE_VERBS = Map.of(
+            "Continuer ", "Continue ",
+            "Travailler ", "Travaille ",
+            "Relancer ", "Relance ",
+            "Passer ", "Passe ",
+            "Confirmer ", "Confirme ");
     private static final String PLACEMENT_CONTINUE_LABEL = "Continuer en niveau ";
     private static final String TARGETED_LABEL = "Travailler ";
     private static final String REPEAT_LABEL = "Relancer une simulation";
@@ -56,13 +65,13 @@ public class DebriefFallbackWriter {
     private static final int INTERMEDIATE_RANK = 3;
     private static final int SENIOR_RANK = 4;
     private static final int ADVANCED_CONFIRM_RANK = 5;
-    private static final String HIRE_SENTENCE = "Si j'étais le recruteur en face, je te prendrais.";
-    private static final String HIRE_WITH_RESERVE_SENTENCE =
-            "Si j'étais le recruteur en face, je te prendrais, avec une réserve.";
-    private static final String NOT_YET_SENTENCE =
-            "Si j'étais le recruteur en face, je ne te prendrais pas encore.";
-    private static final String NO_HIRE_SENTENCE =
-            "Si j'étais le recruteur en face, je ne te prendrais pas.";
+    private final DebriefVoiceSelector voiceSelector;
+    private final DebriefOpenings debriefOpenings;
+
+    public DebriefFallbackWriter(DebriefVoiceSelector voiceSelector, DebriefOpenings debriefOpenings) {
+        this.voiceSelector = voiceSelector;
+        this.debriefOpenings = debriefOpenings;
+    }
 
     private enum Verdict {
         FRAGILE,
@@ -131,7 +140,38 @@ public class DebriefFallbackWriter {
             Long simulationProfileId,
             ChallengeType modeType,
             DifficultyLevel difficultyType,
-            List<Long> excludeChallengeIds) {
+            List<Long> excludeChallengeIds,
+            Long simulationId) {
+
+        public DebriefFacts(
+                String profileName,
+                String difficulty,
+                String mode,
+                boolean placement,
+                String estimatedLevel,
+                String nextPlacementLevel,
+                int scorePercent,
+                int correctAnswers,
+                int answeredQuestions,
+                int totalQuestions,
+                int timedOutQuestions,
+                int unansweredQuestions,
+                long averageSecondsPerQuestion,
+                List<SimulationResultDTO.CompetencyResult> categories,
+                List<SimulationResultDTO.CompetencyResult> skills,
+                List<SimulationResultDTO.CompetencyResult> weakCategories,
+                List<SimulationResultDTO.CompetencyResult> weakSkills,
+                Comparison comparison,
+                List<DifficultyBreakdown> difficultyBreakdown,
+                ProfileHistory profileHistory,
+                List<Observation> observations,
+                Long simulationId) {
+            this(profileName, difficulty, mode, placement, estimatedLevel, nextPlacementLevel,
+                    scorePercent, correctAnswers, answeredQuestions, totalQuestions, timedOutQuestions,
+                    unansweredQuestions, averageSecondsPerQuestion, categories, skills, weakCategories,
+                    weakSkills, comparison, difficultyBreakdown, profileHistory, observations,
+                    null, null, null, List.of(), simulationId);
+        }
 
         public DebriefFacts(
                 String profileName,
@@ -159,7 +199,7 @@ public class DebriefFallbackWriter {
                     scorePercent, correctAnswers, answeredQuestions, totalQuestions, timedOutQuestions,
                     unansweredQuestions, averageSecondsPerQuestion, categories, skills, weakCategories,
                     weakSkills, comparison, difficultyBreakdown, profileHistory, observations,
-                    null, null, null, List.of());
+                    null, null, null, List.of(), null);
         }
     }
 
@@ -185,7 +225,8 @@ public class DebriefFallbackWriter {
         if (middle.isEmpty()) {
             middle = levelExplanation(facts);
         }
-        StringBuilder text = new StringBuilder(verdictAndScoreSentence(hire, facts, !middle.isEmpty()));
+        StringBuilder text = new StringBuilder(openingSentence(facts, hire));
+        text.append(' ').append(scoreSentence(facts));
         text.append(middle);
         String observation = observationSentence(facts);
         text.append(observation == null ? weakPointSentence(facts, weakest) : observation);
@@ -280,26 +321,17 @@ public class DebriefFallbackWriter {
         };
     }
 
-    private String verdictAndScoreSentence(HireVerdict hire, DebriefFacts facts, boolean mergeScore) {
-        String verdict = hireVerdictSentence(hire);
-        if (!mergeScore) {
-            return verdict + " " + scoreSentence(facts);
-        }
-        return verdict.substring(0, verdict.length() - 1) + " : " + scoreSentence(facts);
+    private String openingSentence(DebriefFacts facts, HireVerdict hire) {
+        Long simulationId = Objects.requireNonNull(facts.simulationId(), "simulationId");
+        Long previousCount = facts.profileHistory() == null ? null : facts.profileHistory().previousCount();
+        Voice voice = voiceSelector.select(simulationId, previousCount);
+        Tone tone = voiceSelector.toneFor(hire);
+        return debriefOpenings.opening(voice, tone, simulationId);
     }
 
     private String scoreSentence(DebriefFacts facts) {
         return facts.scorePercent() + " % en " + profileLabel(facts)
                 + " (" + facts.correctAnswers() + "/" + facts.totalQuestions() + ").";
-    }
-
-    private String hireVerdictSentence(HireVerdict hire) {
-        return switch (hire) {
-            case HIRE -> HIRE_SENTENCE;
-            case HIRE_WITH_RESERVE -> HIRE_WITH_RESERVE_SENTENCE;
-            case NOT_YET -> NOT_YET_SENTENCE;
-            case NO_HIRE -> NO_HIRE_SENTENCE;
-        };
     }
 
     private String observationSentence(DebriefFacts facts) {
@@ -417,16 +449,25 @@ public class DebriefFallbackWriter {
         DebriefNextStep nextStep = nextStep(facts);
         if (nextStep != null) {
             return switch (nextStep.kind()) {
-                case DebriefNextStep.KIND_PLACEMENT_CONTINUE -> " " + nextStep.label()
+                case DebriefNextStep.KIND_PLACEMENT_CONTINUE -> " " + imperative(nextStep.label())
                         + (weakest == null ? "." : PLACEMENT_WATCH_SUFFIX + weakest.name() + ".");
-                case DebriefNextStep.KIND_TARGETED -> " " + nextStep.label() + TARGETED_ACTION_SUFFIX;
-                case DebriefNextStep.KIND_REPEAT -> " " + nextStep.label() + REPEAT_ACTION_SUFFIX;
-                case DebriefNextStep.KIND_LEVEL_UP -> " " + nextStep.label() + LEVEL_UP_ACTION_SUFFIX;
-                case DebriefNextStep.KIND_CONFIRM -> " " + nextStep.label() + CONFIRM_ACTION_SUFFIX;
+                case DebriefNextStep.KIND_TARGETED -> " " + imperative(nextStep.label()) + TARGETED_ACTION_SUFFIX;
+                case DebriefNextStep.KIND_REPEAT -> " " + imperative(nextStep.label()) + REPEAT_ACTION_SUFFIX;
+                case DebriefNextStep.KIND_LEVEL_UP -> " " + imperative(nextStep.label()) + LEVEL_UP_ACTION_SUFFIX;
+                case DebriefNextStep.KIND_CONFIRM -> " " + imperative(nextStep.label()) + CONFIRM_ACTION_SUFFIX;
                 default -> fallbackActionSentence(facts, weakest, verdict);
             };
         }
         return fallbackActionSentence(facts, weakest, verdict);
+    }
+
+    private String imperative(String label) {
+        for (Map.Entry<String, String> verb : IMPERATIVE_VERBS.entrySet()) {
+            if (label.startsWith(verb.getKey())) {
+                return verb.getValue() + label.substring(verb.getKey().length());
+            }
+        }
+        return label;
     }
 
     private String fallbackActionSentence(DebriefFacts facts, SimulationResultDTO.CompetencyResult weakest,

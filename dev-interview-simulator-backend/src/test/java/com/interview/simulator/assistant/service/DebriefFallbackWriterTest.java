@@ -17,13 +17,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DebriefFallbackWriterTest {
 
+    private static final Long SIMULATION_ID = 42L;
+    private static final String NO_HIRE_OPENING =
+            "Si tu étais en face de moi demain, je te dirais que tu n'es pas prêt pour ce poste.";
+    private static final String NOT_YET_OPENING =
+            "Si tu étais en face de moi demain, je te dirais qu'il te manque encore pas mal de choses "
+                    + "avant de passer des entretiens.";
+    private static final String HIRE_WITH_RESERVE_OPENING =
+            "Si tu étais en face de moi demain, je te prendrais, mais je ne te lâcherais pas sur ce point.";
+    private static final String HIRE_OPENING =
+            "Si tu étais en face de moi demain, je te prendrais. Mais il faudrait me prouver que c'était bien toi.";
     private static final String EXPECTED_DEBRIEF =
-            "Si j'étais le recruteur en face, je ne te prendrais pas encore. "
+            NOT_YET_OPENING + " "
                     + "58 % en Développeur Junior (7/12). "
                     + "Ton point faible, c'est Docker (1/4) : un recruteur te ferait travailler ça. "
-                    + "Travailler Docker avec une simulation ciblée.";
+                    + "Travaille Docker avec une simulation ciblée.";
 
-    private final DebriefFallbackWriter writer = new DebriefFallbackWriter();
+    private final DebriefFallbackWriter writer = new DebriefFallbackWriter(
+            new DebriefVoiceSelector(), new DebriefOpenings());
 
     @Test
     void verdictChosenByScoreNamesWeakestAndAction() {
@@ -45,10 +56,10 @@ class DebriefFallbackWriterTest {
         String text = writer.write(facts(25, 1, 4, categories, categories));
 
         assertTrue(text.startsWith(
-                "Si j'étais le recruteur en face, je ne te prendrais pas. "
+                NO_HIRE_OPENING + " "
                         + "25 % en Développeur Junior (1/4)."));
         assertTrue(text.contains("Ton point faible, c'est Docker (1/4)"));
-        assertTrue(text.endsWith("Travailler Docker avec une simulation ciblée."));
+        assertTrue(text.endsWith("Travaille Docker avec une simulation ciblée."));
     }
 
     @Test
@@ -118,7 +129,7 @@ class DebriefFallbackWriterTest {
         String text = writer.write(facts(70, 3, 4, categories, List.of()));
 
         assertTrue(text.startsWith(
-                "Si j'étais le recruteur en face, je te prendrais, avec une réserve. "
+                HIRE_WITH_RESERVE_OPENING + " "
                         + "70 % en Développeur Junior (3/4)."));
     }
 
@@ -129,10 +140,10 @@ class DebriefFallbackWriterTest {
         String text = writer.write(facts(100, 4, 4, categories, List.of()));
 
         assertTrue(text.startsWith(
-                "Si j'étais le recruteur en face, je te prendrais. "
+                HIRE_OPENING + " "
                         + "100 % en Développeur Junior (4/4)."));
         assertTrue(text.contains("Aucun point faible"));
-        assertTrue(text.endsWith("Passer en Intermédiaire pour confirmer ta progression."));
+        assertTrue(text.endsWith("Passe en Intermédiaire pour confirmer ta progression."));
     }
 
     @Test
@@ -141,9 +152,9 @@ class DebriefFallbackWriterTest {
 
         String text = writer.write(facts(50, 1, 2, List.of(docker), List.of(docker)));
 
-        assertTrue(text.startsWith("Si j'étais le recruteur en face, je ne te prendrais pas encore."));
+        assertTrue(text.startsWith(NOT_YET_OPENING + " 50 % en Développeur Junior (1/2)."));
         assertTrue(text.contains("Ton point faible, c'est Docker (1/2)"));
-        assertTrue(text.endsWith("Travailler Docker avec une simulation ciblée."));
+        assertTrue(text.endsWith("Travaille Docker avec une simulation ciblée."));
     }
 
     @Test
@@ -170,7 +181,7 @@ class DebriefFallbackWriterTest {
 
         assertEquals(DebriefFallbackWriter.HireVerdict.HIRE_WITH_RESERVE, writer.hireVerdict(beginner));
         assertTrue(writer.write(beginner).startsWith(
-                "Si j'étais le recruteur en face, je te prendrais, avec une réserve."));
+                HIRE_WITH_RESERVE_OPENING + " 80 % en Développeur Junior (8/10)."));
     }
 
     @Test
@@ -207,16 +218,16 @@ class DebriefFallbackWriterTest {
     }
 
     @Test
-    void writeStaysAtFourSentencesWithComparison() {
+    void writeStartsWithOpeningThenKeepsComparisonObservationAndAction() {
         List<CompetencyResult> categories = List.of(new CompetencyResult(1L, "Docker", 1, 4));
         DebriefFallbackWriter.DebriefFacts base = facts(58, 7, 12, categories, categories);
         String text = writer.write(withComparison(withObservations(base, List.of(
                 new Observation(SignalType.CHRONO, "Chrono : 2 questions hors temps sur 12"))), 40));
 
         assertTrue(text.startsWith(
-                "Si j'étais le recruteur en face, je ne te prendrais pas encore : 58 % en Développeur Junior (7/12). "
+                NOT_YET_OPENING + " 58 % en Développeur Junior (7/12). "
                         + "Par rapport à ta simulation précédente, tu progresses : 40 % avant, 58 % maintenant."));
-        assertEquals(4, text.split("\\. ").length + (text.endsWith(".") ? 0 : 1));
+        assertEquals(5, text.split("\\. ").length + (text.endsWith(".") ? 0 : 1));
     }
 
     @Test
@@ -264,7 +275,7 @@ class DebriefFallbackWriterTest {
 
         String text = writer.write(placementFacts(58, 7, 12, categories, weak, "Intermédiaire"));
 
-        assertTrue(text.contains("Continuer en niveau Intermédiaire, en surveillant Docker."));
+        assertTrue(text.contains("Continue en niveau Intermédiaire, en surveillant Docker."));
         assertFalse(text.contains("Lance une simulation ciblée"));
     }
 
@@ -278,11 +289,11 @@ class DebriefFallbackWriterTest {
         String text = writer.write(withObservation);
 
         assertTrue(text.startsWith(
-                "Si j'étais le recruteur en face, je ne te prendrais pas encore. "
+                NOT_YET_OPENING + " "
                         + "58 % en Développeur Junior (7/12)."));
         assertTrue(text.contains("Tu laisses passer le chrono sur plusieurs questions : tranche plus vite quand tu hésites."));
         assertFalse(text.contains("Ton point faible"));
-        assertTrue(text.endsWith("Travailler Docker avec une simulation ciblée."));
+        assertTrue(text.endsWith("Travaille Docker avec une simulation ciblée."));
     }
 
     @Test
@@ -345,7 +356,8 @@ class DebriefFallbackWriterTest {
                 facts.comparison(),
                 facts.difficultyBreakdown(),
                 facts.profileHistory(),
-                facts.observations());
+                facts.observations(),
+                facts.simulationId());
     }
 
     private DebriefFallbackWriter.DebriefFacts withObservations(
@@ -372,7 +384,32 @@ class DebriefFallbackWriterTest {
                 facts.comparison(),
                 facts.difficultyBreakdown(),
                 facts.profileHistory(),
-                observations);
+                observations,
+                facts.simulationId());
+    }
+
+    @Test
+    void fallbackStartsWithExpectedOpeningForEachVerdict() {
+        List<CompetencyResult> categories = List.of(new CompetencyResult(1L, "Docker", 1, 4));
+
+        assertTrue(writer.write(facts(25, 1, 4, categories, categories)).startsWith(NO_HIRE_OPENING));
+        assertTrue(writer.write(facts(58, 7, 12, categories, categories)).startsWith(NOT_YET_OPENING));
+        assertTrue(writer.write(facts(70, 3, 4, categories, categories)).startsWith(HIRE_WITH_RESERVE_OPENING));
+        assertTrue(writer.write(facts(100, 4, 4, categories, List.of())).startsWith(HIRE_OPENING));
+    }
+
+    @Test
+    void profileHistoryChangesOpeningForTheSameSimulation() {
+        List<CompetencyResult> categories = List.of(new CompetencyResult(1L, "Docker", 1, 4));
+        DebriefFallbackWriter.DebriefFacts base = facts(58, 7, 12, categories, categories);
+
+        String withTwoPrevious = writer.write(withHistory(base, new DebriefFallbackWriter.ProfileHistory(
+                2, "simulation", "Junior", 50)));
+        String withThreePrevious = writer.write(withHistory(base, new DebriefFallbackWriter.ProfileHistory(
+                3, "simulation", "Junior", 50)));
+
+        assertTrue(withTwoPrevious.startsWith("Je tranche : pas encore."));
+        assertTrue(withThreePrevious.startsWith("Ce n'est pas encore ça :"));
     }
 
     @Test
@@ -402,7 +439,8 @@ class DebriefFallbackWriterTest {
                         new DebriefFallbackWriter.DifficultyBreakdown("Junior", 3, 3),
                         new DebriefFallbackWriter.DifficultyBreakdown("Intermédiaire", 1, 3)),
                 base.profileHistory(),
-                List.of());
+                List.of(),
+                base.simulationId());
 
         String text = writer.write(withBreakdown);
 
@@ -437,7 +475,8 @@ class DebriefFallbackWriterTest {
                 null,
                 List.of(),
                 null,
-                List.of());
+                List.of(),
+                SIMULATION_ID);
     }
 
     private DebriefFallbackWriter.DebriefFacts placementFacts(
@@ -468,7 +507,8 @@ class DebriefFallbackWriterTest {
                 null,
                 List.of(),
                 null,
-                List.of());
+                List.of(),
+                SIMULATION_ID);
     }
 
     private DebriefFallbackWriter.DebriefFacts withComparison(
@@ -495,7 +535,8 @@ class DebriefFallbackWriterTest {
                 new DebriefFallbackWriter.Comparison(previousScorePercent, List.of()),
                 facts.difficultyBreakdown(),
                 facts.profileHistory(),
-                facts.observations());
+                facts.observations(),
+                facts.simulationId());
     }
 
     private DebriefFallbackWriter.DebriefFacts withHistory(
@@ -522,6 +563,7 @@ class DebriefFallbackWriterTest {
                 facts.comparison(),
                 facts.difficultyBreakdown(),
                 history,
-                facts.observations());
+                facts.observations(),
+                facts.simulationId());
     }
 }

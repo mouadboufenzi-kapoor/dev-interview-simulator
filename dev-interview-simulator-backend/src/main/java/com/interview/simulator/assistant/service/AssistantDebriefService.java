@@ -16,7 +16,10 @@ import com.interview.simulator.assistant.service.DebriefFallbackWriter.Compariso
 import com.interview.simulator.assistant.service.DebriefFallbackWriter.CompetencyComparison;
 import com.interview.simulator.assistant.service.DebriefFallbackWriter.DebriefFacts;
 import com.interview.simulator.assistant.service.DebriefFallbackWriter.DifficultyBreakdown;
+import com.interview.simulator.assistant.service.DebriefFallbackWriter.HireVerdict;
 import com.interview.simulator.assistant.service.DebriefFallbackWriter.ProfileHistory;
+import com.interview.simulator.assistant.service.DebriefVoiceSelector.Tone;
+import com.interview.simulator.assistant.service.DebriefVoiceSelector.Voice;
 import com.interview.simulator.assistant.service.DebriefSignals.Observation;
 import com.interview.simulator.assistant.usage.AssistantUsageEntry;
 import com.interview.simulator.assistant.usage.AssistantUsageOutcome;
@@ -103,6 +106,8 @@ public class AssistantDebriefService {
     private final AssistantUsageRecorder usageRecorder;
     private final UserResolver userResolver;
     private final DebriefFallbackWriter fallbackWriter;
+    private final DebriefVoiceSelector voiceSelector;
+    private final DebriefOpenings debriefOpenings;
     private final AssistantQuotaService quotaService;
     private final ChallengeRepository challengeRepository;
     private final DebriefSignals debriefSignals;
@@ -122,6 +127,8 @@ public class AssistantDebriefService {
             AssistantUsageRecorder usageRecorder,
             UserResolver userResolver,
             DebriefFallbackWriter fallbackWriter,
+            DebriefVoiceSelector voiceSelector,
+            DebriefOpenings debriefOpenings,
             AssistantQuotaService quotaService,
             ChallengeRepository challengeRepository,
             DebriefSignals debriefSignals,
@@ -139,6 +146,8 @@ public class AssistantDebriefService {
         this.usageRecorder = usageRecorder;
         this.userResolver = userResolver;
         this.fallbackWriter = fallbackWriter;
+        this.voiceSelector = voiceSelector;
+        this.debriefOpenings = debriefOpenings;
         this.quotaService = quotaService;
         this.challengeRepository = challengeRepository;
         this.debriefSignals = debriefSignals;
@@ -168,7 +177,8 @@ public class AssistantDebriefService {
         String profileName = profileName(result);
         DifficultyLevel effectiveNextLevel = placement ? nextPlacementLevel : null;
         DebriefFacts baseFacts = buildFacts(
-                result, simulation, profileName, placement, estimatedLevel, effectiveNextLevel, null, null);
+                result, simulation, simulationId, profileName, placement, estimatedLevel, effectiveNextLevel,
+                null, null);
         Optional<SimulationDebrief> cached = debriefRepository.findById(simulationId);
         if (cached.isPresent()) {
             return immediateReply(conversation, cached.get().getContent(),
@@ -183,8 +193,8 @@ public class AssistantDebriefService {
         ProfileHistory profileHistory = buildProfileHistory(simulationId, simulation, result, authenticatedUser);
         DebriefFacts facts = comparison == null && profileHistory == null
                 ? baseFacts
-                : buildFacts(result, simulation, profileName, placement, estimatedLevel, effectiveNextLevel,
-                        comparison, profileHistory);
+                : buildFacts(result, simulation, simulationId, profileName, placement, estimatedLevel,
+                        effectiveNextLevel, comparison, profileHistory);
         QuotaStatus quota = quotaService.checkDebrief(guestId, clientAddress, userId);
         if (quota == QuotaStatus.GUEST_LIMIT) {
             return immediateReply(conversation, GUEST_QUOTA_MESSAGE,
@@ -484,6 +494,7 @@ public class AssistantDebriefService {
     private DebriefFacts buildFacts(
             SimulationResultDTO result,
             Simulation simulation,
+            Long simulationId,
             String profileName,
             boolean placement,
             PlacementLevel estimatedLevel,
@@ -540,7 +551,8 @@ public class AssistantDebriefService {
                 simulationProfileId,
                 simulationMode,
                 simulationDifficulty,
-                excludeChallengeIds);
+                excludeChallengeIds,
+                simulationId);
     }
 
     private Map<Long, Integer> estimatedTimes(List<QuestionSummaryDTO> questions) {
@@ -617,6 +629,11 @@ public class AssistantDebriefService {
     }
 
     private String buildDataBlock(DebriefFacts facts, DebriefNextStep nextStep) {
+        HireVerdict hireVerdict = fallbackWriter.hireVerdict(facts);
+        Tone tone = voiceSelector.toneFor(hireVerdict);
+        Long previousCount = facts.profileHistory() == null ? null : facts.profileHistory().previousCount();
+        Voice voice = voiceSelector.select(facts.simulationId(), previousCount);
+        String opening = debriefOpenings.opening(voice, tone, facts.simulationId());
         StringBuilder block = new StringBuilder();
         block.append("Profil : ").append(facts.profileName()).append('\n');
         block.append("Mode : ").append(facts.mode()).append('\n');
@@ -629,8 +646,12 @@ public class AssistantDebriefService {
         block.append("Prochaine étape proposée : ")
                 .append(nextStep == null ? NONE : nextStep.label()).append('\n');
         block.append("Score : ").append(facts.scorePercent()).append(" %\n");
-        block.append("Verdict d'embauche : ")
-                .append(fallbackWriter.hireVerdict(facts).label()).append('\n');
+        block.append("Verdict d'embauche : ").append(hireVerdict.label()).append('\n');
+        block.append("Ton imposé : ").append(tone.label()).append(" : ")
+                .append(tone.instruction()).append('\n');
+        block.append("Voix : ").append(voice.label()).append(" — ")
+                .append(voice.description()).append('\n');
+        block.append("Phrase d'ouverture suggérée : ").append(opening).append('\n');
         block.append("Par difficulté des questions : ")
                 .append(formatDifficultyBreakdown(facts.difficultyBreakdown())).append('\n');
         if (facts.comparison() == null) {
