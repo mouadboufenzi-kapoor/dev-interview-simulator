@@ -25,6 +25,11 @@ const OUTCOME_LABELS: Record<string, string> = {
   UNAVAILABLE: 'Indisponible',
   INVALID: 'Invalide',
   CANCELLED: 'Interrompu',
+  DEBRIEF_ANSWERED: 'Débrief (IA)',
+  DEBRIEF_FALLBACK: 'Débrief (secours)',
+  DEBRIEF_CACHED: 'Débrief (cache)',
+  DEBRIEF_TOO_FEW: 'Débrief (trop peu)',
+  DEBRIEF_CANCELLED: 'Débrief interrompu',
 };
 
 const NO_CONVERSATION = 'Pas encore de conversation sur cette période.';

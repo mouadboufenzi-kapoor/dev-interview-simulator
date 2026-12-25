@@ -3,6 +3,8 @@ package com.interview.simulator.assistant.controller;
 import com.interview.simulator.analytics.service.ClientIpResolver;
 import com.interview.simulator.assistant.dto.AssistantChatRequest;
 import com.interview.simulator.assistant.dto.AssistantChatResponse;
+import com.interview.simulator.assistant.dto.AssistantDebriefRequest;
+import com.interview.simulator.assistant.service.AssistantDebriefService;
 import com.interview.simulator.assistant.service.AssistantRateLimiter;
 import com.interview.simulator.assistant.service.AssistantService;
 import com.interview.simulator.assistant.usage.AssistantUsageEntry;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -34,6 +37,7 @@ public class AssistantController {
     private static final String MESSAGE_FIELD = "message";
 
     private final AssistantService assistantService;
+    private final AssistantDebriefService debriefService;
     private final AssistantStreamResponder streamResponder;
     private final AssistantRateLimiter rateLimiter;
     private final ClientIpResolver clientIpResolver;
@@ -43,6 +47,7 @@ public class AssistantController {
 
     public AssistantController(
             AssistantService assistantService,
+            AssistantDebriefService debriefService,
             AssistantStreamResponder streamResponder,
             AssistantRateLimiter rateLimiter,
             ClientIpResolver clientIpResolver,
@@ -50,6 +55,7 @@ public class AssistantController {
             UserResolver userResolver,
             GlobalExceptionHandler globalExceptionHandler) {
         this.assistantService = assistantService;
+        this.debriefService = debriefService;
         this.streamResponder = streamResponder;
         this.rateLimiter = rateLimiter;
         this.clientIpResolver = clientIpResolver;
@@ -76,6 +82,24 @@ public class AssistantController {
                 assistantService.stream(request.message(), request.conversationId()), httpResponse);
     }
 
+    @PostMapping("/debrief")
+    public SseEmitter debrief(
+            @Valid @RequestBody AssistantDebriefRequest request,
+            @RequestHeader(value = "X-Guest-Access-Token", required = false) String guestAccessToken,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        String clientAddress = clientIpResolver.resolve(httpRequest);
+        return streamResponder.open(
+                debriefService.stream(
+                        request.simulationId(),
+                        request.conversationId(),
+                        guestAccessToken,
+                        clientAddress,
+                        request.estimatedLevel(),
+                        request.nextPlacementLevel()),
+                httpResponse);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiErrorResponse> handleInvalidRequest(
             MethodArgumentNotValidException exception,
@@ -85,6 +109,9 @@ public class AssistantController {
     }
 
     private String messageValue(MethodArgumentNotValidException exception) {
+        if (exception.getBindingResult().getFieldErrors(MESSAGE_FIELD).isEmpty()) {
+            return null;
+        }
         for (FieldError error : exception.getBindingResult().getFieldErrors()) {
             if (MESSAGE_FIELD.equals(error.getField()) && error.getRejectedValue() instanceof String value) {
                 return value;

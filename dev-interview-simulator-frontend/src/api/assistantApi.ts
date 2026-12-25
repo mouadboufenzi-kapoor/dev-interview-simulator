@@ -1,8 +1,10 @@
 import { apiBaseUrl, readAuthToken } from './client';
 import { clearStoredAuth } from './authStorage';
-import type { AssistantChatRequest, AssistantChatResponse } from '../types';
+import type { AssistantChatRequest, AssistantChatResponse, DifficultyLevel } from '../types';
+import type { PlacementLevel } from '../utils/placementLevel';
 
-const STREAM_URL = `${apiBaseUrl}/assistant/chat/stream`;
+const CHAT_STREAM_URL = `${apiBaseUrl}/assistant/chat/stream`;
+const DEBRIEF_STREAM_URL = `${apiBaseUrl}/assistant/debrief`;
 const STREAM_TIMEOUT_MS = 190000;
 const EVENT_SEPARATOR = /\r?\n\r?\n/;
 const LINE_SEPARATOR = /\r?\n/;
@@ -38,13 +40,14 @@ export class AssistantStreamError extends Error {
   }
 }
 
-const buildHeaders = (): HeadersInit => {
+const buildHeaders = (guestAccessToken?: string): HeadersInit => {
   const token = readAuthToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Accept: 'text/event-stream, application/json',
   };
   if (token) headers.Authorization = `Bearer ${token}`;
+  if (guestAccessToken) headers['X-Guest-Access-Token'] = guestAccessToken;
   return headers;
 };
 
@@ -132,18 +135,18 @@ const linkSignals = (external: AbortSignal): { signal: AbortSignal; release: () 
   };
 };
 
-export const streamAssistantMessage = async (
-  message: string,
-  conversationId: string | undefined,
+const streamRequest = async (
+  url: string,
+  request: unknown,
+  guestAccessToken: string | undefined,
   handlers: AssistantStreamHandlers,
   signal: AbortSignal
 ): Promise<void> => {
-  const request: AssistantChatRequest = conversationId ? { message, conversationId } : { message };
   const linked = linkSignals(signal);
   try {
-    const response = await fetch(STREAM_URL, {
+    const response = await fetch(url, {
       method: 'POST',
-      headers: buildHeaders(),
+      headers: buildHeaders(guestAccessToken),
       body: JSON.stringify(request),
       signal: linked.signal,
     });
@@ -164,4 +167,30 @@ export const streamAssistantMessage = async (
   } finally {
     linked.release();
   }
+};
+
+export const streamAssistantMessage = async (
+  message: string,
+  conversationId: string | undefined,
+  handlers: AssistantStreamHandlers,
+  signal: AbortSignal
+): Promise<void> => {
+  const request: AssistantChatRequest = conversationId ? { message, conversationId } : { message };
+  await streamRequest(CHAT_STREAM_URL, request, undefined, handlers, signal);
+};
+
+export const streamSimulationDebrief = async (
+  simulationId: number,
+  conversationId: string | undefined,
+  guestAccessToken: string | undefined,
+  estimatedLevel: PlacementLevel | null,
+  nextPlacementLevel: DifficultyLevel | null,
+  handlers: AssistantStreamHandlers,
+  signal: AbortSignal
+): Promise<void> => {
+  const request: Record<string, string | number> = { simulationId };
+  if (conversationId) request.conversationId = conversationId;
+  if (estimatedLevel) request.estimatedLevel = estimatedLevel;
+  if (nextPlacementLevel) request.nextPlacementLevel = nextPlacementLevel;
+  await streamRequest(DEBRIEF_STREAM_URL, request, guestAccessToken, handlers, signal);
 };

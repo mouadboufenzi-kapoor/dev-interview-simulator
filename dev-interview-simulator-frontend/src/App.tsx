@@ -94,6 +94,7 @@ export default function App() {
   const [selectedDashboardMode, setSelectedDashboardMode] = useState<ChallengeType>('SITUATIONAL_QCM');
   const [simulation, setSimulation] = useState<SimulationResponse | null>(null);
   const [summary, setSummary] = useState<SimulationResultDTO | null>(null);
+  const [justCompletedResult, setJustCompletedResult] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadingAction, setLoadingAction] = useState<LoadingAction | null>(null);
@@ -406,8 +407,10 @@ export default function App() {
       // pas du statut).
       // Clôture côté serveur : best-effort, l'événement est émis quand même
       // car le bilan peut s'afficher même si le statut serveur n'a pas changé.
+      let completed = false;
       try {
         await simulationApi.completeSimulation(simulation.id, simulation.guestAccessToken ?? undefined);
+        completed = true;
       } catch (completeErr) {
         console.error('Clôture de la simulation impossible', completeErr);
       }
@@ -423,6 +426,7 @@ export default function App() {
         difficulty: simulation.difficulty,
       });
       setSummary(data);
+      setJustCompletedResult(completed);
       if (!user) markGuestTestCompleted(simulationProfileCode);
       setScreen('RESULT');
       if (!user) {
@@ -700,6 +704,7 @@ export default function App() {
         difficulty: data.difficulty,
       });
       setSummary(data);
+      setJustCompletedResult(false);
       setScreen('RESULT');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -904,6 +909,8 @@ export default function App() {
               isPlacement={isPlacementSimulation}
               onContinuePlacement={handleContinuePlacement}
               onBack={handleHome}
+              guestAccessToken={simulation?.guestAccessToken ?? undefined}
+              justCompleted={justCompletedResult}
             />
           )}
         </div>

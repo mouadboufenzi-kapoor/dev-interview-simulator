@@ -29,7 +29,8 @@ export type AnalyticsEventName =
   | 'assistant_opened'
   | 'assistant_message_sent'
   | 'assistant_quick_reply_clicked'
-  | 'assistant_intro_talk_clicked';
+  | 'assistant_intro_talk_clicked'
+  | 'debrief_requested';
 
 export interface AnalyticsEventProperties {
   simulationId?: number | null;

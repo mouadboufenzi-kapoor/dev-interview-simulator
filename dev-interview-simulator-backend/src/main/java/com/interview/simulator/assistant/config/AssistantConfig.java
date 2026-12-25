@@ -23,11 +23,15 @@ import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.OpenAiEmbeddingModel;
 import org.springframework.ai.openai.OpenAiEmbeddingOptions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.openai.api.OpenAiApi;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.http.client.reactive.JdkClientHttpConnector;
 import org.springframework.retry.support.RetryTemplate;
@@ -56,6 +60,7 @@ import java.util.concurrent.Semaphore;
         AssistantEmbeddingProperties.class})
 public class AssistantConfig {
 
+    private static final Logger log = LoggerFactory.getLogger(AssistantConfig.class);
     private static final String GROQ_BASE_URL = "https://api.groq.com/openai";
     private static final String GROQ_CHAT_PATH = "/v1/chat/completions";
     private static final String GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
@@ -117,8 +122,15 @@ public class AssistantConfig {
     }
 
     @Bean
+    public ProviderSemaphores assistantProviderSemaphores(AssistantChatProperties properties) {
+        return new ProviderSemaphores(semaphores(properties.getConcurrency()));
+    }
+
+    @Bean
+    @Primary
     public AssistantChatGateway assistantChatGateway(
             AssistantChatProperties properties,
+            ProviderSemaphores providerSemaphores,
             @Value("${app.generation.gemini.api-key:}") String geminiApiKey,
             @Value("${spring.ai.ollama.base-url:http://localhost:11434}") String ollamaBaseUrl,
             @Value("${assistant.ollama.tunnel-secret:}") String tunnelSecret,
@@ -130,10 +142,44 @@ public class AssistantConfig {
             RestClient.Builder restClientBuilder) {
         List<String> groqApiKeys = groqApiKeys(properties.getGroq().getApiKeys());
         List<ChatChainStepSpec> specs = ChatChainParser.parse(properties.getChain(), groqApiKeys, geminiApiKey);
-        Map<ChatProvider, Semaphore> semaphores = semaphores(properties.getConcurrency());
         List<ChatStep> steps = buildSteps(specs, properties.getTimeouts(), groqApiKeys, geminiApiKey,
-                ollamaBaseUrl, tunnelSecret, restClientBuilder, temperature, maxTokens, numCtx, keepAlive, ollamaModel);
-        return new AssistantChatGateway(steps, semaphores, streamTimeouts(properties.getTimeouts()),
+                ollamaBaseUrl, tunnelSecret, restClientBuilder, temperature, maxTokens, numCtx, keepAlive,
+                ollamaModel, null, null, false);
+        return new AssistantChatGateway(steps, providerSemaphores.byProvider(),
+                streamTimeouts(properties.getTimeouts()),
+                properties.getSemaphoreWait(), properties.getDefaultCooldown(), Clock.systemUTC());
+    }
+
+    @Bean
+    @Qualifier("assistantDebriefChatGateway")
+    public AssistantChatGateway assistantDebriefChatGateway(
+            AssistantChatProperties properties,
+            ProviderSemaphores providerSemaphores,
+            @Value("${assistant.debrief.chain:groq:openai/gpt-oss-120b}") String debriefChain,
+            @Value("${app.generation.gemini.api-key:}") String geminiApiKey,
+            @Value("${spring.ai.ollama.base-url:http://localhost:11434}") String ollamaBaseUrl,
+            @Value("${assistant.ollama.tunnel-secret:}") String tunnelSecret,
+            @Value("${spring.ai.ollama.chat.options.model:qwen3:4b-instruct}") String ollamaModel,
+            @Value("${spring.ai.ollama.chat.options.temperature:0.3}") double temperature,
+            @Value("${spring.ai.ollama.chat.options.num-predict:300}") int maxTokens,
+            @Value("${spring.ai.ollama.chat.options.num-ctx:4096}") int numCtx,
+            @Value("${spring.ai.ollama.chat.options.keep-alive:30m}") String keepAlive,
+            @Value("${assistant.debrief.max-tokens:1200}") int debriefMaxCompletionTokens,
+            @Value("${assistant.debrief.reasoning-effort:low}") String debriefReasoningEffort,
+            RestClient.Builder restClientBuilder) {
+        List<String> groqApiKeys = groqApiKeys(properties.getGroq().getApiKeys());
+        List<ChatChainStepSpec> specs;
+        try {
+            specs = ChatChainParser.parse(debriefChain, groqApiKeys, geminiApiKey);
+        } catch (IllegalStateException exception) {
+            log.warn("Débrief assistant indisponible : {}", exception.getMessage());
+            specs = List.of();
+        }
+        List<ChatStep> steps = buildSteps(specs, properties.getTimeouts(), groqApiKeys, geminiApiKey,
+                ollamaBaseUrl, tunnelSecret, restClientBuilder, temperature, maxTokens, numCtx, keepAlive,
+                ollamaModel, debriefMaxCompletionTokens, debriefReasoningEffort, true);
+        return new AssistantChatGateway(steps, providerSemaphores.byProvider(),
+                streamTimeouts(properties.getTimeouts()),
                 properties.getSemaphoreWait(), properties.getDefaultCooldown(), Clock.systemUTC());
     }
 
@@ -170,7 +216,10 @@ public class AssistantConfig {
             int maxTokens,
             int numCtx,
             String keepAlive,
-            String ollamaModel) {
+            String ollamaModel,
+            Integer maxCompletionTokens,
+            String reasoningEffort,
+            boolean failOnTruncation) {
         List<ChatStep> steps = new ArrayList<>();
         OllamaApi ollamaApi = null;
         List<OpenAiApi> groqApis = new ArrayList<>();
@@ -185,7 +234,8 @@ public class AssistantConfig {
                 }
                 ChatModel model = ollamaChatModel(
                         ollamaApi, ollamaModel, temperature, maxTokens, numCtx, keepAlive);
-                steps.add(new ChatClientStep(spec.provider(), spec.label(), ChatClient.builder(model).build()));
+                steps.add(new ChatClientStep(spec.provider(), spec.label(), spec.label(),
+                        ChatClient.builder(model).build(), failOnTruncation));
             } else if (spec.provider() == ChatProvider.GROQ) {
                 for (int index = 0; index < groqApiKeys.size(); index++) {
                     if (groqApis.get(index) == null) {
@@ -193,12 +243,13 @@ public class AssistantConfig {
                                 GROQ_BASE_URL, GROQ_CHAT_PATH, groqApiKeys.get(index), timeouts.getGroq()));
                     }
                     ChatModel model = openAiChatModel(
-                            groqApis.get(index), spec.model(), temperature, maxTokens);
+                            groqApis.get(index), spec.model(), temperature, maxTokens,
+                            maxCompletionTokens, reasoningEffort);
                     String label = groqApiKeys.size() == 1
                             ? spec.label()
                             : spec.label() + "#" + (index + 1);
-                    steps.add(new ChatClientStep(
-                            spec.provider(), label, spec.label(), ChatClient.builder(model).build()));
+                    steps.add(new ChatClientStep(spec.provider(), label, spec.label(),
+                            ChatClient.builder(model).build(), failOnTruncation));
                 }
             } else {
                 if (geminiApi == null) {
@@ -206,7 +257,8 @@ public class AssistantConfig {
                             timeouts.getGemini());
                 }
                 ChatModel model = openAiChatModel(geminiApi, spec.model(), temperature, maxTokens);
-                steps.add(new ChatClientStep(spec.provider(), spec.label(), ChatClient.builder(model).build()));
+                steps.add(new ChatClientStep(spec.provider(), spec.label(), spec.label(),
+                        ChatClient.builder(model).build(), failOnTruncation));
             }
         }
         return steps;
@@ -305,14 +357,30 @@ public class AssistantConfig {
 
     private OpenAiChatModel openAiChatModel(
             OpenAiApi api, String model, double temperature, int maxTokens) {
-        OpenAiChatOptions options = OpenAiChatOptions.builder()
+        return openAiChatModel(api, model, temperature, maxTokens, null, null);
+    }
+
+    private OpenAiChatModel openAiChatModel(
+            OpenAiApi api,
+            String model,
+            double temperature,
+            int maxTokens,
+            Integer maxCompletionTokens,
+            String reasoningEffort) {
+        OpenAiChatOptions.Builder options = OpenAiChatOptions.builder()
                 .model(model)
-                .temperature(temperature)
-                .maxTokens(maxTokens)
-                .build();
+                .temperature(temperature);
+        if (maxCompletionTokens != null) {
+            options.maxCompletionTokens(maxCompletionTokens);
+        } else {
+            options.maxTokens(maxTokens);
+        }
+        if (reasoningEffort != null && !reasoningEffort.isBlank()) {
+            options.reasoningEffort(reasoningEffort);
+        }
         return OpenAiChatModel.builder()
                 .openAiApi(api)
-                .defaultOptions(options)
+                .defaultOptions(options.build())
                 .retryTemplate(noRetry())
                 .build();
     }
@@ -330,5 +398,8 @@ public class AssistantConfig {
 
     private RetryTemplate noRetry() {
         return RetryTemplate.builder().maxAttempts(1).build();
+    }
+
+    public record ProviderSemaphores(Map<ChatProvider, Semaphore> byProvider) {
     }
 }

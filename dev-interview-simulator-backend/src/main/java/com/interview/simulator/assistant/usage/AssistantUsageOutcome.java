@@ -9,5 +9,10 @@ public enum AssistantUsageOutcome {
     BUSY,
     UNAVAILABLE,
     INVALID,
-    CANCELLED
+    CANCELLED,
+    DEBRIEF_ANSWERED,
+    DEBRIEF_FALLBACK,
+    DEBRIEF_CACHED,
+    DEBRIEF_TOO_FEW,
+    DEBRIEF_CANCELLED
 }

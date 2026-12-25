@@ -531,6 +531,26 @@
   }
 }
 
+@keyframes labobo-debrief-vibrate {
+  0%, 14%, 100% { translate: 0 0; }
+  2% { translate: -4px 0; }
+  4% { translate: 4px 0; }
+  6% { translate: -3px 0; }
+  8% { translate: 3px 0; }
+  10% { translate: -2px 0; }
+  12% { translate: 2px 0; }
+}
+
+.assistant-bubble.labobo-debrief-vibrate {
+  animation: labobo-debrief-vibrate 4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-bubble.labobo-debrief-vibrate {
+    animation: none;
+  }
+}
+
 .labobo-launcher {
   filter: drop-shadow(3px 3px 0 var(--color-accent));
 }

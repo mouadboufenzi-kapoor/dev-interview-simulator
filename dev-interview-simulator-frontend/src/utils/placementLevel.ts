@@ -3,6 +3,22 @@ import { LEVEL_LABELS, type EstimatedLevel } from './levelEstimation';
 
 export const ADVANCED_TO_CONFIRM_LABEL = 'Avancé à confirmer';
 
+export type PlacementLevel =
+  | 'BEGINNER'
+  | 'JUNIOR'
+  | 'JUNIOR_INTERMEDIATE'
+  | 'INTERMEDIATE'
+  | 'SENIOR'
+  | 'ADVANCED_TO_CONFIRM';
+
+const PLACEMENT_LEVEL_CODES: readonly PlacementLevel[] = [
+  'BEGINNER',
+  'JUNIOR',
+  'JUNIOR_INTERMEDIATE',
+  'INTERMEDIATE',
+  'SENIOR',
+];
+
 const BEGINNER_INDEX = 0;
 const JUNIOR_INDEX = 1;
 const JUNIOR_INTERMEDIATE_INDEX = 2;
@@ -110,4 +126,15 @@ export const placementTargetLabel = (level: EstimatedLevel | null): string => {
   const difficulty = placementNextDifficulty(level);
   if (difficulty === 'ADVANCED') return 'Avancé';
   return difficulty === 'INTERMEDIATE' ? 'Intermédiaire' : 'Junior';
+};
+
+export const placementLevelCode = (level: EstimatedLevel | null): PlacementLevel | null => {
+  if (!level) return null;
+  if (level.advancedToConfirm) return 'ADVANCED_TO_CONFIRM';
+  return PLACEMENT_LEVEL_CODES[level.index] ?? null;
+};
+
+export const placementNextLevelCode = (level: EstimatedLevel | null): DifficultyLevel | null => {
+  if (!level) return null;
+  return placementNextDifficulty(level);
 };
