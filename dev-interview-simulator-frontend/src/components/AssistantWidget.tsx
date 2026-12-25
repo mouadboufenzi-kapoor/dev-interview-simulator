@@ -40,7 +40,7 @@ const PANEL_LEAVE_FALLBACK_MS = 260;
 const MAX_MESSAGE_LENGTH = 300;
 const LENGTH_WARNING_THRESHOLD = 240;
 
-const THINKING_WORD_INTERVAL_MS = 900;
+const THINKING_SLOW_DELAY_MS = 6000;
 const GUEST_SLEEP_MESSAGE =
   'Labobo se repose jusqu’à demain : il a donné tous ses verdicts et réponses du jour. Crée ton compte gratuit pour continuer à recevoir ses avis.';
 const USER_SLEEP_MESSAGE =
@@ -168,11 +168,10 @@ export const AssistantWidget = () => {
   useEffect(() => {
     if (!thinking) return;
     setThinkingWordIndex(0);
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const timer = window.setInterval(() => {
-      setThinkingWordIndex((index) => (index + 1) % ASSISTANT_THINKING_WORDS.length);
-    }, THINKING_WORD_INTERVAL_MS);
-    return () => window.clearInterval(timer);
+    const timer = window.setTimeout(() => {
+      setThinkingWordIndex(ASSISTANT_THINKING_WORDS.length - 1);
+    }, THINKING_SLOW_DELAY_MS);
+    return () => window.clearTimeout(timer);
   }, [thinking]);
 
   useEffect(() => {
@@ -607,13 +606,18 @@ export const AssistantWidget = () => {
                   <div
                     role="status"
                     aria-label="Labobo réfléchit"
-                    className="flex max-w-[90%] items-center self-start rounded-2xl rounded-bl-md border border-border/30 bg-selected p-2.5 md:p-3"
+                    className="flex max-w-[90%] items-center gap-2 self-start rounded-2xl rounded-bl-md border border-border/30 bg-selected p-2.5 md:p-3"
                   >
                     <span
                       aria-hidden="true"
                       className="labobo-thinking-text text-[13px] font-semibold md:text-[14px]"
                     >
                       {ASSISTANT_THINKING_WORDS[thinkingWordIndex]}
+                    </span>
+                    <span className="labobo-typing-dots flex gap-1 text-muted" aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
                     </span>
                   </div>
                 )}

@@ -88,9 +88,8 @@ export const ASSISTANT_WELCOME =
   "Salut, moi c'est Labobo 👋 Je t'aide à découvrir InterviewLab et à préparer tes entretiens techniques. Profils, niveaux, test de niveau : demande-moi ce que tu veux !";
 
 export const ASSISTANT_THINKING_WORDS: readonly string[] = [
-  'Labobo réfléchit…',
-  'Labobo compare…',
-  'Labobo rédige…',
+  'Labobo réfléchit',
+  'Encore un instant',
 ];
 
 export const ASSISTANT_REPLIES: readonly AssistantReply[] = [
