@@ -5,6 +5,7 @@ import {
   ASSISTANT_REPLIES,
   ASSISTANT_THINKING_WORDS,
   ASSISTANT_WELCOME,
+  ASSISTANT_WELCOME_BACK,
   type AssistantReply,
 } from '../content/landing';
 import { useAssistantChat, type AssistantMessage } from '../hooks/useAssistantChat';
@@ -22,6 +23,7 @@ import {
   LABOBO_SIGNUP_EVENT,
   LABOBO_START_SIMULATION_EVENT,
   getLaboboDebriefSignal,
+  hasAnyLaboboDebrief,
   hasLaboboDebriefed,
   markLaboboDebriefed,
   unmarkLaboboDebriefed,
@@ -104,6 +106,7 @@ export const AssistantWidget = () => {
   const asleep = quota !== null && !quota.debriefAvailable && !quota.chatAvailable;
   const bubbleRef = useRef<HTMLButtonElement | null>(null);
   const wasOpenRef = useRef(false);
+  const dropStaleDebriefRef = useRef<() => void>(() => {});
   const gaze = useLaboboGaze(bubbleRef, !open);
 
   useEffect(() => {
@@ -112,6 +115,7 @@ export const AssistantWidget = () => {
       closingTimerRef.current = null;
       setClosing(false);
       setNextStepStarting(false);
+      dropStaleDebriefRef.current();
       setOpen(true);
     };
     window.addEventListener(LABOBO_OPEN_EVENT, openFromOutside);
@@ -266,6 +270,7 @@ export const AssistantWidget = () => {
   const openPanel = () => {
     finishClosing();
     setNextStepStarting(false);
+    dropStaleDebrief();
     setOpen(true);
   };
 
@@ -362,6 +367,21 @@ export const AssistantWidget = () => {
     setDismissedFallbackId(null);
     reset();
   };
+
+  const dropStaleDebrief = () => {
+    if (pending || debriefInFlightRef.current !== null) return;
+    const stale = messages.some(
+      (message) =>
+        message.kind === 'debrief' &&
+        (debriefSignal === null ||
+          (message.simulationId !== undefined && message.simulationId !== debriefSignal.simulationId))
+    );
+    if (stale) startFreshConversation();
+  };
+
+  useEffect(() => {
+    dropStaleDebriefRef.current = dropStaleDebrief;
+  });
 
   const handleDebriefRequest = () => {
     const signal = debriefSignal;
@@ -615,7 +635,11 @@ export const AssistantWidget = () => {
             aria-live="polite"
             aria-busy={streaming}
           >
-            {showWelcome && <p className={ASSISTANT_BUBBLE_CLASS}>{ASSISTANT_WELCOME}</p>}
+            {showWelcome && (
+              <p className={ASSISTANT_BUBBLE_CLASS}>
+                {hasAnyLaboboDebrief() ? ASSISTANT_WELCOME_BACK : ASSISTANT_WELCOME}
+              </p>
+            )}
             {asleep && (
               <div className="flex flex-col items-start gap-1.5">
                 <p className={ASSISTANT_BUBBLE_CLASS}>
