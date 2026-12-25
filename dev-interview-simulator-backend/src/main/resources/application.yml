@@ -163,12 +163,16 @@ assistant:
         - "${GROQ_API_KEY_3:}"
         - "${GROQ_API_KEY_4:}"
         - "${GROQ_API_KEY_5:}"
+        - "${GROQ_API_KEY_6:}"
+        - "${GROQ_API_KEY_7:}"
+        - "${GROQ_API_KEY_8:}"
+        - "${GROQ_API_KEY_9:}"
         - "${GROQ_API_KEY:}"
     semaphore-wait: ${ASSISTANT_CHAT_SEMAPHORE_WAIT:PT20S}
     default-cooldown: ${ASSISTANT_CHAT_DEFAULT_COOLDOWN:PT60S}
     stream-timeout: ${ASSISTANT_CHAT_STREAM_TIMEOUT:PT3M}
     concurrency:
-      groq: ${ASSISTANT_CHAT_GROQ_CONCURRENCY:4}
+      groq: ${ASSISTANT_CHAT_GROQ_CONCURRENCY:8}
       gemini: ${ASSISTANT_CHAT_GEMINI_CONCURRENCY:4}
       ollama: ${ASSISTANT_CHAT_OLLAMA_CONCURRENCY:1}
     timeouts:
