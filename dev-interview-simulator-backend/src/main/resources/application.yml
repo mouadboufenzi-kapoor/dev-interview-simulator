@@ -183,6 +183,27 @@ assistant:
     chain: ${ASSISTANT_DEBRIEF_CHAIN:groq:openai/gpt-oss-120b}
     max-tokens: ${ASSISTANT_DEBRIEF_MAX_TOKENS:900}
     reasoning-effort: ${ASSISTANT_DEBRIEF_REASONING_EFFORT:low}
+    temperature: ${ASSISTANT_DEBRIEF_TEMPERATURE:0.8}
+  quota:
+    hash-secret: ${ASSISTANT_QUOTA_HASH_SECRET:dev-only-change-me}
+    debrief:
+      guest-limit: ${ASSISTANT_QUOTA_DEBRIEF_GUEST_LIMIT:3}
+      guest-window: ${ASSISTANT_QUOTA_DEBRIEF_GUEST_WINDOW:P30D}
+      ip-limit: ${ASSISTANT_QUOTA_DEBRIEF_IP_LIMIT:10}
+      ip-window: ${ASSISTANT_QUOTA_DEBRIEF_IP_WINDOW:PT24H}
+      ip-only-limit: ${ASSISTANT_QUOTA_DEBRIEF_IP_ONLY_LIMIT:3}
+      ip-only-window: ${ASSISTANT_QUOTA_DEBRIEF_IP_ONLY_WINDOW:PT24H}
+      user-limit: ${ASSISTANT_QUOTA_DEBRIEF_USER_LIMIT:20}
+      user-window: ${ASSISTANT_QUOTA_DEBRIEF_USER_WINDOW:PT24H}
+    chat:
+      guest-limit: ${ASSISTANT_QUOTA_CHAT_GUEST_LIMIT:10}
+      guest-window: ${ASSISTANT_QUOTA_CHAT_GUEST_WINDOW:PT24H}
+      ip-limit: ${ASSISTANT_QUOTA_CHAT_IP_LIMIT:30}
+      ip-window: ${ASSISTANT_QUOTA_CHAT_IP_WINDOW:PT24H}
+      ip-only-limit: ${ASSISTANT_QUOTA_CHAT_IP_ONLY_LIMIT:10}
+      ip-only-window: ${ASSISTANT_QUOTA_CHAT_IP_ONLY_WINDOW:PT24H}
+      user-limit: ${ASSISTANT_QUOTA_CHAT_USER_LIMIT:40}
+      user-window: ${ASSISTANT_QUOTA_CHAT_USER_WINDOW:PT24H}
   embedding:
     provider: ${ASSISTANT_EMBEDDING_PROVIDER:ollama}
     gemini-model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-001}

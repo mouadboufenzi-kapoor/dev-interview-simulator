@@ -56,7 +56,10 @@ public class AnalyticsEventService {
             "assistant_message_sent",
             "assistant_quick_reply_clicked",
             "assistant_intro_talk_clicked",
-            "debrief_requested"
+            "debrief_requested",
+            "debrief_guest_limit_reached",
+            "debrief_signup_clicked",
+            "chat_guest_limit_reached"
     );
 
     private static final Set<String> ALLOWED_DEVICE_TYPES = Set.of("mobile", "tablet", "desktop");

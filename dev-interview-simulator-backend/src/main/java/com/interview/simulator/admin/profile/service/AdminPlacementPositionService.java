@@ -65,16 +65,6 @@ public class AdminPlacementPositionService {
     public PlacementPositionsResponse replace(Long profileId, PlacementPositionsRequest request) {
         Profile profile = findProfile(profileId);
         List<PreparedPosition> prepared = validate(profile, request.positions());
-        List<ProfilePlacementPosition> current = placementPositionRepository
-                .findByIdProfileIdOrderByIdDisplayOrderAsc(profileId);
-        if (DEVELOPER_CODE.equals(profile.getCode())) {
-            if (!sameContent(current, prepared)) {
-                throw new ApiException(
-                        HttpStatus.CONFLICT,
-                        "Les positions du profil Développeur ne sont pas modifiables.");
-            }
-            return toResponse(profile, current);
-        }
         placementPositionRepository.deleteByIdProfileId(profileId);
         placementPositionRepository.flush();
         List<ProfilePlacementPosition> saved = new ArrayList<>();
@@ -254,30 +244,6 @@ public class AdminPlacementPositionService {
             }
         }
         return missing;
-    }
-
-    private boolean sameContent(
-            List<ProfilePlacementPosition> current, List<PreparedPosition> prepared) {
-        if (current.size() != prepared.size()) {
-            return false;
-        }
-        for (int index = 0; index < current.size(); index++) {
-            ProfilePlacementPosition existing = current.get(index);
-            PreparedPosition candidate = prepared.get(index);
-            if (existing.getId().getDisplayOrder() != index + 1) {
-                return false;
-            }
-            if (existing.getDifficulty() != candidate.difficulty()) {
-                return false;
-            }
-            if (existing.getChallengeType() != candidate.challengeType()) {
-                return false;
-            }
-            if (!splitCategories(existing.getCategories()).equals(candidate.categories())) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private long countOf(

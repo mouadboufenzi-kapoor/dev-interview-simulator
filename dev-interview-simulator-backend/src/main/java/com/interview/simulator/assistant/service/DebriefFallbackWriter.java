@@ -1,5 +1,7 @@
 package com.interview.simulator.assistant.service;
 
+import com.interview.simulator.assistant.service.DebriefSignals.Observation;
+import com.interview.simulator.assistant.service.DebriefSignals.SignalType;
 import com.interview.simulator.simulation.dto.SimulationResultDTO;
 import org.springframework.stereotype.Component;
 
@@ -13,20 +15,55 @@ public class DebriefFallbackWriter {
             " Relance une simulation complète pour consolider tes acquis.";
     private static final String READY_RECOMMENDATION =
             " Enchaîne 2 ou 3 simulations pour confirmer que tu es prêt.";
-    private static final int FRAGILE_MAX_SCORE = 50;
-    private static final int ENCOURAGING_MAX_SCORE = 65;
-    private static final int SOLID_MAX_SCORE = 80;
+    private static final int NOT_YET_MIN_SCORE = 50;
+    private static final int HIRE_WITH_RESERVE_MIN_SCORE = 65;
+    private static final int HIRE_MIN_SCORE = 80;
     private static final int PERFECT_SCORE = 100;
     private static final int EXPLANATION_MIN_SCORE = 50;
     private static final String JUNIOR_LEVEL = "Junior";
     private static final String BEGINNER_LEVEL = "Débutant";
-    private static final String DEFAULT_LEVEL = "profil visé";
+    private static final String JUNIOR_INTERMEDIATE_LEVEL = "Junior – Intermédiaire";
+    private static final String INTERMEDIATE_LEVEL = "Intermédiaire";
+    private static final String SENIOR_LEVEL = "Senior";
+    private static final String ADVANCED_CONFIRM_LEVEL = "Avancé à confirmer";
+    private static final String ADVANCED_DIFFICULTY = "Avancé";
+    private static final int UNKNOWN_LEVEL_RANK = -1;
+    private static final int BEGINNER_RANK = 0;
+    private static final int JUNIOR_RANK = 1;
+    private static final int JUNIOR_INTERMEDIATE_RANK = 2;
+    private static final int INTERMEDIATE_RANK = 3;
+    private static final int SENIOR_RANK = 4;
+    private static final int ADVANCED_CONFIRM_RANK = 5;
+    private static final String HIRE_SENTENCE = "Si j'étais le recruteur en face, je te prendrais.";
+    private static final String HIRE_WITH_RESERVE_SENTENCE =
+            "Si j'étais le recruteur en face, je te prendrais, avec une réserve.";
+    private static final String NOT_YET_SENTENCE =
+            "Si j'étais le recruteur en face, je ne te prendrais pas encore.";
+    private static final String NO_HIRE_SENTENCE =
+            "Si j'étais le recruteur en face, je ne te prendrais pas.";
 
     private enum Verdict {
         FRAGILE,
         ENCOURAGING,
         SOLID,
         READY
+    }
+
+    public enum HireVerdict {
+        HIRE("je le prendrais"),
+        HIRE_WITH_RESERVE("je le prendrais, avec une réserve"),
+        NOT_YET("je ne le prendrais pas encore"),
+        NO_HIRE("je ne le prendrais pas");
+
+        private final String label;
+
+        HireVerdict(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
     }
 
     public record CompetencyComparison(
@@ -67,43 +104,140 @@ public class DebriefFallbackWriter {
             List<SimulationResultDTO.CompetencyResult> weakSkills,
             Comparison comparison,
             List<DifficultyBreakdown> difficultyBreakdown,
-            ProfileHistory profileHistory) {
+            ProfileHistory profileHistory,
+            List<Observation> observations) {
+    }
+
+    public HireVerdict hireVerdict(DebriefFacts facts) {
+        int score = facts.scorePercent();
+        if (score < NOT_YET_MIN_SCORE) {
+            return HireVerdict.NO_HIRE;
+        }
+        if (score < HIRE_WITH_RESERVE_MIN_SCORE) {
+            return HireVerdict.NOT_YET;
+        }
+        if (score < HIRE_MIN_SCORE) {
+            return HireVerdict.HIRE_WITH_RESERVE;
+        }
+        return levelMeetsSimulation(facts) ? HireVerdict.HIRE : HireVerdict.HIRE_WITH_RESERVE;
     }
 
     public String write(DebriefFacts facts) {
+        HireVerdict hire = hireVerdict(facts);
         Verdict verdict = verdictFor(facts.scorePercent());
         SimulationResultDTO.CompetencyResult weakest = weakest(facts);
-        StringBuilder text = new StringBuilder(verdictSentence(verdict, facts));
-        String link = previousAttemptSentence(facts);
-        text.append(link.isEmpty() ? levelExplanation(facts) : link);
-        text.append(weakPointSentence(facts, weakest));
+        String middle = previousAttemptSentence(facts);
+        if (middle.isEmpty()) {
+            middle = levelExplanation(facts);
+        }
+        StringBuilder text = new StringBuilder(verdictAndScoreSentence(hire, facts, !middle.isEmpty()));
+        text.append(middle);
+        String observation = observationSentence(facts);
+        text.append(observation == null ? weakPointSentence(facts, weakest) : observation);
         text.append(actionSentence(facts, weakest, verdict));
         return text.toString();
     }
 
+    private boolean levelMeetsSimulation(DebriefFacts facts) {
+        String estimated = facts.estimatedLevel();
+        if (estimated == null || estimated.isBlank()) {
+            return true;
+        }
+        return estimatedLevelRank(estimated) >= requiredLevelRank(facts);
+    }
+
+    private int requiredLevelRank(DebriefFacts facts) {
+        if (facts.placement()) {
+            return JUNIOR_INTERMEDIATE_RANK;
+        }
+        String difficulty = facts.difficulty();
+        if (difficulty == null || difficulty.isBlank()) {
+            return BEGINNER_RANK;
+        }
+        if (ADVANCED_DIFFICULTY.equals(difficulty)) {
+            return SENIOR_RANK;
+        }
+        if (INTERMEDIATE_LEVEL.equals(difficulty)) {
+            return INTERMEDIATE_RANK;
+        }
+        return JUNIOR_RANK;
+    }
+
+    private int estimatedLevelRank(String level) {
+        return switch (level) {
+            case BEGINNER_LEVEL -> BEGINNER_RANK;
+            case JUNIOR_LEVEL -> JUNIOR_RANK;
+            case JUNIOR_INTERMEDIATE_LEVEL -> JUNIOR_INTERMEDIATE_RANK;
+            case INTERMEDIATE_LEVEL -> INTERMEDIATE_RANK;
+            case SENIOR_LEVEL -> SENIOR_RANK;
+            case ADVANCED_CONFIRM_LEVEL -> ADVANCED_CONFIRM_RANK;
+            default -> UNKNOWN_LEVEL_RANK;
+        };
+    }
+
+    private String verdictAndScoreSentence(HireVerdict hire, DebriefFacts facts, boolean mergeScore) {
+        String verdict = hireVerdictSentence(hire);
+        if (!mergeScore) {
+            return verdict + " " + scoreSentence(facts);
+        }
+        return verdict.substring(0, verdict.length() - 1) + " : " + scoreSentence(facts);
+    }
+
+    private String scoreSentence(DebriefFacts facts) {
+        return facts.scorePercent() + " % en " + profileLabel(facts)
+                + " (" + facts.correctAnswers() + "/" + facts.totalQuestions() + ").";
+    }
+
+    private String hireVerdictSentence(HireVerdict hire) {
+        return switch (hire) {
+            case HIRE -> HIRE_SENTENCE;
+            case HIRE_WITH_RESERVE -> HIRE_WITH_RESERVE_SENTENCE;
+            case NOT_YET -> NOT_YET_SENTENCE;
+            case NO_HIRE -> NO_HIRE_SENTENCE;
+        };
+    }
+
+    private String observationSentence(DebriefFacts facts) {
+        List<Observation> observations = facts.observations();
+        if (observations == null || observations.isEmpty()) {
+            return null;
+        }
+        return " " + fixedSentence(observations.get(0).type());
+    }
+
+    private String fixedSentence(SignalType type) {
+        return switch (type) {
+            case INATTENTION -> "Tes erreurs viennent surtout de questions plus faciles que celles que tu as réussies : "
+                    + "relis chaque option avant de valider.";
+            case PRECIPITATION -> "Tu réponds trop vite sur les questions que tu rates : "
+                    + "prends le temps de relire chaque option avant de valider.";
+            case CHRONO -> "Tu laisses passer le chrono sur plusieurs questions : "
+                    + "tranche plus vite quand tu hésites.";
+            case REGULARITY_DROP -> "Tu perds en précision sur la fin du test : "
+                    + "garde ton rythme jusqu'à la dernière question.";
+            case REGULARITY_RISE -> "Tu montes en puissance au fil du test : "
+                    + "garde cette concentration dès le début.";
+            case HARD_EASE -> "Tu réussis les questions les plus difficiles avec aisance : "
+                    + "c'est un vrai point fort.";
+            case RELIABILITY -> "Tu ne fais aucune erreur sur les questions Junior : "
+                    + "tes bases sont solides.";
+            case PACE_FAST -> "Tu réponds très vite : vérifie que tu ne bâcles pas.";
+            case PACE_SLOW -> "Tu prends beaucoup de temps par question : "
+                    + "en entretien réel, il faudra trancher plus vite.";
+        };
+    }
+
     private Verdict verdictFor(int score) {
-        if (score < FRAGILE_MAX_SCORE) {
+        if (score < NOT_YET_MIN_SCORE) {
             return Verdict.FRAGILE;
         }
-        if (score < ENCOURAGING_MAX_SCORE) {
+        if (score < HIRE_WITH_RESERVE_MIN_SCORE) {
             return Verdict.ENCOURAGING;
         }
-        if (score < SOLID_MAX_SCORE) {
+        if (score < HIRE_MIN_SCORE) {
             return Verdict.SOLID;
         }
         return Verdict.READY;
-    }
-
-    private String verdictSentence(Verdict verdict, DebriefFacts facts) {
-        String result = facts.scorePercent() + " % en " + profileLabel(facts)
-                + " (" + facts.correctAnswers() + "/" + facts.totalQuestions() + ").";
-        return switch (verdict) {
-            case FRAGILE -> "Devant un recruteur, là, tu passerais pour fragile : " + result;
-            case ENCOURAGING -> "Tu tiens la route sur les bases, mais un recruteur sentirait vite tes limites : "
-                    + result;
-            case SOLID -> "Franchement, c'est solide pour un " + levelLabel(facts) + " : " + result;
-            case READY -> "Là, tu serais crédible en entretien " + levelLabel(facts) + " : " + result;
-        };
     }
 
     private String previousAttemptSentence(DebriefFacts facts) {
@@ -190,16 +324,6 @@ public class DebriefFallbackWriter {
             return " Lance une simulation ciblée sur " + weakest.name() + '.';
         }
         return CONSOLIDATE_RECOMMENDATION;
-    }
-
-    private String levelLabel(DebriefFacts facts) {
-        if (facts.estimatedLevel() != null && !facts.estimatedLevel().isBlank()) {
-            return facts.estimatedLevel();
-        }
-        if (facts.difficulty() != null && !facts.difficulty().isBlank()) {
-            return facts.difficulty();
-        }
-        return DEFAULT_LEVEL;
     }
 
     private SimulationResultDTO.CompetencyResult weakest(DebriefFacts facts) {

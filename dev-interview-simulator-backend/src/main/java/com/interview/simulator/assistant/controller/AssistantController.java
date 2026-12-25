@@ -67,25 +67,33 @@ public class AssistantController {
     @PostMapping("/chat")
     public AssistantChatResponse chat(
             @Valid @RequestBody AssistantChatRequest request,
+            @RequestHeader(value = "X-Guest-Id", required = false) String guestId,
             HttpServletRequest httpRequest) {
         checkClientRate(request, httpRequest);
-        return assistantService.reply(request.message(), request.conversationId());
+        return assistantService.reply(
+                request.message(), request.conversationId(), guestId,
+                clientIpResolver.resolve(httpRequest));
     }
 
     @PostMapping("/chat/stream")
     public SseEmitter chatStream(
             @Valid @RequestBody AssistantChatRequest request,
+            @RequestHeader(value = "X-Guest-Id", required = false) String guestId,
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
         checkClientRate(request, httpRequest);
         return streamResponder.open(
-                assistantService.stream(request.message(), request.conversationId()), httpResponse);
+                assistantService.stream(
+                        request.message(), request.conversationId(), guestId,
+                        clientIpResolver.resolve(httpRequest)),
+                httpResponse);
     }
 
     @PostMapping("/debrief")
     public SseEmitter debrief(
             @Valid @RequestBody AssistantDebriefRequest request,
             @RequestHeader(value = "X-Guest-Access-Token", required = false) String guestAccessToken,
+            @RequestHeader(value = "X-Guest-Id", required = false) String guestId,
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
         String clientAddress = clientIpResolver.resolve(httpRequest);
@@ -94,6 +102,7 @@ public class AssistantController {
                         request.simulationId(),
                         request.conversationId(),
                         guestAccessToken,
+                        guestId,
                         clientAddress,
                         request.estimatedLevel(),
                         request.nextPlacementLevel()),

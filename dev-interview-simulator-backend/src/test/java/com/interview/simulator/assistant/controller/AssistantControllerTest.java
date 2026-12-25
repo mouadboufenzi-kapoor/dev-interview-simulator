@@ -138,7 +138,7 @@ class AssistantControllerTest {
     @Test
     void rejectsTooLongMessage() throws Exception {
         String longMessage = "a".repeat(501);
-        given(assistantService.reply(longMessage, null))
+        given(assistantService.reply(longMessage, null, null, null))
                 .willThrow(new ApiException(HttpStatus.BAD_REQUEST,
                         "Le message dépasse la longueur maximale autorisée."));
 
@@ -171,7 +171,7 @@ class AssistantControllerTest {
         String conversationId = "22222222-2222-2222-2222-222222222222";
         given(clientIpResolver.resolve(any(HttpServletRequest.class))).willReturn("203.0.113.7");
         given(assistantDebriefService.stream(
-                42L, conversationId, "guest-token", "203.0.113.7",
+                42L, conversationId, "guest-token", "guest-1", "203.0.113.7",
                 PlacementLevel.INTERMEDIATE, DifficultyLevel.ADVANCED))
                 .willReturn(Flux.just(
                         new AssistantStreamEvent.Start(conversationId),
@@ -180,6 +180,7 @@ class AssistantControllerTest {
 
         mockMvc.perform(post("/api/assistant/debrief")
                         .header("X-Guest-Access-Token", "guest-token")
+                        .header("X-Guest-Id", "guest-1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
                         .content("{\"simulationId\":42,\"conversationId\":\"" + conversationId
@@ -188,7 +189,7 @@ class AssistantControllerTest {
                 .andExpect(status().isOk());
 
         verify(assistantDebriefService).stream(
-                42L, conversationId, "guest-token", "203.0.113.7",
+                42L, conversationId, "guest-token", "guest-1", "203.0.113.7",
                 PlacementLevel.INTERMEDIATE, DifficultyLevel.ADVANCED);
         verify(streamResponder).open(any(), any(HttpServletResponse.class));
     }
@@ -196,7 +197,7 @@ class AssistantControllerTest {
     @Test
     void debriefReturnsConflictJsonBeforeOpeningStream() throws Exception {
         given(clientIpResolver.resolve(any(HttpServletRequest.class))).willReturn("203.0.113.7");
-        given(assistantDebriefService.stream(42L, null, null, "203.0.113.7", null, null))
+        given(assistantDebriefService.stream(42L, null, null, null, "203.0.113.7", null, null))
                 .willThrow(new ApiException(HttpStatus.CONFLICT,
                         "Le débrief n'est disponible que pour une simulation terminée."));
 
@@ -241,7 +242,7 @@ class AssistantControllerTest {
     void isAccessibleWithoutTokenAndReturnsConversationId() throws Exception {
         String conversationId = "22222222-2222-2222-2222-222222222222";
         given(clientIpResolver.resolve(any(HttpServletRequest.class))).willReturn("203.0.113.7");
-        given(assistantService.reply("Bonjour", null))
+        given(assistantService.reply("Bonjour", null, null, "203.0.113.7"))
                 .willReturn(new AssistantChatResponse("Salut !", conversationId));
 
         mockMvc.perform(post("/api/assistant/chat")
@@ -250,5 +251,26 @@ class AssistantControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reply").value("Salut !"))
                 .andExpect(jsonPath("$.conversationId").value(conversationId));
+    }
+
+    @Test
+    void chatStreamForwardsGuestIdAndClientAddress() throws Exception {
+        String conversationId = "22222222-2222-2222-2222-222222222222";
+        given(clientIpResolver.resolve(any(HttpServletRequest.class))).willReturn("203.0.113.7");
+        given(assistantService.stream("Bonjour", null, "guest-1", "203.0.113.7"))
+                .willReturn(Flux.just(
+                        new AssistantStreamEvent.Start(conversationId),
+                        new AssistantStreamEvent.Done("Salut !", conversationId)));
+        given(streamResponder.open(any(), any(HttpServletResponse.class))).willReturn(new SseEmitter());
+
+        mockMvc.perform(post("/api/assistant/chat/stream")
+                        .header("X-Guest-Id", "guest-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"Bonjour\"}"))
+                .andExpect(status().isOk());
+
+        verify(assistantService).stream("Bonjour", null, "guest-1", "203.0.113.7");
+        verify(streamResponder).open(any(), any(HttpServletResponse.class));
     }
 }

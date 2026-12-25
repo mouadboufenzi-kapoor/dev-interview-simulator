@@ -506,6 +506,34 @@
   animation: popup-rise-in 200ms ease-out both;
 }
 
+@keyframes labobo-thinking-shine {
+  from { background-position: 200% center; }
+  to { background-position: -200% center; }
+}
+
+.labobo-thinking-text {
+  background-image: linear-gradient(
+    90deg,
+    var(--color-muted) 0%,
+    var(--color-muted) 40%,
+    var(--color-accent) 50%,
+    var(--color-muted) 60%,
+    var(--color-muted) 100%
+  );
+  background-size: 200% auto;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: labobo-thinking-shine 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .labobo-thinking-text {
+    background-image: none;
+    color: var(--color-muted);
+  }
+}
+
 /* Bulle collée au bord droit (mobile) : elle dépasse de temps en temps pour
    signaler sa présence. Neutralisée par prefers-reduced-motion plus bas. */
 @keyframes assistant-nudge {
@@ -545,8 +573,51 @@
   animation: labobo-debrief-vibrate 4s ease-in-out infinite;
 }
 
+.labobo-verdict-bubble {
+  rotate: -1.5deg;
+  animation:
+    labobo-bubble-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    labobo-bubble-float 3.2s ease-in-out 420ms infinite;
+}
+
+@keyframes labobo-bubble-pop {
+  from { opacity: 0; scale: 0.6; translate: 0 12px; }
+  to { opacity: 1; scale: 1; translate: 0 0; }
+}
+
+@keyframes labobo-bubble-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -4px; }
+}
+
+.labobo-attention-halo {
+  position: absolute;
+  inset: 4px;
+  border-radius: 9999px;
+  border: 3px solid var(--color-accent);
+  pointer-events: none;
+  animation: labobo-halo 1.8s ease-out infinite;
+}
+
+@keyframes labobo-halo {
+  0% { opacity: 0.75; scale: 0.9; }
+  100% { opacity: 0; scale: 1.35; }
+}
+
+.labobo-notif-badge {
+  animation: labobo-badge-pop 360ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes labobo-badge-pop {
+  from { scale: 0; }
+  to { scale: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .assistant-bubble.labobo-debrief-vibrate {
+  .assistant-bubble.labobo-debrief-vibrate,
+  .labobo-verdict-bubble,
+  .labobo-attention-halo,
+  .labobo-notif-badge {
     animation: none;
   }
 }
@@ -812,5 +883,62 @@
     box-shadow: 5px 5px 0 #0a2342;
     /* Ordinateur : le bloc orange tient sur une seule ligne. */
     white-space: nowrap;
+  }
+}
+
+@keyframes app-splash-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes app-splash-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes app-splash-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.03); }
+}
+
+@keyframes app-splash-word-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.app-splash.app-splash-enter {
+  animation: app-splash-in 220ms ease-out both;
+}
+
+.app-splash.app-splash-leaving {
+  animation: app-splash-out 350ms ease-in both;
+  pointer-events: none;
+}
+
+.app-splash-ring {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    var(--color-brand) 150deg,
+    var(--color-accent) 300deg,
+    transparent 360deg
+  );
+  animation: app-splash-spin 1800ms linear infinite;
+}
+
+.app-splash-word {
+  animation:
+    app-splash-word-in 260ms ease-out both,
+    labobo-thinking-shine 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-splash.app-splash-enter,
+  .app-splash.app-splash-leaving,
+  .app-splash-word {
+    animation: none;
+  }
+  .app-splash-ring {
+    animation: none;
+    background: conic-gradient(var(--color-brand) 0deg 180deg, var(--color-accent) 180deg 360deg);
   }
 }

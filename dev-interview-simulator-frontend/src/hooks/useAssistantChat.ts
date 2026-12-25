@@ -10,12 +10,14 @@ import type { PlacementLevel } from '../utils/placementLevel';
 
 export type AssistantMessageFrom = 'user' | 'assistant';
 export type AssistantMessageKind = 'error' | 'fallback' | 'debrief';
+export type AssistantMessageAction = 'SIGNUP';
 
 export interface AssistantMessage {
   id: string;
   from: AssistantMessageFrom;
   text: string;
   kind?: AssistantMessageKind;
+  action?: AssistantMessageAction;
 }
 
 interface RevealAdvance {
@@ -90,7 +92,8 @@ const isStoredMessage = (value: unknown): value is AssistantMessage => {
     (candidate.kind === undefined ||
       candidate.kind === 'error' ||
       candidate.kind === 'fallback' ||
-      candidate.kind === 'debrief')
+      candidate.kind === 'debrief') &&
+    (candidate.action === undefined || candidate.action === 'SIGNUP')
   );
 };
 
@@ -300,9 +303,17 @@ export const useAssistantChat = (): AssistantChat => {
         stopFrames();
         stopped = true;
         if (isCurrent()) {
+          const action: AssistantMessageAction | undefined =
+            response.action === 'SIGNUP' ? 'SIGNUP' : undefined;
           updateMessages((current) => [
             ...removeBubble(current),
-            { id: streamingId, from: 'assistant', text: response.reply, ...(kind ? { kind } : {}) },
+            {
+              id: streamingId,
+              from: 'assistant',
+              text: response.reply,
+              ...(kind ? { kind } : {}),
+              ...(action ? { action } : {}),
+            },
           ]);
         }
         resolveReveal();
@@ -367,6 +378,9 @@ export const useAssistantChat = (): AssistantChat => {
             },
             onDone: (response) => {
               if (!isCurrent()) return;
+              if (response.action === 'SIGNUP') {
+                trackEvent(kind === 'debrief' ? 'debrief_guest_limit_reached' : 'chat_guest_limit_reached');
+              }
               if (received.length === 0) {
                 received = response.reply;
               } else if (response.reply !== received) {
@@ -468,13 +482,12 @@ export const useAssistantChat = (): AssistantChat => {
       pendingRef.current = true;
       setPending(true);
       const generation = generationRef.current;
-      const sentConversationId = conversationId;
       try {
         await runStream(
           (handlers, signal) =>
             streamSimulationDebrief(
               simulationId,
-              sentConversationId ?? undefined,
+              undefined,
               guestAccessToken ?? undefined,
               estimatedLevel,
               nextPlacementLevel,
@@ -503,7 +516,7 @@ export const useAssistantChat = (): AssistantChat => {
         }
       }
     },
-    [appendMessage, conversationId, generationRef, pendingRef, runStream]
+    [appendMessage, generationRef, pendingRef, runStream]
   );
 
   const answerLocally = useCallback(

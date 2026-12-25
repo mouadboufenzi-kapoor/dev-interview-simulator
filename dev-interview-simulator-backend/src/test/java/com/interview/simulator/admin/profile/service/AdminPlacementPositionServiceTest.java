@@ -83,8 +83,6 @@ class AdminPlacementPositionServiceTest {
     void replaceDeletesThenRenumbersEveryPosition() {
         Profile profile = profile(5L, "TEST", Set.of("Java", "Spring Boot"), Set.of());
         when(profileRepository.findById(5L)).thenReturn(Optional.of(profile));
-        when(placementPositionRepository.findByIdProfileIdOrderByIdDisplayOrderAsc(5L))
-                .thenReturn(List.of());
 
         PlacementPositionsResponse response = service().replace(5L,
                 request(List.of(
@@ -208,44 +206,23 @@ class AdminPlacementPositionServiceTest {
     }
 
     @Test
-    void developerIdenticalPositionsAreAcceptedWithoutWriting() {
-        Profile developer = profile(1L, "DEVELOPER", Set.of("Java"), Set.of());
-        when(profileRepository.findById(1L)).thenReturn(Optional.of(developer));
-        when(placementPositionRepository.findByIdProfileIdOrderByIdDisplayOrderAsc(1L))
-                .thenReturn(List.of(position(1L, 1, DifficultyLevel.JUNIOR,
-                        ChallengeType.SITUATIONAL_QCM, "Java")));
-
-        PlacementPositionsResponse response = service().replace(1L,
-                request(List.of(positionRequest(DifficultyLevel.JUNIOR,
-                        ChallengeType.SITUATIONAL_QCM, "Java"))));
-
-        assertEquals(1, response.positionCount());
-        verify(placementPositionRepository, never()).deleteByIdProfileId(anyLong());
-        verify(placementPositionRepository, never()).saveAll(any());
-    }
-
-    @Test
-    void developerChangedPositionsAreRefused() {
+    void developerPositionsCanBeReplaced() {
         Profile developer = profile(1L, "DEVELOPER", Set.of("Java", "Spring Boot"), Set.of());
         when(profileRepository.findById(1L)).thenReturn(Optional.of(developer));
-        when(placementPositionRepository.findByIdProfileIdOrderByIdDisplayOrderAsc(1L))
-                .thenReturn(List.of(position(1L, 1, DifficultyLevel.JUNIOR,
-                        ChallengeType.SITUATIONAL_QCM, "Java")));
 
-        ApiException exception = assertThrows(ApiException.class, () -> service().replace(1L,
-                request(List.of(positionRequest(DifficultyLevel.JUNIOR,
-                        ChallengeType.SITUATIONAL_QCM, "Spring Boot")))));
+        PlacementPositionsResponse response = service().replace(1L,
+                request(List.of(positionRequest(DifficultyLevel.ADVANCED,
+                        ChallengeType.SITUATIONAL_QCM, "Spring Boot"))));
 
-        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
-        verify(placementPositionRepository, never()).deleteByIdProfileId(anyLong());
+        assertEquals(1, response.positionCount());
+        verify(placementPositionRepository).deleteByIdProfileId(1L);
+        verify(placementPositionRepository).saveAll(any());
     }
 
     @Test
     void writeFailureIsPropagatedAfterTheDelete() {
         Profile profile = profile(5L, "TEST", Set.of("Java"), Set.of());
         when(profileRepository.findById(5L)).thenReturn(Optional.of(profile));
-        when(placementPositionRepository.findByIdProfileIdOrderByIdDisplayOrderAsc(5L))
-                .thenReturn(List.of());
         when(placementPositionRepository.saveAll(any())).thenThrow(new IllegalStateException("boom"));
 
         assertThrows(IllegalStateException.class, () -> service().replace(5L,
@@ -284,8 +261,6 @@ class AdminPlacementPositionServiceTest {
     @Test
     void requireAvailableRefusesAProfileWithoutPositions() {
         Profile profile = profile(5L, "TEST", Set.of("Java"), Set.of());
-        when(placementPositionRepository.findByIdProfileIdOrderByIdDisplayOrderAsc(5L))
-                .thenReturn(List.of());
 
         ApiException exception = assertThrows(ApiException.class,
                 () -> service().requireAvailable(profile));

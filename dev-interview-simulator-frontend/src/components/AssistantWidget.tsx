@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CircleHelp, RotateCcw, Send, X } from 'lucide-react';
-import { ASSISTANT_REPLIES, ASSISTANT_WELCOME, type AssistantReply } from '../content/landing';
+import {
+  ASSISTANT_REPLIES,
+  ASSISTANT_THINKING_WORDS,
+  ASSISTANT_WELCOME,
+  type AssistantReply,
+} from '../content/landing';
 import { useAssistantChat, type AssistantMessage } from '../hooks/useAssistantChat';
 import { AssistantQuickReplies } from './AssistantQuickReplies';
 import { LaboboAvatar } from './LaboboAvatar';
 import {
   LABOBO_DEBRIEF_EVENT,
   LABOBO_OPEN_EVENT,
+  LABOBO_SIGNUP_EVENT,
   getLaboboDebriefSignal,
   hasLaboboDebriefed,
   markLaboboDebriefed,
@@ -24,11 +30,7 @@ const PANEL_LEAVE_FALLBACK_MS = 260;
 const MAX_MESSAGE_LENGTH = 300;
 const LENGTH_WARNING_THRESHOLD = 240;
 
-const TYPING_DOT_DELAYS = [
-  '[animation-delay:0ms]',
-  '[animation-delay:150ms]',
-  '[animation-delay:300ms]',
-] as const;
+const THINKING_WORD_INTERVAL_MS = 900;
 
 const ASSISTANT_BUBBLE_CLASS =
   'max-w-[90%] whitespace-pre-line rounded-2xl rounded-bl-md border border-border/30 bg-selected p-2.5 text-[13px] leading-[1.5] text-text md:p-3 md:text-[14px]';
@@ -55,10 +57,12 @@ export const AssistantWidget = () => {
   const [faqState, setFaqState] = useState<FaqState>('hidden');
   const [dismissedFallbackId, setDismissedFallbackId] = useState<string | null>(null);
   const [dismissedDebriefId, setDismissedDebriefId] = useState<number | null>(null);
+  const [thinkingWordIndex, setThinkingWordIndex] = useState(0);
   const [draft, setDraft] = useState('');
   const { messages, pending, streamingMessageId, send, startDebrief, answerLocally, reset } =
     useAssistantChat();
   const streaming = streamingMessageId !== null;
+  const thinking = pending && !streaming;
   const bubbleRef = useRef<HTMLButtonElement | null>(null);
   const wasOpenRef = useRef(false);
   const gaze = useLaboboGaze(bubbleRef, !open);
@@ -112,6 +116,16 @@ export const AssistantWidget = () => {
   useEffect(() => {
     if (open) panelRef.current?.focus({ preventScroll: true });
   }, [open]);
+
+  useEffect(() => {
+    if (!thinking) return;
+    setThinkingWordIndex(0);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = window.setInterval(() => {
+      setThinkingWordIndex((index) => (index + 1) % ASSISTANT_THINKING_WORDS.length);
+    }, THINKING_WORD_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [thinking]);
 
   useEffect(() => {
     const container = messagesRef.current;
@@ -204,6 +218,11 @@ export const AssistantWidget = () => {
     hideFaq();
   };
 
+  const handleSignup = () => {
+    trackEvent('debrief_signup_clicked');
+    window.dispatchEvent(new Event(LABOBO_SIGNUP_EVENT));
+  };
+
   const handleReset = () => {
     const debriefId = debriefInFlightRef.current;
     if (debriefId !== null) {
@@ -259,33 +278,38 @@ export const AssistantWidget = () => {
   return createPortal(
     <>
       {showDebriefBubble && (
-        <div className="popup-panel fixed bottom-[136px] left-4 right-4 z-40 md:bottom-[148px] md:left-auto md:right-8 md:w-[260px]">
-          <div className="relative rounded-[8px] border-2 border-border bg-cta-bg shadow-[4px_4px_0_var(--color-accent)] md:bg-card">
+        <div className="labobo-verdict-bubble fixed bottom-[136px] right-3 z-40 w-[min(240px,calc(100vw-24px))] md:bottom-[148px] md:right-8 md:w-[270px]">
+          <div className="relative rounded-[10px] border-2 border-border bg-accent shadow-[4px_4px_0_var(--color-brand)]">
             <button
               type="button"
               onClick={handleDebriefRequest}
               disabled={pending}
               aria-label="Ouvrir le verdict de Labobo sur ta simulation"
-              className="flex w-full flex-col gap-0.5 rounded-[6px] bg-transparent py-3 pl-3.5 pr-10 text-left transition-colors hover:bg-white/10 disabled:opacity-60 md:hover:bg-black/5"
+              className="flex w-full items-center gap-2.5 rounded-[8px] bg-transparent py-2.5 pl-2.5 pr-9 text-left transition-[filter] hover:brightness-105 disabled:opacity-60"
             >
-              <span className="text-[14px] font-bold leading-tight text-cta-text md:text-[16px] md:text-text">
-                Ton verdict est prêt
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-border bg-card">
+                <LaboboAvatar size={30} />
               </span>
-              <span className="text-[13px] leading-snug text-cta-text/80 md:text-[14px] md:text-muted">
-                Labobo a un avis franc sur ta simulation
+              <span className="flex min-w-0 flex-col">
+                <span className="text-[15px] font-bold leading-tight text-[#111111] md:text-[16px]">
+                  Ton verdict est prêt
+                </span>
+                <span className="text-[12.5px] leading-snug text-[#111111]/75 md:text-[13px]">
+                  Labobo a un avis franc pour toi
+                </span>
               </span>
             </button>
             <button
               type="button"
               onClick={dismissDebriefBubble}
               aria-label="Fermer la bulle du verdict"
-              className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-transparent text-cta-text/80 transition-colors hover:bg-white/10 hover:text-cta-text md:text-muted md:hover:bg-black/5 md:hover:text-text"
+              className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-transparent text-[#111111]/70 transition-colors hover:bg-black/10 hover:text-[#111111]"
             >
               <X size={14} strokeWidth={2.5} aria-hidden="true" />
             </button>
             <span
               aria-hidden="true"
-              className="absolute -bottom-[7px] right-4 h-3 w-3 rotate-45 border-b-2 border-r-2 border-border bg-cta-bg md:right-8 md:bg-card"
+              className="absolute -bottom-[7px] right-5 h-3 w-3 rotate-45 border-b-2 border-r-2 border-border bg-accent md:right-8"
             />
           </div>
         </div>
@@ -303,11 +327,24 @@ export const AssistantWidget = () => {
             openPanel();
           }
         }}
-        aria-label="Ouvrir Coach Labobo, l'assistant InterviewLab"
+        aria-label={
+          showDebriefBubble
+            ? "Ouvrir Coach Labobo : ton verdict est prêt"
+            : "Ouvrir Coach Labobo, l'assistant InterviewLab"
+        }
         aria-expanded={open}
         className={`assistant-bubble fixed bottom-[68px] -right-3 z-40 flex h-[64px] w-[64px] items-center justify-center motion-reduce:animate-none md:right-8 md:animate-none${showDebriefBubble ? ' labobo-debrief-vibrate' : ''}`}
       >
+        {showDebriefBubble && <span aria-hidden="true" className="labobo-attention-halo" />}
         <LaboboAvatar size={64} gaze={gaze} className="labobo-launcher" />
+        {showDebriefBubble && (
+          <span
+            aria-hidden="true"
+            className="labobo-notif-badge absolute left-0 top-0 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-card bg-danger px-1 text-[11px] font-bold leading-none text-white"
+          >
+            1
+          </span>
+        )}
       </button>
 
       {(open || closing) && (
@@ -379,23 +416,38 @@ export const AssistantWidget = () => {
             {(messages.length > 0 || pending) && (
               <div className="mt-2.5 flex flex-col gap-1.5 md:mt-3 md:gap-2">
                 {messages.map((message) => (
-                  <p key={message.id} className={messageBubbleClass(message)}>
-                    {message.text}
-                  </p>
+                  <div
+                    key={message.id}
+                    className={
+                      message.from === 'user'
+                        ? 'flex justify-end'
+                        : 'flex flex-col items-start gap-1.5'
+                    }
+                  >
+                    <p className={messageBubbleClass(message)}>{message.text}</p>
+                    {message.from === 'assistant' && message.action === 'SIGNUP' && (
+                      <button
+                        type="button"
+                        onClick={handleSignup}
+                        className="rounded-full border border-border bg-cta-bg px-3 py-1.5 text-[12px] font-semibold text-cta-text transition-colors hover:border-accent"
+                      >
+                        Créer mon compte
+                      </button>
+                    )}
+                  </div>
                 ))}
-                {pending && !streaming && (
+                {thinking && (
                   <div
                     role="status"
-                    className="flex max-w-[90%] items-center gap-1.5 self-start rounded-2xl rounded-bl-md border border-border/30 bg-selected p-2.5 md:p-3"
+                    aria-label="Labobo réfléchit"
+                    className="flex max-w-[90%] items-center self-start rounded-2xl rounded-bl-md border border-border/30 bg-selected p-2.5 md:p-3"
                   >
-                    <span className="sr-only">L'assistant écrit…</span>
-                    {TYPING_DOT_DELAYS.map((delayClass) => (
-                      <span
-                        key={delayClass}
-                        aria-hidden="true"
-                        className={`h-1.5 w-1.5 animate-bounce rounded-full bg-text/60 motion-reduce:animate-none ${delayClass}`}
-                      />
-                    ))}
+                    <span
+                      aria-hidden="true"
+                      className="labobo-thinking-text text-[13px] font-semibold md:text-[14px]"
+                    >
+                      {ASSISTANT_THINKING_WORDS[thinkingWordIndex]}
+                    </span>
                   </div>
                 )}
               </div>

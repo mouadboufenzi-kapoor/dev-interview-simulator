@@ -1,6 +1,8 @@
 package com.interview.simulator.assistant.service;
 
+import com.interview.simulator.assistant.usage.GuestAssistantUsageRepository;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -12,6 +14,9 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class AssistantMemoryPurgeServiceTest {
 
@@ -40,12 +45,26 @@ class AssistantMemoryPurgeServiceTest {
         insertUsage(jdbcTemplate, now.minusDays(91));
         insertUsage(jdbcTemplate, now.minusDays(89));
 
-        new AssistantMemoryPurgeService(jdbcTemplate, RETENTION).purgeExpired();
+        new AssistantMemoryPurgeService(
+                jdbcTemplate, mock(GuestAssistantUsageRepository.class), RETENTION).purgeExpired();
 
         assertEquals(0, count(jdbcTemplate, "old-conversation"));
         assertEquals(2, count(jdbcTemplate, "mixed-conversation"));
         assertEquals(1, count(jdbcTemplate, "recent-conversation"));
         assertEquals(1, countUsage(jdbcTemplate));
+    }
+
+    @Test
+    void deletesGuestUsageRowsOlderThanThirtyOneDays() {
+        GuestAssistantUsageRepository repository = mock(GuestAssistantUsageRepository.class);
+
+        new AssistantMemoryPurgeService(mock(JdbcTemplate.class), repository, RETENTION).purgeExpired();
+
+        ArgumentCaptor<LocalDateTime> captor = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(repository).deleteByCreatedAtBefore(captor.capture());
+        LocalDateTime expected = LocalDateTime.now().minusDays(31);
+        assertTrue(captor.getValue().isAfter(expected.minusMinutes(1)));
+        assertTrue(captor.getValue().isBefore(expected.plusMinutes(1)));
     }
 
     private void insertUsage(JdbcTemplate jdbcTemplate, LocalDateTime createdAt) {

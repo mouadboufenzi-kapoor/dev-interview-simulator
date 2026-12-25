@@ -58,7 +58,6 @@ export const AdminProfilePanel = () => {
   const codeLocked = editingProfile !== undefined && FROZEN_PROFILE_CODES.includes(editingProfile.code);
   const displaySettingsLocked = editingProfile !== undefined && editingProfile.code === 'DEVELOPER';
   const guidelinesTooLong = form.generationGuidelines.length > 2000;
-  const developerPositionsLocked = editingProfile !== undefined && editingProfile.code === 'DEVELOPER';
   const profileAllowedTypes = editingProfile?.allowedTypes ?? [];
   const typeOptions = profileAllowedTypes.length === 0
     ? ALL_TYPES
@@ -393,11 +392,6 @@ export const AdminProfilePanel = () => {
               <p className="text-xs text-ink-muted">
                 Une question est tirée par position. Chaque case exige {placement?.positions[0]?.categories[0]?.required ?? 20} questions validées.
               </p>
-              {developerPositionsLocked && (
-                <p className="text-xs text-ink-muted">
-                  Les positions du profil Développeur ne sont pas modifiables.
-                </p>
-              )}
               {placementLoading ? (
                 <SkeletonLines label="Chargement…" rows={4} className="p-6" />
               ) : (
@@ -417,7 +411,6 @@ export const AdminProfilePanel = () => {
                           <select
                             value={row.difficulty}
                             onChange={e => updatePlacementPosition(index, { difficulty: e.target.value })}
-                            disabled={developerPositionsLocked}
                             className={fieldInputSmall}
                           >
                             {DIFFICULTIES.map(difficulty => (
@@ -427,7 +420,6 @@ export const AdminProfilePanel = () => {
                           <select
                             value={row.challengeType}
                             onChange={e => updatePlacementPosition(index, { challengeType: e.target.value })}
-                            disabled={developerPositionsLocked}
                             className={fieldInputSmall}
                           >
                             {typeOptions.map(type => (
@@ -437,7 +429,6 @@ export const AdminProfilePanel = () => {
                           <select
                             value={row.category}
                             onChange={e => updatePlacementPosition(index, { category: e.target.value })}
-                            disabled={developerPositionsLocked}
                             className={fieldInputSmall}
                           >
                             {profileCategories.length === 0 && (
@@ -453,7 +444,7 @@ export const AdminProfilePanel = () => {
                           <button
                             type="button"
                             onClick={() => removePlacementPosition(index)}
-                            disabled={developerPositionsLocked || placementDraft.length <= 1}
+                            disabled={placementDraft.length <= 1}
                             title="Retirer la position"
                             className="justify-self-end rounded-lg border border-border p-1.5 text-ink-muted transition hover:bg-canvas-subtle hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
                           >
@@ -469,7 +460,7 @@ export const AdminProfilePanel = () => {
                       variant="secondary"
                       size="sm"
                       onClick={addPlacementPosition}
-                      disabled={developerPositionsLocked || placementDraft.length >= MAX_POSITIONS}
+                      disabled={placementDraft.length >= MAX_POSITIONS}
                     >
                       Ajouter une position
                     </Button>
@@ -477,7 +468,7 @@ export const AdminProfilePanel = () => {
                       variant="primary"
                       size="sm"
                       onClick={handleSavePlacement}
-                      disabled={developerPositionsLocked || placementSaving || placementDraft.length === 0}
+                      disabled={placementSaving || placementDraft.length === 0}
                     >
                       {placementSaving ? 'Enregistrement...' : 'Enregistrer les positions'}
                     </Button>

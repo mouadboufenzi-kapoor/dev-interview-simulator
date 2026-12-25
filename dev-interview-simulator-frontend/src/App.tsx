@@ -36,7 +36,12 @@ import { AlertCircle, X } from 'lucide-react';
 import { UserDashboard } from './components/UserDashboard';
 import { ProfileIntroModal } from './components/ProfileIntroModal';
 import { LaboboIntroModal } from './components/LaboboIntroModal';
-import { LABOBO_OPEN_EVENT, hasSeenLaboboIntro, markLaboboIntroSeen } from './utils/laboboIntro';
+import {
+  LABOBO_OPEN_EVENT,
+  LABOBO_SIGNUP_EVENT,
+  hasSeenLaboboIntro,
+  markLaboboIntroSeen,
+} from './utils/laboboIntro';
 import { UserAccessModal, type AuthUser } from './components/UserAccessModal';
 import { PopupPresence } from './components/common/PopupPresence';
 import { AdminDashboard } from './components/AdminDashboard';
@@ -49,6 +54,7 @@ import {
   savePlacementSeenChallengeIds,
 } from './api/placementSeen';
 import { trackEvent } from './api/events';
+import { AppSplash } from './components/AppSplash';
 
 type ScreenState =
   | 'SETUP'
@@ -232,6 +238,16 @@ export default function App() {
       window.removeEventListener('pagehide', handlePageUnload);
       window.removeEventListener('visibilitychange', handleVisibilityChange);
     };
+  }, []);
+
+  useEffect(() => {
+    const onLaboboSignup = () => {
+      setAccessModalInitialMode('register');
+      setAccessModalGoogleFirst(false);
+      setShowAccessModal(true);
+    };
+    window.addEventListener(LABOBO_SIGNUP_EVENT, onLaboboSignup);
+    return () => window.removeEventListener(LABOBO_SIGNUP_EVENT, onLaboboSignup);
   }, []);
 
   useEffect(() => {
@@ -731,10 +747,16 @@ export default function App() {
   };
 
   if (!authReady) {
-    return null;
+    return (
+      <>
+        <AppSplash visible />
+      </>
+    );
   }
 
   return (
+    <>
+    <AppSplash visible={!profilesReady} />
     <div className="relative min-h-screen flex flex-col overflow-x-clip bg-canvas watermark-pattern text-ink selection:bg-peach-500 selection:text-navy-900">
       {screen === 'SETUP' && (
         <div
@@ -960,5 +982,6 @@ export default function App() {
         onOpenPrivacy={handleOpenPrivacy}
       />
     </div>
+    </>
   );
 }

@@ -1,5 +1,6 @@
 package com.interview.simulator.assistant.service;
 
+import com.interview.simulator.assistant.usage.GuestAssistantUsageRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,14 +29,18 @@ public class AssistantMemoryPurgeService {
 
     private static final String DELETE_EXPIRED_USAGE = "DELETE FROM assistant_usage WHERE created_at < ?";
     private static final int USAGE_RETENTION_DAYS = 90;
+    private static final int GUEST_USAGE_RETENTION_DAYS = 31;
 
     private final JdbcTemplate jdbcTemplate;
+    private final GuestAssistantUsageRepository guestUsageRepository;
     private final Duration retention;
 
     public AssistantMemoryPurgeService(
             JdbcTemplate jdbcTemplate,
+            GuestAssistantUsageRepository guestUsageRepository,
             @Value("${app.assistant.memory.retention:PT24H}") Duration retention) {
         this.jdbcTemplate = jdbcTemplate;
+        this.guestUsageRepository = guestUsageRepository;
         this.retention = retention;
     }
 
@@ -47,6 +52,10 @@ public class AssistantMemoryPurgeService {
                 DELETE_EXPIRED_CONVERSATIONS, Timestamp.valueOf(now.minus(retention)));
         int deletedUsage = jdbcTemplate.update(
                 DELETE_EXPIRED_USAGE, Timestamp.valueOf(now.minusDays(USAGE_RETENTION_DAYS)));
-        log.info("Assistant purge removed {} messages and {} usage rows", deleted, deletedUsage);
+        long deletedGuestUsage = guestUsageRepository.deleteByCreatedAtBefore(
+                now.minusDays(GUEST_USAGE_RETENTION_DAYS));
+        log.info(
+                "Assistant purge removed {} messages, {} usage rows and {} guest usage rows",
+                deleted, deletedUsage, deletedGuestUsage);
     }
 }

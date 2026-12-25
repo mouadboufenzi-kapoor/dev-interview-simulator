@@ -7,8 +7,13 @@ import com.interview.simulator.assistant.debrief.SimulationDebrief;
 import com.interview.simulator.assistant.debrief.SimulationDebriefRepository;
 import com.interview.simulator.assistant.dto.AssistantStreamEvent;
 import com.interview.simulator.assistant.dto.PlacementLevel;
+import com.interview.simulator.assistant.service.AssistantQuotaService.QuotaStatus;
+import com.interview.simulator.assistant.usage.AssistantUsageEntry;
+import com.interview.simulator.assistant.usage.AssistantUsageOutcome;
 import com.interview.simulator.assistant.usage.AssistantUsageRecorder;
+import com.interview.simulator.challenge.entity.Challenge;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
+import com.interview.simulator.challenge.repository.ChallengeRepository;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.exception.ResourceNotFoundException;
 import com.interview.simulator.profile.entity.Profile;
@@ -70,8 +75,9 @@ class AssistantDebriefServiceTest {
     private static final String CLIENT_ADDRESS = "203.0.113.7";
     private static final Duration BLOCK_TIMEOUT = Duration.ofSeconds(5);
     private static final String EXPECTED_FALLBACK =
-            "Tu tiens la route sur les bases, mais un recruteur sentirait vite tes limites : 58 % en Développeur Junior (7/12). "
-                    + "Ton point faible, c'est Docker (1/4) : un recruteur te ferait travailler ça. "
+            "Si j'étais le recruteur en face, je ne te prendrais pas encore. "
+                    + "58 % en Développeur Junior (7/12). "
+                    + "Tu laisses passer le chrono sur plusieurs questions : tranche plus vite quand tu hésites. "
                     + "Lance une simulation ciblée sur Docker.";
 
     private Simulation simulation;
@@ -83,6 +89,8 @@ class AssistantDebriefServiceTest {
     private AssistantChatGateway gateway;
     private AssistantUsageRecorder usageRecorder;
     private UserResolver userResolver;
+    private AssistantQuotaService quotaService;
+    private ChallengeRepository challengeRepository;
     private AssistantDebriefService service;
 
     @BeforeEach
@@ -95,6 +103,9 @@ class AssistantDebriefServiceTest {
         usageRecorder = mock(AssistantUsageRecorder.class);
         userResolver = mock(UserResolver.class);
         given(userResolver.currentAuthenticatedOrNull()).willReturn(Optional.empty());
+        quotaService = mock(AssistantQuotaService.class);
+        given(quotaService.checkDebrief(any(), any(), any())).willReturn(QuotaStatus.ALLOWED);
+        challengeRepository = mock(ChallengeRepository.class);
         memory = MessageWindowChatMemory.builder()
                 .chatMemoryRepository(new InMemoryChatMemoryRepository())
                 .maxMessages(10)
@@ -117,7 +128,7 @@ class AssistantDebriefServiceTest {
         given(simulationService.getSimulationResult(SIMULATION_ID, null)).willReturn(standardResult());
 
         ApiException exception = assertThrows(ApiException.class,
-                () -> service.stream(SIMULATION_ID, null, null, CLIENT_ADDRESS, null, null));
+                () -> service.stream(SIMULATION_ID, null, null, null, CLIENT_ADDRESS, null, null));
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatus());
         assertEquals(AssistantDebriefService.NOT_COMPLETED_MESSAGE, exception.getMessage());
@@ -150,7 +161,7 @@ class AssistantDebriefServiceTest {
                 .willReturn(Optional.of(new SimulationDebrief(SIMULATION_ID, "Débrief en cache", STEP)));
 
         assertThrows(ResourceNotFoundException.class,
-                () -> service.stream(SIMULATION_ID, null, "bad-token", CLIENT_ADDRESS, null, null));
+                () -> service.stream(SIMULATION_ID, null, "bad-token", null, CLIENT_ADDRESS, null, null));
 
         verify(debriefRepository, never()).findById(any());
         verifyNoInteractions(gateway);
@@ -164,7 +175,7 @@ class AssistantDebriefServiceTest {
                 .willReturn(Optional.of(new SimulationDebrief(SIMULATION_ID, "Débrief en cache", STEP)));
 
         assertThrows(ResourceNotFoundException.class,
-                () -> service.stream(SIMULATION_ID, null, null, CLIENT_ADDRESS, null, null));
+                () -> service.stream(SIMULATION_ID, null, null, null, CLIENT_ADDRESS, null, null));
 
         verify(debriefRepository, never()).findById(any());
         verifyNoInteractions(gateway);
@@ -202,6 +213,8 @@ class AssistantDebriefServiceTest {
         assertTrue(data.contains("Profil : Développeur"));
         assertTrue(data.contains("Difficulté : Junior"));
         assertTrue(data.contains("Score : 58 %"));
+        assertTrue(data.contains("Verdict d'embauche : je ne le prendrais pas encore"));
+        assertTrue(data.indexOf("Verdict d'embauche") > data.indexOf("Score :"));
         assertTrue(data.contains("Catégories : SQL : 4/4 ; Docker : 1/4"));
         assertTrue(data.contains("Catégories faibles : Docker"));
         assertTrue(data.contains("Hors temps : 2"));
@@ -234,6 +247,47 @@ class AssistantDebriefServiceTest {
         assertFalse(data.contains("Avancé"));
         assertFalse(data.contains("Énoncé secret"));
         assertFalse(data.contains("Bonne réponse secrète"));
+    }
+
+    @Test
+    void dataBlockIncludesObservationsWithoutQuestionContent() {
+        given(simulationService.getSimulationResult(SIMULATION_ID, null)).willReturn(standardResult());
+        given(gateway.stream(anyString(), anyList(), anyString()))
+                .willReturn(Flux.just(
+                        new ChatStreamPart.Delta("Constat."),
+                        new ChatStreamPart.Completed(STEP, 0)));
+
+        stream(CONVERSATION_ID, null);
+
+        ArgumentCaptor<String> dataCaptor = ArgumentCaptor.forClass(String.class);
+        verify(gateway).stream(anyString(), anyList(), dataCaptor.capture());
+        String data = dataCaptor.getValue();
+        assertTrue(data.contains("Observations (de la plus marquante à la moins marquante) :"));
+        assertTrue(data.contains("- Chrono : 2 questions hors temps sur 12"));
+        assertTrue(data.lines().filter(line -> line.startsWith("- ")).count() <= 3);
+        assertFalse(data.contains("Énoncé secret"));
+        assertFalse(data.contains("Option choisie secrète"));
+        assertFalse(data.contains("Bonne réponse secrète"));
+    }
+
+    @Test
+    void dataBlockHasNoObservationLineWhenNoSignalIsDetected() {
+        given(simulationService.getSimulationResult(SIMULATION_ID, null)).willReturn(noSignalResult());
+        List<Challenge> challenges = List.of(
+                challenge(1L, 2), challenge(2L, 2), challenge(3L, 2), challenge(4L, 2));
+        given(challengeRepository.findAllById(any())).willReturn(challenges);
+        given(gateway.stream(anyString(), anyList(), anyString()))
+                .willReturn(Flux.just(
+                        new ChatStreamPart.Delta("Constat."),
+                        new ChatStreamPart.Completed(STEP, 0)));
+
+        stream(CONVERSATION_ID, null);
+
+        ArgumentCaptor<String> dataCaptor = ArgumentCaptor.forClass(String.class);
+        verify(gateway).stream(anyString(), anyList(), dataCaptor.capture());
+        String data = dataCaptor.getValue();
+        assertFalse(data.contains("Observations"));
+        assertTrue(data.contains("Par difficulté des questions : Junior 2/4"));
     }
 
     @Test
@@ -289,7 +343,7 @@ class AssistantDebriefServiceTest {
         given(simulationService.getSimulationResult(SIMULATION_ID, null)).willReturn(standardResult());
 
         List<AssistantStreamEvent> events = limited.stream(
-                        SIMULATION_ID, CONVERSATION_ID, null, CLIENT_ADDRESS, null, null)
+                        SIMULATION_ID, CONVERSATION_ID, null, null, CLIENT_ADDRESS, null, null)
                 .collectList().block(BLOCK_TIMEOUT);
 
         AssistantStreamEvent.Done done = assertInstanceOf(AssistantStreamEvent.Done.class, events.get(1));
@@ -548,7 +602,7 @@ class AssistantDebriefServiceTest {
     }
 
     @Test
-    void secondDebriefInSameConversationReceivesLastSixMessages() {
+    void debriefIgnoresConversationHistoryEvenWhenMemoryHasMessages() {
         for (int index = 1; index <= 5; index++) {
             memory.add(CONVERSATION_ID, List.of(
                     new UserMessage("Question " + index),
@@ -564,10 +618,78 @@ class AssistantDebriefServiceTest {
 
         ArgumentCaptor<List<Message>> historyCaptor = ArgumentCaptor.forClass(List.class);
         verify(gateway).stream(anyString(), historyCaptor.capture(), anyString());
-        List<Message> history = historyCaptor.getValue();
-        assertEquals(6, history.size());
-        assertEquals("Question 3", history.get(0).getText());
-        assertEquals("Réponse 5", history.get(history.size() - 1).getText());
+        assertTrue(historyCaptor.getValue().isEmpty());
+    }
+
+    @Test
+    void guestQuotaReachedReturnsFixedTeaserWithSignupActionWithoutModelCall() {
+        given(quotaService.checkDebrief(null, CLIENT_ADDRESS, null)).willReturn(QuotaStatus.GUEST_LIMIT);
+        given(simulationService.getSimulationResult(SIMULATION_ID, null)).willReturn(standardResult());
+
+        List<AssistantStreamEvent> events = stream(CONVERSATION_ID, null);
+
+        AssistantStreamEvent.Done done = assertInstanceOf(AssistantStreamEvent.Done.class, events.get(1));
+        assertEquals(AssistantDebriefService.GUEST_QUOTA_MESSAGE, done.reply());
+        assertEquals("SIGNUP", done.action());
+        verifyNoInteractions(gateway);
+        verify(debriefRepository, never()).save(any());
+        ArgumentCaptor<AssistantUsageEntry> usageCaptor = ArgumentCaptor.forClass(AssistantUsageEntry.class);
+        verify(usageRecorder).record(usageCaptor.capture());
+        assertEquals(AssistantUsageOutcome.DEBRIEF_GUEST_LIMIT, usageCaptor.getValue().outcome());
+    }
+
+    @Test
+    void connectedUserQuotaReachedReturnsFallbackWithoutModelCall() {
+        User user = mock(User.class);
+        given(user.getUsername()).willReturn("alice");
+        given(user.getId()).willReturn(7L);
+        given(userResolver.currentAuthenticatedOrNull()).willReturn(Optional.of(user));
+        given(quotaService.checkDebrief(null, CLIENT_ADDRESS, 7L)).willReturn(QuotaStatus.USER_LIMIT);
+        given(simulationService.getSimulationResult(SIMULATION_ID, null)).willReturn(standardResult());
+
+        List<AssistantStreamEvent> events = stream(CONVERSATION_ID, null);
+
+        AssistantStreamEvent.Done done = assertInstanceOf(AssistantStreamEvent.Done.class, events.get(1));
+        assertEquals(EXPECTED_FALLBACK, done.reply());
+        verifyNoInteractions(gateway);
+        verify(debriefRepository, never()).save(any());
+        ArgumentCaptor<AssistantUsageEntry> usageCaptor = ArgumentCaptor.forClass(AssistantUsageEntry.class);
+        verify(usageRecorder).record(usageCaptor.capture());
+        assertEquals(AssistantUsageOutcome.DEBRIEF_USER_LIMIT, usageCaptor.getValue().outcome());
+    }
+
+    private Challenge challenge(long id, int estimatedTimeSeconds) {
+        Challenge challenge = mock(Challenge.class);
+        given(challenge.getId()).willReturn(id);
+        given(challenge.getEstimatedTimeSeconds()).willReturn(estimatedTimeSeconds);
+        return challenge;
+    }
+
+    private SimulationResultDTO noSignalResult() {
+        List<QuestionSummaryDTO> questions = List.of(
+                question(1L, true, DifficultyLevel.JUNIOR),
+                question(2L, true, DifficultyLevel.JUNIOR),
+                question(3L, false, DifficultyLevel.JUNIOR),
+                question(4L, false, DifficultyLevel.JUNIOR));
+        List<CompetencyResult> categories = List.of(new CompetencyResult(2L, "SQL", 2, 4));
+        return new SimulationResultDTO(
+                SIMULATION_ID,
+                2,
+                4,
+                50.0,
+                4L,
+                4,
+                4,
+                com.interview.simulator.challenge.entity.ChallengeType.SITUATIONAL_QCM,
+                DifficultyLevel.JUNIOR,
+                1L,
+                CompetencySource.CATEGORY,
+                categories,
+                List.of(),
+                List.of(),
+                categories,
+                List.of(),
+                questions);
     }
 
     private void authenticate(String username) {
@@ -594,7 +716,7 @@ class AssistantDebriefServiceTest {
             PlacementLevel estimatedLevel,
             DifficultyLevel nextPlacementLevel) {
         return service.stream(
-                        SIMULATION_ID, conversationId, guestToken, CLIENT_ADDRESS,
+                        SIMULATION_ID, conversationId, guestToken, null, CLIENT_ADDRESS,
                         estimatedLevel, nextPlacementLevel)
                 .collectList()
                 .block(BLOCK_TIMEOUT);
@@ -616,6 +738,9 @@ class AssistantDebriefServiceTest {
                 usageRecorder,
                 userResolver,
                 new DebriefFallbackWriter(),
+                quotaService,
+                challengeRepository,
+                new DebriefSignals(),
                 new ClassPathResource("prompts/assistant-debrief.st"));
     }
 

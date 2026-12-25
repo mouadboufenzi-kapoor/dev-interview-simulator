@@ -1,5 +1,7 @@
 package com.interview.simulator.assistant.service;
 
+import com.interview.simulator.assistant.service.DebriefSignals.Observation;
+import com.interview.simulator.assistant.service.DebriefSignals.SignalType;
 import com.interview.simulator.simulation.dto.SimulationResultDTO.CompetencyResult;
 import org.junit.jupiter.api.Test;
 
@@ -12,7 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DebriefFallbackWriterTest {
 
     private static final String EXPECTED_DEBRIEF =
-            "Tu tiens la route sur les bases, mais un recruteur sentirait vite tes limites : 58 % en Développeur Junior (7/12). "
+            "Si j'étais le recruteur en face, je ne te prendrais pas encore. "
+                    + "58 % en Développeur Junior (7/12). "
                     + "Ton point faible, c'est Docker (1/4) : un recruteur te ferait travailler ça. "
                     + "Lance une simulation ciblée sur Docker.";
 
@@ -32,48 +35,124 @@ class DebriefFallbackWriterTest {
     }
 
     @Test
-    void lowScoreGivesFragileVerdict() {
+    void lowScoreGivesNoHireVerdict() {
         List<CompetencyResult> categories = List.of(new CompetencyResult(1L, "Docker", 1, 4));
 
         String text = writer.write(facts(25, 1, 4, categories, categories));
 
         assertTrue(text.startsWith(
-                "Devant un recruteur, là, tu passerais pour fragile : 25 % en Développeur Junior (1/4)."));
+                "Si j'étais le recruteur en face, je ne te prendrais pas. "
+                        + "25 % en Développeur Junior (1/4)."));
         assertTrue(text.contains("Ton point faible, c'est Docker (1/4)"));
         assertTrue(text.endsWith("Lance une simulation ciblée sur Docker."));
     }
 
     @Test
-    void solidScoreGivesSolidVerdict() {
+    void mediumScoreGivesHireWithReserveVerdict() {
         List<CompetencyResult> categories = List.of(new CompetencyResult(2L, "SQL", 3, 4));
 
         String text = writer.write(facts(70, 3, 4, categories, List.of()));
 
         assertTrue(text.startsWith(
-                "Franchement, c'est solide pour un Junior : 70 % en Développeur Junior (3/4)."));
+                "Si j'étais le recruteur en face, je te prendrais, avec une réserve. "
+                        + "70 % en Développeur Junior (3/4)."));
     }
 
     @Test
-    void perfectScoreGivesReadyVerdictAndConfirmationAction() {
+    void perfectScoreGivesHireVerdictAndConfirmationAction() {
         List<CompetencyResult> categories = List.of(new CompetencyResult(2L, "SQL", 4, 4));
 
         String text = writer.write(facts(100, 4, 4, categories, List.of()));
 
         assertTrue(text.startsWith(
-                "Là, tu serais crédible en entretien Junior : 100 % en Développeur Junior (4/4)."));
+                "Si j'étais le recruteur en face, je te prendrais. "
+                        + "100 % en Développeur Junior (4/4)."));
         assertTrue(text.contains("Aucun point faible"));
         assertTrue(text.endsWith("Enchaîne 2 ou 3 simulations pour confirmer que tu es prêt."));
     }
 
     @Test
-    void fiftyPercentBelongsToEncouragingVerdict() {
+    void fiftyPercentGivesNotYetVerdict() {
         CompetencyResult docker = new CompetencyResult(1L, "Docker", 1, 2);
 
         String text = writer.write(facts(50, 1, 2, List.of(docker), List.of(docker)));
 
-        assertTrue(text.startsWith("Tu tiens la route sur les bases"));
+        assertTrue(text.startsWith("Si j'étais le recruteur en face, je ne te prendrais pas encore."));
         assertTrue(text.contains("Ton point faible, c'est Docker (1/2)"));
         assertTrue(text.endsWith("Lance une simulation ciblée sur Docker."));
+    }
+
+    @Test
+    void hireVerdictRespectsEachScoreThreshold() {
+        DebriefFallbackWriter.DebriefFacts base = facts(80, 8, 10, List.of(), List.of());
+
+        assertEquals(DebriefFallbackWriter.HireVerdict.HIRE, writer.hireVerdict(base));
+        assertEquals(DebriefFallbackWriter.HireVerdict.HIRE_WITH_RESERVE,
+                writer.hireVerdict(facts(79, 79, 100, List.of(), List.of())));
+        assertEquals(DebriefFallbackWriter.HireVerdict.HIRE_WITH_RESERVE,
+                writer.hireVerdict(facts(65, 65, 100, List.of(), List.of())));
+        assertEquals(DebriefFallbackWriter.HireVerdict.NOT_YET,
+                writer.hireVerdict(facts(64, 64, 100, List.of(), List.of())));
+        assertEquals(DebriefFallbackWriter.HireVerdict.NOT_YET,
+                writer.hireVerdict(facts(50, 50, 100, List.of(), List.of())));
+        assertEquals(DebriefFallbackWriter.HireVerdict.NO_HIRE,
+                writer.hireVerdict(facts(49, 49, 100, List.of(), List.of())));
+    }
+
+    @Test
+    void highScoreWithTooLowEstimatedLevelGivesHireWithReserve() {
+        DebriefFallbackWriter.DebriefFacts base = facts(80, 8, 10, List.of(), List.of());
+        DebriefFallbackWriter.DebriefFacts beginner = withLevel(base, "Débutant", "Junior");
+
+        assertEquals(DebriefFallbackWriter.HireVerdict.HIRE_WITH_RESERVE, writer.hireVerdict(beginner));
+        assertTrue(writer.write(beginner).startsWith(
+                "Si j'étais le recruteur en face, je te prendrais, avec une réserve."));
+    }
+
+    @Test
+    void classicSimulationWithoutEstimatedLevelUsesScoreOnly() {
+        DebriefFallbackWriter.DebriefFacts base = facts(80, 8, 10, List.of(), List.of());
+        DebriefFallbackWriter.DebriefFacts withoutLevel = withLevel(base, null, "Junior");
+
+        assertEquals(DebriefFallbackWriter.HireVerdict.HIRE, writer.hireVerdict(withoutLevel));
+        assertEquals(DebriefFallbackWriter.HireVerdict.HIRE_WITH_RESERVE,
+                writer.hireVerdict(withLevel(facts(79, 79, 100, List.of(), List.of()), null, "Junior")));
+    }
+
+    @Test
+    void placementTestNeedsJuniorIntermediateForHire() {
+        DebriefFallbackWriter.DebriefFacts base = placementFacts(85, 8, 10, List.of(), List.of(), "Intermédiaire");
+        DebriefFallbackWriter.DebriefFacts junior = withLevel(base, "Junior", "Junior");
+        DebriefFallbackWriter.DebriefFacts juniorIntermediate =
+                withLevel(base, "Junior – Intermédiaire", "Junior");
+
+        assertEquals(DebriefFallbackWriter.HireVerdict.HIRE_WITH_RESERVE, writer.hireVerdict(junior));
+        assertEquals(DebriefFallbackWriter.HireVerdict.HIRE, writer.hireVerdict(juniorIntermediate));
+    }
+
+    @Test
+    void advancedSimulationNeedsSeniorForHire() {
+        DebriefFallbackWriter.DebriefFacts base = facts(85, 8, 10, List.of(), List.of());
+
+        assertEquals(DebriefFallbackWriter.HireVerdict.HIRE_WITH_RESERVE,
+                writer.hireVerdict(withLevel(base, "Intermédiaire", "Avancé")));
+        assertEquals(DebriefFallbackWriter.HireVerdict.HIRE,
+                writer.hireVerdict(withLevel(base, "Senior", "Avancé")));
+        assertEquals(DebriefFallbackWriter.HireVerdict.HIRE,
+                writer.hireVerdict(withLevel(base, "Avancé à confirmer", "Avancé")));
+    }
+
+    @Test
+    void writeStaysAtFourSentencesWithComparison() {
+        List<CompetencyResult> categories = List.of(new CompetencyResult(1L, "Docker", 1, 4));
+        DebriefFallbackWriter.DebriefFacts base = facts(58, 7, 12, categories, categories);
+        String text = writer.write(withComparison(withObservations(base, List.of(
+                new Observation(SignalType.CHRONO, "Chrono : 2 questions hors temps sur 12"))), 40));
+
+        assertTrue(text.startsWith(
+                "Si j'étais le recruteur en face, je ne te prendrais pas encore : 58 % en Développeur Junior (7/12). "
+                        + "Par rapport à ta simulation précédente, tu progresses : 40 % avant, 58 % maintenant."));
+        assertEquals(4, text.split("\\. ").length + (text.endsWith(".") ? 0 : 1));
     }
 
     @Test
@@ -126,6 +205,113 @@ class DebriefFallbackWriterTest {
     }
 
     @Test
+    void firstObservationReplacesWeakPointSentence() {
+        List<CompetencyResult> categories = List.of(new CompetencyResult(1L, "Docker", 1, 4));
+        DebriefFallbackWriter.DebriefFacts base = facts(58, 7, 12, categories, categories);
+        DebriefFallbackWriter.DebriefFacts withObservation = withObservations(base, List.of(
+                new Observation(SignalType.CHRONO, "Chrono : 2 questions hors temps sur 12")));
+
+        String text = writer.write(withObservation);
+
+        assertTrue(text.startsWith(
+                "Si j'étais le recruteur en face, je ne te prendrais pas encore. "
+                        + "58 % en Développeur Junior (7/12)."));
+        assertTrue(text.contains("Tu laisses passer le chrono sur plusieurs questions : tranche plus vite quand tu hésites."));
+        assertFalse(text.contains("Ton point faible"));
+        assertTrue(text.endsWith("Lance une simulation ciblée sur Docker."));
+    }
+
+    @Test
+    void eachObservationTypeHasItsOwnFixedSentence() {
+        List<CompetencyResult> categories = List.of(new CompetencyResult(1L, "Docker", 1, 4));
+        DebriefFallbackWriter.DebriefFacts base = facts(58, 7, 12, categories, categories);
+        List<String> sentences = List.of(
+                sentenceFor(base, SignalType.INATTENTION,
+                        "Tes erreurs viennent surtout de questions plus faciles que celles que tu as réussies : relis chaque option avant de valider."),
+                sentenceFor(base, SignalType.PRECIPITATION,
+                        "Tu réponds trop vite sur les questions que tu rates : prends le temps de relire chaque option avant de valider."),
+                sentenceFor(base, SignalType.CHRONO,
+                        "Tu laisses passer le chrono sur plusieurs questions : tranche plus vite quand tu hésites."),
+                sentenceFor(base, SignalType.REGULARITY_DROP,
+                        "Tu perds en précision sur la fin du test : garde ton rythme jusqu'à la dernière question."),
+                sentenceFor(base, SignalType.REGULARITY_RISE,
+                        "Tu montes en puissance au fil du test : garde cette concentration dès le début."),
+                sentenceFor(base, SignalType.HARD_EASE,
+                        "Tu réussis les questions les plus difficiles avec aisance : c'est un vrai point fort."),
+                sentenceFor(base, SignalType.RELIABILITY,
+                        "Tu ne fais aucune erreur sur les questions Junior : tes bases sont solides."),
+                sentenceFor(base, SignalType.PACE_FAST,
+                        "Tu réponds très vite : vérifie que tu ne bâcles pas."),
+                sentenceFor(base, SignalType.PACE_SLOW,
+                        "Tu prends beaucoup de temps par question : en entretien réel, il faudra trancher plus vite."));
+
+        assertEquals(9, sentences.stream().distinct().count());
+        sentences.forEach(sentence -> assertFalse(sentence.isBlank()));
+    }
+
+    private String sentenceFor(
+            DebriefFallbackWriter.DebriefFacts base, SignalType type, String expectedSentence) {
+        DebriefFallbackWriter.DebriefFacts withObservation = withObservations(base, List.of(
+                new Observation(type, "Observation")));
+        String text = writer.write(withObservation);
+        assertTrue(text.contains(expectedSentence));
+        return expectedSentence;
+    }
+
+    private DebriefFallbackWriter.DebriefFacts withLevel(
+            DebriefFallbackWriter.DebriefFacts facts, String estimatedLevel, String difficulty) {
+        return new DebriefFallbackWriter.DebriefFacts(
+                facts.profileName(),
+                difficulty,
+                facts.mode(),
+                facts.placement(),
+                estimatedLevel,
+                facts.nextPlacementLevel(),
+                facts.scorePercent(),
+                facts.correctAnswers(),
+                facts.answeredQuestions(),
+                facts.totalQuestions(),
+                facts.timedOutQuestions(),
+                facts.unansweredQuestions(),
+                facts.averageSecondsPerQuestion(),
+                facts.categories(),
+                facts.skills(),
+                facts.weakCategories(),
+                facts.weakSkills(),
+                facts.comparison(),
+                facts.difficultyBreakdown(),
+                facts.profileHistory(),
+                facts.observations());
+    }
+
+    private DebriefFallbackWriter.DebriefFacts withObservations(
+            DebriefFallbackWriter.DebriefFacts facts,
+            List<Observation> observations) {
+        return new DebriefFallbackWriter.DebriefFacts(
+                facts.profileName(),
+                facts.difficulty(),
+                facts.mode(),
+                facts.placement(),
+                facts.estimatedLevel(),
+                facts.nextPlacementLevel(),
+                facts.scorePercent(),
+                facts.correctAnswers(),
+                facts.answeredQuestions(),
+                facts.totalQuestions(),
+                facts.timedOutQuestions(),
+                facts.unansweredQuestions(),
+                facts.averageSecondsPerQuestion(),
+                facts.categories(),
+                facts.skills(),
+                facts.weakCategories(),
+                facts.weakSkills(),
+                facts.comparison(),
+                facts.difficultyBreakdown(),
+                facts.profileHistory(),
+                observations);
+    }
+
+    @Test
     void explainsLevelWithQuestionDifficultyWhenScoreIsHighButLevelRemainsJunior() {
         List<CompetencyResult> categories = List.of(new CompetencyResult(2L, "SQL", 4, 4));
         DebriefFallbackWriter.DebriefFacts base = facts(67, 4, 6, categories, List.of());
@@ -151,7 +337,8 @@ class DebriefFallbackWriterTest {
                 List.of(
                         new DebriefFallbackWriter.DifficultyBreakdown("Junior", 3, 3),
                         new DebriefFallbackWriter.DifficultyBreakdown("Intermédiaire", 1, 3)),
-                base.profileHistory());
+                base.profileHistory(),
+                List.of());
 
         String text = writer.write(withBreakdown);
 
@@ -185,7 +372,8 @@ class DebriefFallbackWriterTest {
                 List.of(),
                 null,
                 List.of(),
-                null);
+                null,
+                List.of());
     }
 
     private DebriefFallbackWriter.DebriefFacts placementFacts(
@@ -215,7 +403,8 @@ class DebriefFallbackWriterTest {
                 List.of(),
                 null,
                 List.of(),
-                null);
+                null,
+                List.of());
     }
 
     private DebriefFallbackWriter.DebriefFacts withComparison(
@@ -241,7 +430,8 @@ class DebriefFallbackWriterTest {
                 facts.weakSkills(),
                 new DebriefFallbackWriter.Comparison(previousScorePercent, List.of()),
                 facts.difficultyBreakdown(),
-                facts.profileHistory());
+                facts.profileHistory(),
+                facts.observations());
     }
 
     private DebriefFallbackWriter.DebriefFacts withHistory(
@@ -267,6 +457,7 @@ class DebriefFallbackWriterTest {
                 facts.weakSkills(),
                 facts.comparison(),
                 facts.difficultyBreakdown(),
-                history);
+                history,
+                facts.observations());
     }
 }
