@@ -114,10 +114,13 @@ public class AdminChallengeController {
             @RequestParam(name = "status", defaultValue = "DRAFT") ContentStatus status,
             @RequestParam(name = "dryRun", defaultValue = "true") boolean dryRun,
             @RequestParam(name = "allowInactiveProfiles", defaultValue = "false")
-            boolean allowInactiveProfiles) {
+            boolean allowInactiveProfiles,
+            @RequestParam(name = "allowLongQuestions", defaultValue = "false")
+            boolean allowLongQuestions) {
         if (Arrays.stream(IMPORT_STATUSES).noneMatch(allowed -> allowed == status)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Le statut doit être DRAFT ou VALIDATED.");
         }
-        return challengeImportService.importQuestions(file, status, dryRun, allowInactiveProfiles);
+        return challengeImportService.importQuestions(
+                file, status, dryRun, allowInactiveProfiles, allowLongQuestions);
     }
 }

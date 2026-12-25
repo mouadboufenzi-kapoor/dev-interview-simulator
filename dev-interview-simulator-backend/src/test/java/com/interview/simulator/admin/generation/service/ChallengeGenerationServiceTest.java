@@ -7,21 +7,32 @@ import com.interview.simulator.admin.challenge.dto.ChallengeImportReport.Execute
 import com.interview.simulator.admin.challenge.dto.ChallengeImportReport.PlannedCounts;
 import com.interview.simulator.admin.challenge.dto.ChallengeImportRequest.ImportedQuestion;
 import com.interview.simulator.admin.challenge.service.ChallengeImportService;
+import com.interview.simulator.admin.challenge.validation.ArchitectureValidator;
+import com.interview.simulator.admin.challenge.validation.ChallengeTypeValidatorRegistry;
+import com.interview.simulator.admin.challenge.validation.CodeReviewValidator;
+import com.interview.simulator.admin.challenge.validation.ProblemSolvingValidator;
+import com.interview.simulator.admin.challenge.validation.SequentialReasoningValidator;
+import com.interview.simulator.admin.challenge.validation.SituationalQcmValidator;
 import com.interview.simulator.admin.generation.dto.ChallengeGenerationRequest;
 import com.interview.simulator.admin.generation.provider.GenerationProviderRegistry;
 import com.interview.simulator.admin.generation.provider.LLMGenerationProvider;
 import com.interview.simulator.admin.generation.provider.OpenRouterGenerationProvider;
 import com.interview.simulator.category.entity.Category;
 import com.interview.simulator.category.repository.CategoryRepository;
+import com.interview.simulator.challenge.entity.Challenge;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.challenge.entity.ContentStatus;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
+import com.interview.simulator.challenge.repository.ChallengeRepository;
+import com.interview.simulator.challenge.repository.InterviewScenarioRepository;
 import com.interview.simulator.challenge.service.ChallengeIdentityService;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.profile.entity.Profile;
 import com.interview.simulator.profile.repository.ProfileRepository;
 import com.interview.simulator.skill.entity.Skill;
 import com.interview.simulator.skill.repository.SkillRepository;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,8 +41,11 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -91,6 +105,15 @@ class ChallengeGenerationServiceTest {
 
     @Mock
     private ProfileRepository profileRepository;
+
+    @Mock
+    private ChallengeRepository challengeRepository;
+
+    @Mock
+    private InterviewScenarioRepository interviewScenarioRepository;
+
+    @Mock
+    private TransactionTemplate transactionTemplate;
 
     private ChallengeGenerationService challengeGenerationService;
 
@@ -507,6 +530,60 @@ class ChallengeGenerationServiceTest {
 
         assertSame(quota, exception);
         verifyNoInteractions(challengeImportService);
+    }
+
+    @Test
+    void generate_RejetteUneQuestionTropLongueAvecSaRaison() {
+        when(geminiGenerationClient.isConfigured()).thenReturn(true);
+        stubDefaultTaxonomy();
+        when(profileRepository.findByCodeIn(Set.of("DEVELOPER")))
+                .thenReturn(Set.of(new Profile("DEVELOPER", "Développeur", null)));
+        when(challengeIdentityService.generateExternalId()).thenReturn("admin-x");
+        when(challengeIdentityService.contentHash(any(Challenge.class))).thenReturn("hash-genere");
+        when(challengeRepository.findByExternalId(anyString())).thenReturn(Optional.empty());
+        when(challengeRepository.findByContentHash("hash-genere")).thenReturn(List.of());
+        when(categoryRepository.findByNameIn(Set.of("Java")))
+                .thenReturn(Set.of(new Category("Java", null)));
+        when(skillRepository.findByNameIn(Set.of("Spring")))
+                .thenReturn(Set.of(new Skill("Spring", null)));
+        when(challengeRepository.save(any(Challenge.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(transactionTemplate.execute(any())).thenAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInTransaction(null);
+        });
+        String valid = VALID_ANSWER.substring(
+                VALID_ANSWER.indexOf('[') + 1, VALID_ANSWER.lastIndexOf(']')).trim();
+        String tooLong = valid.replace("\"explanation\":\"e1\"",
+                "\"explanation\":\"" + words(46) + "\"");
+        when(geminiGenerationClient.generateText(anyString()))
+                .thenReturn("{\"questions\":[" + valid + "," + tooLong + "]}");
+        ObjectMapper objectMapper = new ObjectMapper()
+                .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+        Validator beanValidator = Validation.buildDefaultValidatorFactory().getValidator();
+        ChallengeTypeValidatorRegistry registry = new ChallengeTypeValidatorRegistry(
+                new SituationalQcmValidator(),
+                new ProblemSolvingValidator(),
+                new CodeReviewValidator(),
+                new ArchitectureValidator(),
+                new SequentialReasoningValidator());
+        ChallengeImportService importService = new ChallengeImportService(
+                challengeRepository, categoryRepository, skillRepository, profileRepository,
+                interviewScenarioRepository, registry, challengeIdentityService, transactionTemplate,
+                objectMapper, beanValidator);
+        ChallengeGenerationService generationService = new ChallengeGenerationService(
+                geminiGenerationClient, importService, challengeIdentityService, categoryRepository,
+                skillRepository, profileRepository, objectMapper, generationProviderRegistry, 2);
+
+        ChallengeImportReport result = generationService.generate(request(2, null, null, null));
+
+        assertEquals(1, result.planned().created());
+        assertTrue(result.errors().stream().anyMatch(error ->
+                error.reason().contains("trop longue : explication 46/45 mots")));
+    }
+
+    private String words(int count) {
+        return String.join(" ", java.util.Collections.nCopies(count, "mot"));
     }
 
     private ChallengeGenerationRequest request(

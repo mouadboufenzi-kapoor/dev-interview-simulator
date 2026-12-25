@@ -113,6 +113,22 @@ class ChallengeExportServiceTest {
     }
 
     @Test
+    void exportDoesNotExcludeATooLongQuestion() {
+        Challenge challenge = question(21L, "legacy-21", "Question trop longue");
+        challenge.setContext("Contexte ".repeat(60).trim());
+        challenge.setExplanation("Explication ".repeat(80).trim());
+        challenge.setContentHash(identityService().contentHash(challenge));
+        stubProfiles("DEVOPS_CLOUD");
+        when(challengeRepository.findForExport(Set.of("DEVOPS_CLOUD"), ContentStatus.VALIDATED))
+                .thenReturn(List.of(challenge));
+
+        ChallengeExportManifest manifest = service().manifest("DEVOPS_CLOUD", ContentStatus.VALIDATED);
+
+        assertTrue(manifest.excludedQuestions().isEmpty());
+        assertEquals(1, service().export("DEVOPS_CLOUD", ContentStatus.VALIDATED, 0, 100).total());
+    }
+
+    @Test
     void exportExcludesAQuestionWithoutARequestedProfile() {
         Challenge challenge = question(10L, "legacy-10", "Question QA");
         challenge.getProfiles().clear();

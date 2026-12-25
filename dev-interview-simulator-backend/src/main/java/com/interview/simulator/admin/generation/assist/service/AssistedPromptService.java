@@ -1,5 +1,6 @@
 package com.interview.simulator.admin.generation.assist.service;
 
+import com.interview.simulator.admin.challenge.validation.ChallengeLengthRules;
 import com.interview.simulator.admin.challenge.validation.CodeLanguages;
 import com.interview.simulator.admin.generation.ProfilePromptDomain;
 import com.interview.simulator.admin.generation.assist.dto.AssistedPromptRequest;
@@ -133,6 +134,9 @@ public class AssistedPromptService {
         prompt.append("- Ne mets PAS de champ « externalId » : le serveur en attribue un à chaque question.\n");
         prompt.append("- Chaque question est originale : aucune répétition ni reformulation d'une autre question du lot.\n");
         prompt.append("- Rédige en français clair et professionnel, sans emoji ; une idée par phrase, vocabulaire adapté au niveau, lisible sur mobile.\n");
+        if (request.type() == ChallengeType.SITUATIONAL_QCM) {
+            prompt.append("- ").append(ChallengeLengthRules.promptRule(request.difficulty())).append('\n');
+        }
         prompt.append("- Titre direct (< 120 caractères) ; contexte compact mais suffisant ; question explicite ; explication correcte, pédagogique et concise.\n");
         prompt.append("- Chaque question évalue une compétence principale, dans un contexte réaliste ; évite les ambiguïtés, les doubles négations, les détails décoratifs et les connaissances hors sujet.\n");
         prompt.append("- Les options restent plausibles et de longueur, ton et construction comparables ; aucune ne révèle la bonne réponse par sa précision, sa formulation, un absolu ou la reprise de l'énoncé.\n");

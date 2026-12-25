@@ -17,7 +17,8 @@ public record PlacementPositionsResponse(
             int displayOrder,
             DifficultyLevel difficulty,
             ChallengeType challengeType,
-            List<CategoryCount> categories
+            List<CategoryCount> categories,
+            long showcaseCount
     ) {}
 
     public record CategoryCount(

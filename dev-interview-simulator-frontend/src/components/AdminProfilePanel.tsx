@@ -222,15 +222,12 @@ export const AdminProfilePanel = () => {
       rowIndex === index ? { ...row, ...patch } : row)));
   };
 
-  const savedPositionCount = (row: PositionDraft, index: number) => {
-    const loaded = placement?.positions.find(position =>
-      position.displayOrder === index + 1
-      && position.difficulty === row.difficulty
-      && position.categories.length === 1
-      && position.categories[0].name === row.category
-    );
-    return loaded?.categories[0] ?? null;
-  };
+  const savedPosition = (row: PositionDraft, index: number) => placement?.positions.find(position =>
+    position.displayOrder === index + 1
+    && position.difficulty === row.difficulty
+    && position.categories.length === 1
+    && position.categories[0].name === row.category
+  ) ?? null;
 
   const handleSavePlacement = async () => {
     if (editingId === null) return;
@@ -401,7 +398,9 @@ export const AdminProfilePanel = () => {
                   ))}
                   <div className="space-y-2">
                     {placementDraft.map((row, index) => {
-                      const count = savedPositionCount(row, index);
+                      const position = savedPosition(row, index);
+                      const count = position?.categories[0] ?? null;
+                      const showcaseCount = position?.showcaseCount ?? 0;
                       return (
                         <div
                           key={index}
@@ -439,7 +438,7 @@ export const AdminProfilePanel = () => {
                             ))}
                           </select>
                           <span className={`text-xs ${count?.missing ? 'text-danger' : 'text-ink-muted'}`}>
-                            {count ? `${count.count}/${count.required}` : '—'}
+                            {count ? `${count.count}/${count.required} · vitrine ${showcaseCount}` : '—'}
                           </span>
                           <button
                             type="button"

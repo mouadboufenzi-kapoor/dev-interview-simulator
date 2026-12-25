@@ -131,7 +131,7 @@ public class ChallengeExportService {
                 continue;
             }
             ImportedQuestion question = toQuestion(challenge, exportExternalId, filteredProfiles);
-            List<String> problems = new ArrayList<>(challengeImportService.importProblems(question, status));
+            List<String> problems = new ArrayList<>(challengeImportService.importProblems(question, status, false));
             if (exportExternalId == null || exportExternalId.isBlank()) {
                 problems.add("L'identifiant externe est obligatoire.");
             } else if (exportExternalId.startsWith(LEGACY_PREFIX)) {

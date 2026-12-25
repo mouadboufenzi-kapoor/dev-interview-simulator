@@ -8,6 +8,7 @@ import com.interview.simulator.admin.profile.dto.PlacementPositionsResponse.Posi
 import com.interview.simulator.category.entity.Category;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
+import com.interview.simulator.challenge.repository.ChallengeRepository;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.exception.ResourceNotFoundException;
 import com.interview.simulator.profile.entity.Profile;
@@ -41,16 +42,19 @@ public class AdminPlacementPositionService {
     private final ProfileRepository profileRepository;
     private final ProfilePlacementPositionRepository placementPositionRepository;
     private final ProfileCoverageService profileCoverageService;
+    private final ChallengeRepository challengeRepository;
     private final int minQuestionsPerCell;
 
     public AdminPlacementPositionService(
             ProfileRepository profileRepository,
             ProfilePlacementPositionRepository placementPositionRepository,
             ProfileCoverageService profileCoverageService,
+            ChallengeRepository challengeRepository,
             @Value("${app.profiles.min-questions-per-cell:20}") int minQuestionsPerCell) {
         this.profileRepository = profileRepository;
         this.placementPositionRepository = placementPositionRepository;
         this.profileCoverageService = profileCoverageService;
+        this.challengeRepository = challengeRepository;
         this.minQuestionsPerCell = minQuestionsPerCell;
     }
 
@@ -183,11 +187,12 @@ public class AdminPlacementPositionService {
         boolean available = !positions.isEmpty();
         boolean multipleCategories = false;
         for (ProfilePlacementPosition position : positions) {
-            if (splitCategories(position.getCategories()).size() > 1) {
+            List<String> categoryNames = splitCategories(position.getCategories());
+            if (categoryNames.size() > 1) {
                 multipleCategories = true;
             }
             List<CategoryCount> categoryCounts = new ArrayList<>();
-            for (String name : splitCategories(position.getCategories())) {
+            for (String name : categoryNames) {
                 long count = countOf(counts, profile, position.getDifficulty(), name);
                 boolean missing = count < minQuestionsPerCell;
                 if (missing) {
@@ -198,11 +203,16 @@ public class AdminPlacementPositionService {
             if (categoryCounts.isEmpty()) {
                 available = false;
             }
+            long showcaseCount = categoryNames.isEmpty()
+                    ? 0L
+                    : challengeRepository.countShowcaseForPlacement(
+                            profile, position.getChallengeType(), position.getDifficulty(), categoryNames);
             positionViews.add(new Position(
                     position.getId().getDisplayOrder(),
                     position.getDifficulty(),
                     position.getChallengeType(),
-                    categoryCounts));
+                    categoryCounts,
+                    showcaseCount));
         }
         return new PlacementPositionsResponse(
                 profile.getId(),

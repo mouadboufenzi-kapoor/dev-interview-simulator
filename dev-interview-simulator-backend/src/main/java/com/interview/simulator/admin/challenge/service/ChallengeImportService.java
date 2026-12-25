@@ -11,6 +11,7 @@ import com.interview.simulator.admin.challenge.dto.ChallengeImportRequest;
 import com.interview.simulator.admin.challenge.dto.ChallengeImportRequest.ImportedOption;
 import com.interview.simulator.admin.challenge.dto.ChallengeImportRequest.ImportedQuestion;
 import com.interview.simulator.admin.challenge.validation.ValidatedStatusValidator;
+import com.interview.simulator.admin.challenge.validation.ChallengeLengthRules;
 import com.interview.simulator.admin.challenge.validation.ChallengeTypeValidatorRegistry;
 import com.interview.simulator.category.entity.Category;
 import com.interview.simulator.category.repository.CategoryRepository;
@@ -92,20 +93,18 @@ public class ChallengeImportService {
         this.beanValidator = beanValidator;
     }
 
-    public ChallengeImportReport importQuestions(MultipartFile file, ContentStatus status, boolean dryRun) {
-        return importQuestions(file, status, dryRun, false);
-    }
-
     public ChallengeImportReport importQuestions(
             MultipartFile file,
             ContentStatus status,
             boolean dryRun,
-            boolean allowInactiveProfiles) {
-        return importQuestions(parseQuestions(file), status, dryRun, Set.of(), allowInactiveProfiles);
+            boolean allowInactiveProfiles,
+            boolean allowLongQuestions) {
+        return importQuestions(parseQuestions(file), status, dryRun, Set.of(),
+                allowInactiveProfiles, allowLongQuestions);
     }
 
     public ChallengeImportReport importQuestions(List<ImportedQuestion> questions, ContentStatus status, boolean dryRun) {
-        return importQuestions(questions, status, dryRun, Set.of());
+        return importQuestions(questions, status, dryRun, Set.of(), false, false);
     }
 
     public ChallengeImportReport importQuestions(
@@ -113,7 +112,7 @@ public class ChallengeImportService {
             ContentStatus status,
             boolean dryRun,
             Set<String> requiredProfileCodes) {
-        return importQuestions(questions, status, dryRun, requiredProfileCodes, false);
+        return importQuestions(questions, status, dryRun, requiredProfileCodes, false, false);
     }
 
     public ChallengeImportReport importQuestions(
@@ -121,7 +120,8 @@ public class ChallengeImportService {
             ContentStatus status,
             boolean dryRun,
             Set<String> requiredProfileCodes,
-            boolean allowInactiveProfiles) {
+            boolean allowInactiveProfiles,
+            boolean allowLongQuestions) {
         if (questions.size() > MAX_QUESTIONS_PER_FILE) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
                     "Le fichier dépasse la limite de " + MAX_QUESTIONS_PER_FILE + " questions.");
@@ -133,7 +133,7 @@ public class ChallengeImportService {
         for (int index = 0; index < questions.size(); index++) {
             outcomes.add(importOne(questions.get(index), index, status, dryRun,
                     stepOrderClaims, firstExternalIdIndex, state, requiredProfileCodes,
-                    allowInactiveProfiles));
+                    allowInactiveProfiles, !allowLongQuestions));
         }
         addContiguityWarnings(outcomes, dryRun, state);
         return state.toReport();
@@ -164,9 +164,10 @@ public class ChallengeImportService {
             Map<String, Integer> firstExternalIdIndex,
             ImportState state,
             Set<String> requiredProfileCodes,
-            boolean allowInactiveProfiles) {
+            boolean allowInactiveProfiles,
+            boolean enforceLength) {
         String label = labelOf(question);
-        List<String> problems = validationProblems(question);
+        List<String> problems = validationProblems(question, enforceLength);
         problems.addAll(profileProblems(question, index, requiredProfileCodes));
         problems.addAll(fileProblems(question, index, stepOrderClaims, firstExternalIdIndex));
         if (!problems.isEmpty()) {
@@ -183,13 +184,16 @@ public class ChallengeImportService {
         return outcome;
     }
 
-    private List<String> validationProblems(ImportedQuestion question) {
+    private List<String> validationProblems(ImportedQuestion question, boolean enforceLength) {
         List<String> problems = new ArrayList<>();
         Set<ConstraintViolation<ImportedQuestion>> violations = beanValidator.validate(question);
         violations.forEach(violation ->
                 problems.add(violation.getPropertyPath() + " : " + violation.getMessage()));
         if (question.type() != null) {
             problems.addAll(validatorRegistry.get(question.type()).validate(question));
+        }
+        if (enforceLength) {
+            problems.addAll(ChallengeLengthRules.problems(question));
         }
         return problems;
     }
@@ -552,8 +556,8 @@ public class ChallengeImportService {
         challenge.getOptions().removeAll(existingByOrder.values());
     }
 
-    public List<String> importProblems(ImportedQuestion question, ContentStatus status) {
-        List<String> problems = new ArrayList<>(validationProblems(question));
+    public List<String> importProblems(ImportedQuestion question, ContentStatus status, boolean enforceLength) {
+        List<String> problems = new ArrayList<>(validationProblems(question, enforceLength));
         String taxonomyProblem = ValidatedStatusValidator.violationMessage(
                 status,
                 question.categories() == null ? Set.of() : question.categories(),

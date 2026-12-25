@@ -6,6 +6,7 @@ import com.interview.simulator.admin.challenge.dto.ChallengeImportReport;
 import com.interview.simulator.admin.challenge.dto.ChallengeImportRequest;
 import com.interview.simulator.admin.challenge.dto.ChallengeImportRequest.ImportedQuestion;
 import com.interview.simulator.admin.challenge.service.ChallengeImportService;
+import com.interview.simulator.admin.challenge.validation.ChallengeLengthRules;
 import com.interview.simulator.admin.challenge.validation.CodeLanguages;
 import com.interview.simulator.admin.generation.ProfilePromptDomain;
 import com.interview.simulator.admin.generation.dto.ChallengeGenerationRequest;
@@ -333,7 +334,7 @@ public class ChallengeGenerationService {
         prompt.append(typeRules(request.type()));
         prompt.append(ChallengeTimePolicy.promptRule(request.type()));
         prompt.append("Chaque question doit exploiter un angle ou un piège différent des autres.\n");
-        prompt.append(editorialRules(request.difficulty(), relations.developerProfile()));
+        prompt.append(editorialRules(request.type(), request.difficulty(), relations.developerProfile()));
         prompt.append(LANGUAGE_INSTRUCTION).append('\n');
         if (request.instructions() != null && !request.instructions().isBlank()) {
             prompt.append("Consigne complémentaire de l'administrateur à respecter : ")
@@ -394,13 +395,21 @@ public class ChallengeGenerationService {
         };
     }
 
-    private String editorialRules(DifficultyLevel difficulty, boolean developerProfile) {
+    private String editorialRules(ChallengeType type, DifficultyLevel difficulty, boolean developerProfile) {
         return MOBILE_FIRST_RULE
                 + (developerProfile ? TITLE_RULE : GENERIC_TITLE_RULE)
-                + CONTEXT_RULE
+                + contextRules(type, difficulty)
                 + QUESTION_RULE
                 + OPTIONS_RULE
                 + vocabularyRules(difficulty, developerProfile);
+    }
+
+    private String contextRules(ChallengeType type, DifficultyLevel difficulty) {
+        if (type == ChallengeType.SITUATIONAL_QCM) {
+            return "Règle de la mise en situation (context) et limites : "
+                    + ChallengeLengthRules.promptRule(difficulty) + '\n';
+        }
+        return CONTEXT_RULE;
     }
 
     private String vocabularyRules(DifficultyLevel difficulty, boolean developerProfile) {
