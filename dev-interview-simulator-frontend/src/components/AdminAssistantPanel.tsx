@@ -30,6 +30,10 @@ const OUTCOME_LABELS: Record<string, string> = {
   DEBRIEF_CACHED: 'Débrief (cache)',
   DEBRIEF_TOO_FEW: 'Débrief (trop peu)',
   DEBRIEF_CANCELLED: 'Débrief interrompu',
+  DEBRIEF_GUEST_LIMIT: 'Débrief (limite invité)',
+  DEBRIEF_USER_LIMIT: 'Débrief (limite compte)',
+  CHAT_GUEST_LIMIT: 'Chat (limite invité)',
+  CHAT_USER_LIMIT: 'Chat (limite compte)',
 };
 
 const NO_CONVERSATION = 'Pas encore de conversation sur cette période.';

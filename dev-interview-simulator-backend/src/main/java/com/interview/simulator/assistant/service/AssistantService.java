@@ -9,6 +9,7 @@ import com.interview.simulator.assistant.dto.AssistantStreamEvent;
 import com.interview.simulator.assistant.rag.KnowledgeHit;
 import com.interview.simulator.assistant.rag.KnowledgeRetriever;
 import com.interview.simulator.assistant.service.AssistantConversationResolver.Conversation;
+import com.interview.simulator.assistant.service.AssistantQuotaService.QuotaStatus;
 import com.interview.simulator.assistant.service.AssistantReplyGuard.GuardStatus;
 import com.interview.simulator.assistant.service.AssistantReplyGuard.GuardedReply;
 import com.interview.simulator.assistant.usage.AssistantUsageEntry;
@@ -16,6 +17,7 @@ import com.interview.simulator.assistant.usage.AssistantUsageOutcome;
 import com.interview.simulator.assistant.usage.AssistantUsageRecorder;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.exception.RateLimitExceededException;
+import com.interview.simulator.user.entity.User;
 import com.interview.simulator.user.service.UserResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,6 +38,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -46,6 +49,12 @@ public class AssistantService {
     private static final String UNAVAILABLE_MESSAGE = "L'assistant est momentanément indisponible.";
     private static final String EMPTY_MESSAGE_MESSAGE = "Le message est obligatoire.";
     private static final String MESSAGE_TOO_LONG_MESSAGE = "Le message dépasse la longueur maximale autorisée.";
+    static final String GUEST_LIMIT_MESSAGE =
+            "J'ai beaucoup parlé aujourd'hui 😅 Crée ton compte gratuit pour continuer la discussion, "
+                    + "ou reviens demain. Les questions fréquentes (bouton ?) restent disponibles.";
+    static final String USER_LIMIT_MESSAGE =
+            "Tu as atteint ta limite de messages pour aujourd'hui. Reviens demain, "
+                    + "les questions fréquentes (bouton ?) restent disponibles.";
     private static final int HISTORY_MESSAGE_LIMIT = 6;
 
     private final AssistantChatGateway chatGateway;
@@ -57,6 +66,7 @@ public class AssistantService {
     private final ChatMemory chatMemory;
     private final AssistantUsageRecorder usageRecorder;
     private final UserResolver userResolver;
+    private final AssistantQuotaService quotaService;
     private final String systemPrompt;
     private final boolean enabled;
     private final int maxMessageLength;
@@ -73,7 +83,8 @@ public class AssistantService {
             @Value("${app.assistant.enabled:true}") boolean enabled,
             @Value("${app.assistant.max-message-length:500}") int maxMessageLength,
             AssistantUsageRecorder usageRecorder,
-            UserResolver userResolver) {
+            UserResolver userResolver,
+            AssistantQuotaService quotaService) {
         this.chatGateway = chatGateway;
         this.replyGuard = replyGuard;
         this.conversationResolver = conversationResolver;
@@ -86,12 +97,23 @@ public class AssistantService {
         this.maxMessageLength = maxMessageLength;
         this.usageRecorder = usageRecorder;
         this.userResolver = userResolver;
+        this.quotaService = quotaService;
     }
 
     public AssistantChatResponse reply(String message, String conversationId) {
-        Exchange exchange = openExchange(message);
+        return reply(message, conversationId, null, null);
+    }
+
+    public AssistantChatResponse reply(
+            String message, String conversationId, String guestId, String clientAddress) {
+        Exchange exchange = openExchange(message, guestId, clientAddress);
         try {
             PreparedChat prepared = prepare(exchange, message, conversationId);
+            if (exchange.quotaStatus() != QuotaStatus.ALLOWED) {
+                String fixed = fixedQuotaMessage(exchange.quotaStatus());
+                exchange.record(outcomeFor(exchange.quotaStatus()));
+                return new AssistantChatResponse(fixed, prepared.conversationId());
+            }
             ChatResult result = chatGateway.chat(prepared.system(), prepared.history(), message);
             exchange.served(result.step(), result.fallbackCount());
             String reply = complete(exchange, prepared, message, result.reply());
@@ -102,12 +124,20 @@ public class AssistantService {
     }
 
     public Flux<AssistantStreamEvent> stream(String message, String conversationId) {
-        Exchange exchange = openExchange(message);
+        return stream(message, conversationId, null, null);
+    }
+
+    public Flux<AssistantStreamEvent> stream(
+            String message, String conversationId, String guestId, String clientAddress) {
+        Exchange exchange = openExchange(message, guestId, clientAddress);
         PreparedChat prepared;
         try {
             prepared = prepare(exchange, message, conversationId);
         } catch (RuntimeException exception) {
             throw failure(exchange, exception);
+        }
+        if (exchange.quotaStatus() != QuotaStatus.ALLOWED) {
+            return fixedQuotaStream(exchange, prepared);
         }
         StringBuilder rawReply = new StringBuilder();
         ThinkBlockStreamFilter thinkFilter = new ThinkBlockStreamFilter();
@@ -135,9 +165,29 @@ public class AssistantService {
         globalRateLimiter.check();
         Conversation conversation = conversationResolver.resolve(conversationId);
         exchange.conversation(conversation);
+        QuotaStatus quota = quotaService.checkChat(
+                exchange.guestId(), exchange.clientAddress(), exchange.authenticatedUserId());
+        if (quota != QuotaStatus.ALLOWED) {
+            exchange.quotaStatus(quota);
+            return new PreparedChat(conversation.id(), List.of(), null);
+        }
         List<Message> history = limitedHistory(conversation.history());
         List<KnowledgeHit> hits = knowledgeRetriever.retrieve(message, previousUserMessage(history));
         return new PreparedChat(conversation.id(), history, promptAssembler.assemble(systemPrompt, hits));
+    }
+
+    private Flux<AssistantStreamEvent> fixedQuotaStream(Exchange exchange, PreparedChat prepared) {
+        boolean guest = exchange.quotaStatus() == QuotaStatus.GUEST_LIMIT;
+        String action = guest ? AssistantStreamEvent.ACTION_SIGNUP : null;
+        exchange.record(outcomeFor(exchange.quotaStatus()));
+        return Flux.just(
+                new AssistantStreamEvent.Start(prepared.conversationId()),
+                new AssistantStreamEvent.Done(fixedQuotaMessage(exchange.quotaStatus()),
+                        prepared.conversationId(), action));
+    }
+
+    private String fixedQuotaMessage(QuotaStatus status) {
+        return status == QuotaStatus.USER_LIMIT ? USER_LIMIT_MESSAGE : GUEST_LIMIT_MESSAGE;
     }
 
     private String complete(Exchange exchange, PreparedChat prepared, String message, String rawReply) {
@@ -150,7 +200,12 @@ public class AssistantService {
         chatMemory.add(prepared.conversationId(), List.of(new UserMessage(message), new AssistantMessage(reply)));
         log.debug("Assistant answered {} characters in {} ms for a {}-character message",
                 reply.length(), exchange.elapsedMillis(), message.length());
-        exchange.record(outcomeFor(guarded.status()));
+        AssistantUsageOutcome outcome = outcomeFor(guarded.status());
+        if (outcome == AssistantUsageOutcome.ANSWERED) {
+            quotaService.recordChat(
+                    exchange.guestId(), exchange.clientAddress(), exchange.authenticatedUserId());
+        }
+        exchange.record(outcome);
         return reply;
     }
 
@@ -202,9 +257,14 @@ public class AssistantService {
         return unavailable();
     }
 
-    private Exchange openExchange(String message) {
-        boolean authenticated = userResolver.currentAuthenticatedOrNull().isPresent();
-        return new Exchange(authenticated, message == null ? 0 : message.length());
+    private Exchange openExchange(String message, String guestId, String clientAddress) {
+        Optional<User> authenticated = userResolver.currentAuthenticatedOrNull();
+        return new Exchange(
+                authenticated.isPresent(),
+                authenticated.map(User::getId).orElse(null),
+                message == null ? 0 : message.length(),
+                guestId,
+                clientAddress);
     }
 
     private List<Message> limitedHistory(List<Message> history) {
@@ -230,6 +290,12 @@ public class AssistantService {
             case CODE -> AssistantUsageOutcome.GUARD_CODE;
             case LANGUAGE -> AssistantUsageOutcome.GUARD_LANGUAGE;
         };
+    }
+
+    private AssistantUsageOutcome outcomeFor(QuotaStatus status) {
+        return status == QuotaStatus.USER_LIMIT
+                ? AssistantUsageOutcome.CHAT_USER_LIMIT
+                : AssistantUsageOutcome.CHAT_GUEST_LIMIT;
     }
 
     private AssistantUsageOutcome outcomeFor(ApiException exception) {
@@ -267,19 +333,51 @@ public class AssistantService {
 
         private final long startNanos = System.nanoTime();
         private final boolean authenticated;
+        private final Long authenticatedUserId;
         private final int messageLength;
+        private final String guestId;
+        private final String clientAddress;
         private final AtomicBoolean recorded = new AtomicBoolean();
         private volatile Conversation conversation;
         private volatile String chatStep;
         private volatile int fallbackCount;
+        private volatile QuotaStatus quotaStatus = QuotaStatus.ALLOWED;
 
-        private Exchange(boolean authenticated, int messageLength) {
+        private Exchange(
+                boolean authenticated,
+                Long authenticatedUserId,
+                int messageLength,
+                String guestId,
+                String clientAddress) {
             this.authenticated = authenticated;
+            this.authenticatedUserId = authenticatedUserId;
             this.messageLength = messageLength;
+            this.guestId = guestId;
+            this.clientAddress = clientAddress;
         }
 
         void conversation(Conversation resolved) {
             conversation = resolved;
+        }
+
+        void quotaStatus(QuotaStatus status) {
+            quotaStatus = status;
+        }
+
+        QuotaStatus quotaStatus() {
+            return quotaStatus;
+        }
+
+        String guestId() {
+            return guestId;
+        }
+
+        String clientAddress() {
+            return clientAddress;
+        }
+
+        Long authenticatedUserId() {
+            return authenticatedUserId;
         }
 
         void served(String step, int fallbacks) {

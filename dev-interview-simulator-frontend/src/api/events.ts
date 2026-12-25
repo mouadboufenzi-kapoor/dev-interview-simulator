@@ -30,7 +30,10 @@ export type AnalyticsEventName =
   | 'assistant_message_sent'
   | 'assistant_quick_reply_clicked'
   | 'assistant_intro_talk_clicked'
-  | 'debrief_requested';
+  | 'debrief_requested'
+  | 'debrief_guest_limit_reached'
+  | 'debrief_signup_clicked'
+  | 'chat_guest_limit_reached';
 
 export interface AnalyticsEventProperties {
   simulationId?: number | null;

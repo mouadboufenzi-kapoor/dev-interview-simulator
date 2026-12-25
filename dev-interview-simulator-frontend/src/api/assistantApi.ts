@@ -1,5 +1,6 @@
 import { apiBaseUrl, readAuthToken } from './client';
 import { clearStoredAuth } from './authStorage';
+import { readGuestId } from './guestDebriefIdentity';
 import type { AssistantChatRequest, AssistantChatResponse, DifficultyLevel } from '../types';
 import type { PlacementLevel } from '../utils/placementLevel';
 
@@ -48,6 +49,7 @@ const buildHeaders = (guestAccessToken?: string): HeadersInit => {
   };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (guestAccessToken) headers['X-Guest-Access-Token'] = guestAccessToken;
+  headers['X-Guest-Id'] = readGuestId();
   return headers;
 };
 

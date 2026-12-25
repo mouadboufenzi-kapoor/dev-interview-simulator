@@ -5,6 +5,7 @@ const LABOBO_INTRO_STORAGE_PREFIX = 'labobo-intro-seen:';
 const LABOBO_DEBRIEFED_STORAGE_KEY = 'labobo-debriefed';
 export const LABOBO_OPEN_EVENT = 'labobo:open';
 export const LABOBO_DEBRIEF_EVENT = 'labobo:debrief';
+export const LABOBO_SIGNUP_EVENT = 'labobo:signup';
 
 export interface LaboboDebriefSignal {
   simulationId: number;

@@ -36,7 +36,12 @@ import { AlertCircle, X } from 'lucide-react';
 import { UserDashboard } from './components/UserDashboard';
 import { ProfileIntroModal } from './components/ProfileIntroModal';
 import { LaboboIntroModal } from './components/LaboboIntroModal';
-import { LABOBO_OPEN_EVENT, hasSeenLaboboIntro, markLaboboIntroSeen } from './utils/laboboIntro';
+import {
+  LABOBO_OPEN_EVENT,
+  LABOBO_SIGNUP_EVENT,
+  hasSeenLaboboIntro,
+  markLaboboIntroSeen,
+} from './utils/laboboIntro';
 import { UserAccessModal, type AuthUser } from './components/UserAccessModal';
 import { PopupPresence } from './components/common/PopupPresence';
 import { AdminDashboard } from './components/AdminDashboard';
@@ -232,6 +237,16 @@ export default function App() {
       window.removeEventListener('pagehide', handlePageUnload);
       window.removeEventListener('visibilitychange', handleVisibilityChange);
     };
+  }, []);
+
+  useEffect(() => {
+    const onLaboboSignup = () => {
+      setAccessModalInitialMode('register');
+      setAccessModalGoogleFirst(false);
+      setShowAccessModal(true);
+    };
+    window.addEventListener(LABOBO_SIGNUP_EVENT, onLaboboSignup);
+    return () => window.removeEventListener(LABOBO_SIGNUP_EVENT, onLaboboSignup);
   }, []);
 
   useEffect(() => {

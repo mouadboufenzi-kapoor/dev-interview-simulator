@@ -7,9 +7,11 @@ import com.interview.simulator.assistant.dto.AssistantChatResponse;
 import com.interview.simulator.assistant.dto.AssistantStreamEvent;
 import com.interview.simulator.assistant.rag.KnowledgeHit;
 import com.interview.simulator.assistant.rag.KnowledgeRetriever;
+import com.interview.simulator.assistant.service.AssistantQuotaService.QuotaStatus;
 import com.interview.simulator.assistant.usage.AssistantUsageEntry;
 import com.interview.simulator.assistant.usage.AssistantUsageOutcome;
 import com.interview.simulator.assistant.usage.AssistantUsageRecorder;
+import com.interview.simulator.assistant.usage.GuestAssistantUsageRepository;
 import com.interview.simulator.user.entity.User;
 import com.interview.simulator.user.service.UserResolver;
 import com.interview.simulator.exception.ApiException;
@@ -41,6 +43,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -76,6 +79,7 @@ class AssistantServiceTest {
     private AssistantChatGateway gateway;
     private AssistantUsageRecorder usageRecorder;
     private UserResolver userResolver;
+    private AssistantQuotaService quotaService;
     private AssistantService service;
     private AssistantService disabledService;
 
@@ -93,6 +97,8 @@ class AssistantServiceTest {
         given(knowledgeRetriever.retrieve(any(), any())).willReturn(List.of());
         usageRecorder = mock(AssistantUsageRecorder.class);
         userResolver = mock(UserResolver.class);
+        quotaService = mock(AssistantQuotaService.class);
+        given(quotaService.checkChat(any(), any(), any())).willReturn(QuotaStatus.ALLOWED);
         AssistantPromptAssembler promptAssembler = new AssistantPromptAssembler();
         gateway = new AssistantChatGateway(
                 List.of(new ChatClientStep(ChatProvider.OLLAMA, "ollama", ChatClient.builder(chatModel).build())),
@@ -104,11 +110,11 @@ class AssistantServiceTest {
         service = new AssistantService(
                 gateway, replyGuard, resolver, knowledgeRetriever,
                 promptAssembler, new AssistantGlobalRateLimiter(60, 2000), memory,
-                SYSTEM_PROMPT, true, MAX_MESSAGE_LENGTH, usageRecorder, userResolver);
+                SYSTEM_PROMPT, true, MAX_MESSAGE_LENGTH, usageRecorder, userResolver, quotaService);
         disabledService = new AssistantService(
                 gateway, replyGuard, resolver, knowledgeRetriever,
                 promptAssembler, new AssistantGlobalRateLimiter(60, 2000), memory,
-                SYSTEM_PROMPT, false, MAX_MESSAGE_LENGTH, usageRecorder, userResolver);
+                SYSTEM_PROMPT, false, MAX_MESSAGE_LENGTH, usageRecorder, userResolver, quotaService);
     }
 
     @Test
@@ -298,7 +304,7 @@ class AssistantServiceTest {
         AssistantService limitedService = new AssistantService(
                 gateway, replyGuard, resolver, knowledgeRetriever,
                 new AssistantPromptAssembler(), new AssistantGlobalRateLimiter(1, 1), memory,
-                SYSTEM_PROMPT, true, MAX_MESSAGE_LENGTH, usageRecorder, userResolver);
+                SYSTEM_PROMPT, true, MAX_MESSAGE_LENGTH, usageRecorder, userResolver, quotaService);
         given(chatModel.call(any(Prompt.class))).willReturn(response("Réponse"));
         limitedService.reply("Bonjour", null);
 
@@ -407,7 +413,7 @@ class AssistantServiceTest {
             AssistantService busyService = new AssistantService(
                     busyGateway, replyGuard, resolver, knowledgeRetriever,
                     new AssistantPromptAssembler(), new AssistantGlobalRateLimiter(60, 2000), memory,
-                    SYSTEM_PROMPT, true, MAX_MESSAGE_LENGTH, usageRecorder, userResolver);
+                    SYSTEM_PROMPT, true, MAX_MESSAGE_LENGTH, usageRecorder, userResolver, quotaService);
 
             ApiException exception = assertThrows(ApiException.class,
                     () -> busyService.reply("Bonjour", null));
@@ -489,6 +495,91 @@ class AssistantServiceTest {
 
         assertEquals(AssistantUsageOutcome.CANCELLED, singleRecordedEntry().outcome());
         assertTrue(memory.get(conversationIds.get(0)).isEmpty());
+    }
+
+    @Test
+    void guestChatLimitReturnsFixedResponseWithSignupActionWithoutModelCall() {
+        given(quotaService.checkChat("guest-1", "203.0.113.7", null)).willReturn(QuotaStatus.GUEST_LIMIT);
+
+        List<AssistantStreamEvent> events = service.stream("Bonjour", null, "guest-1", "203.0.113.7")
+                .collectList().block(BLOCK_TIMEOUT);
+
+        AssistantStreamEvent.Done done = (AssistantStreamEvent.Done) events.get(events.size() - 1);
+        assertEquals(AssistantService.GUEST_LIMIT_MESSAGE, done.reply());
+        assertEquals("SIGNUP", done.action());
+        verify(chatModel, never()).call(any(Prompt.class));
+        verify(chatModel, never()).stream(any(Prompt.class));
+        assertEquals(AssistantUsageOutcome.CHAT_GUEST_LIMIT, singleRecordedEntry().outcome());
+    }
+
+    @Test
+    void eleventhAnsweredMessageOfSameGuestGetsFixedResponseWithoutModelCall() {
+        GuestAssistantUsageRepository usageRepository = mock(GuestAssistantUsageRepository.class);
+        AtomicInteger guestCount = new AtomicInteger();
+        given(usageRepository.countByKindAndGuestIdHashAndCreatedAtGreaterThanEqual(any(), any(), any()))
+                .willAnswer(invocation -> (long) guestCount.get());
+        given(usageRepository.countByKindAndIpHashAndCreatedAtGreaterThanEqual(any(), any(), any()))
+                .willReturn(0L);
+        given(usageRepository.save(any())).willAnswer(invocation -> {
+            guestCount.incrementAndGet();
+            return invocation.getArgument(0);
+        });
+        AssistantQuotaService realQuota = realQuotaService(usageRepository);
+        AssistantService quotaServiceUnderTest = new AssistantService(
+                gateway, replyGuard, resolver, knowledgeRetriever,
+                new AssistantPromptAssembler(), new AssistantGlobalRateLimiter(100, 10000), memory,
+                SYSTEM_PROMPT, true, MAX_MESSAGE_LENGTH, usageRecorder, userResolver, realQuota);
+        given(chatModel.stream(any(Prompt.class))).willReturn(Flux.just(response("Réponse")));
+
+        List<AssistantStreamEvent> lastEvents = List.of();
+        for (int index = 1; index <= 11; index++) {
+            lastEvents = quotaServiceUnderTest.stream(
+                    "Question " + index, null, "11111111-1111-1111-1111-111111111111", "203.0.113.7")
+                    .collectList().block(BLOCK_TIMEOUT);
+        }
+
+        AssistantStreamEvent.Done done = (AssistantStreamEvent.Done) lastEvents.get(lastEvents.size() - 1);
+        assertEquals(AssistantService.GUEST_LIMIT_MESSAGE, done.reply());
+        assertEquals("SIGNUP", done.action());
+        verify(chatModel, times(10)).stream(any(Prompt.class));
+    }
+
+    @Test
+    void providerFailureDoesNotConsumeChatQuota() {
+        given(chatModel.stream(any(Prompt.class))).willReturn(Flux.error(new IllegalStateException("panne")));
+
+        service.stream("Bonjour", null, "guest-1", "203.0.113.7").collectList().block(BLOCK_TIMEOUT);
+
+        verify(quotaService, never()).recordChat(any(), any(), any());
+        assertEquals(AssistantUsageOutcome.UNAVAILABLE, singleRecordedEntry().outcome());
+    }
+
+    @Test
+    void connectedUserAtChatLimitGetsFixedResponseWithoutAction() {
+        User user = mock(User.class);
+        given(user.getId()).willReturn(7L);
+        given(userResolver.currentAuthenticatedOrNull()).willReturn(Optional.of(user));
+        given(quotaService.checkChat("guest-1", "203.0.113.7", 7L)).willReturn(QuotaStatus.USER_LIMIT);
+
+        List<AssistantStreamEvent> events = service.stream("Bonjour", null, "guest-1", "203.0.113.7")
+                .collectList().block(BLOCK_TIMEOUT);
+
+        AssistantStreamEvent.Done done = (AssistantStreamEvent.Done) events.get(events.size() - 1);
+        assertEquals(AssistantService.USER_LIMIT_MESSAGE, done.reply());
+        assertEquals(null, done.action());
+        verify(chatModel, never()).stream(any(Prompt.class));
+        assertEquals(AssistantUsageOutcome.CHAT_USER_LIMIT, singleRecordedEntry().outcome());
+    }
+
+    private AssistantQuotaService realQuotaService(GuestAssistantUsageRepository repository) {
+        return new AssistantQuotaService(
+                repository,
+                "test-secret",
+                new org.springframework.mock.env.MockEnvironment(),
+                3, Duration.ofDays(30), 10, Duration.ofHours(24), 3, Duration.ofHours(24),
+                20, Duration.ofHours(24),
+                10, Duration.ofHours(24), 30, Duration.ofHours(24), 10, Duration.ofHours(24),
+                40, Duration.ofHours(24));
     }
 
     private static String joinedDeltas(List<AssistantStreamEvent> events) {

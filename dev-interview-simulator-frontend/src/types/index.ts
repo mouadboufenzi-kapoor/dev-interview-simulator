@@ -188,4 +188,5 @@ export interface AssistantChatRequest {
 export interface AssistantChatResponse {
   reply: string;
   conversationId: string;
+  action?: string | null;
 }

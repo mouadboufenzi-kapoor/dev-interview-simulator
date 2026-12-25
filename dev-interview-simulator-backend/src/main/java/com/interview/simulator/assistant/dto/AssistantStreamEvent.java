@@ -20,7 +20,13 @@ public sealed interface AssistantStreamEvent {
         }
     }
 
-    record Done(String reply, String conversationId) implements AssistantStreamEvent {
+    String ACTION_SIGNUP = "SIGNUP";
+
+    record Done(String reply, String conversationId, String action) implements AssistantStreamEvent {
+
+        public Done(String reply, String conversationId) {
+            this(reply, conversationId, null);
+        }
 
         @Override
         public String eventName() {

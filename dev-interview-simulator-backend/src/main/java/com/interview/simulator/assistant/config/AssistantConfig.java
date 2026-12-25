@@ -166,6 +166,7 @@ public class AssistantConfig {
             @Value("${spring.ai.ollama.chat.options.keep-alive:30m}") String keepAlive,
             @Value("${assistant.debrief.max-tokens:1200}") int debriefMaxCompletionTokens,
             @Value("${assistant.debrief.reasoning-effort:low}") String debriefReasoningEffort,
+            @Value("${assistant.debrief.temperature:0.8}") double debriefTemperature,
             RestClient.Builder restClientBuilder) {
         List<String> groqApiKeys = groqApiKeys(properties.getGroq().getApiKeys());
         List<ChatChainStepSpec> specs;
@@ -176,7 +177,7 @@ public class AssistantConfig {
             specs = List.of();
         }
         List<ChatStep> steps = buildSteps(specs, properties.getTimeouts(), groqApiKeys, geminiApiKey,
-                ollamaBaseUrl, tunnelSecret, restClientBuilder, temperature, maxTokens, numCtx, keepAlive,
+                ollamaBaseUrl, tunnelSecret, restClientBuilder, debriefTemperature, maxTokens, numCtx, keepAlive,
                 ollamaModel, debriefMaxCompletionTokens, debriefReasoningEffort, true);
         return new AssistantChatGateway(steps, providerSemaphores.byProvider(),
                 streamTimeouts(properties.getTimeouts()),
