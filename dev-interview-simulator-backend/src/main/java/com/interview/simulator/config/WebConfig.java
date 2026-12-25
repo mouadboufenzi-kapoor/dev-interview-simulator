@@ -11,7 +11,8 @@ public class WebConfig implements WebMvcConfigurer {
     private static final String[] ALLOWED_HEADERS = {
             "Authorization",
             "Content-Type",
-            "X-Guest-Access-Token"
+            "X-Guest-Access-Token",
+            "X-Guest-Id"
     };
 
     @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:3000}")
