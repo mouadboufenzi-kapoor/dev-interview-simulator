@@ -54,6 +54,7 @@ import {
   savePlacementSeenChallengeIds,
 } from './api/placementSeen';
 import { trackEvent } from './api/events';
+import { AppSplash } from './components/AppSplash';
 
 type ScreenState =
   | 'SETUP'
@@ -746,10 +747,16 @@ export default function App() {
   };
 
   if (!authReady) {
-    return null;
+    return (
+      <>
+        <AppSplash visible />
+      </>
+    );
   }
 
   return (
+    <>
+    <AppSplash visible={!profilesReady} />
     <div className="relative min-h-screen flex flex-col overflow-x-clip bg-canvas watermark-pattern text-ink selection:bg-peach-500 selection:text-navy-900">
       {screen === 'SETUP' && (
         <div
@@ -975,5 +982,6 @@ export default function App() {
         onOpenPrivacy={handleOpenPrivacy}
       />
     </div>
+    </>
   );
 }

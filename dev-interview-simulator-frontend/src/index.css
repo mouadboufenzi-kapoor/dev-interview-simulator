@@ -885,3 +885,60 @@
     white-space: nowrap;
   }
 }
+
+@keyframes app-splash-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes app-splash-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes app-splash-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.03); }
+}
+
+@keyframes app-splash-word-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.app-splash.app-splash-enter {
+  animation: app-splash-in 220ms ease-out both;
+}
+
+.app-splash.app-splash-leaving {
+  animation: app-splash-out 350ms ease-in both;
+  pointer-events: none;
+}
+
+.app-splash-ring {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    var(--color-brand) 150deg,
+    var(--color-accent) 300deg,
+    transparent 360deg
+  );
+  animation: app-splash-spin 1800ms linear infinite;
+}
+
+.app-splash-word {
+  animation:
+    app-splash-word-in 260ms ease-out both,
+    labobo-thinking-shine 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-splash.app-splash-enter,
+  .app-splash.app-splash-leaving,
+  .app-splash-word {
+    animation: none;
+  }
+  .app-splash-ring {
+    animation: none;
+    background: conic-gradient(var(--color-brand) 0deg 180deg, var(--color-accent) 180deg 360deg);
+  }
+}
