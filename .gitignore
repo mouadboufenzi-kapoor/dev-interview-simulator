@@ -33,3 +33,5 @@ docs/p316/.tmp-*
 
 # --- Résultats du banc d'évaluation de l'assistant ---
 tools/assistant-eval/results/
+
+tools/showcase/work/
