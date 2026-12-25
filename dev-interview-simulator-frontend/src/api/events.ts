@@ -33,6 +33,7 @@ export type AnalyticsEventName =
   | 'debrief_requested'
   | 'debrief_guest_limit_reached'
   | 'debrief_signup_clicked'
+  | 'labobo_next_step_clicked'
   | 'chat_guest_limit_reached';
 
 export interface AnalyticsEventProperties {

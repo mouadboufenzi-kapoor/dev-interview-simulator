@@ -22,10 +22,15 @@ public sealed interface AssistantStreamEvent {
 
     String ACTION_SIGNUP = "SIGNUP";
 
-    record Done(String reply, String conversationId, String action) implements AssistantStreamEvent {
+    record Done(String reply, String conversationId, String action, DebriefNextStep nextStep)
+            implements AssistantStreamEvent {
+
+        public Done(String reply, String conversationId, String action) {
+            this(reply, conversationId, action, null);
+        }
 
         public Done(String reply, String conversationId) {
-            this(reply, conversationId, null);
+            this(reply, conversationId, null, null);
         }
 
         @Override

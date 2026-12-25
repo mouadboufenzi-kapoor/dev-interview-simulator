@@ -6,7 +6,11 @@ import com.interview.simulator.assistant.chat.ChatStreamPart;
 import com.interview.simulator.assistant.debrief.SimulationDebrief;
 import com.interview.simulator.assistant.debrief.SimulationDebriefRepository;
 import com.interview.simulator.assistant.dto.AssistantStreamEvent;
+import com.interview.simulator.assistant.dto.DebriefNextStep;
 import com.interview.simulator.assistant.dto.PlacementLevel;
+import com.interview.simulator.assistant.service.DebriefFallbackWriter.HireVerdict;
+import com.interview.simulator.assistant.service.DebriefVoiceSelector.Tone;
+import com.interview.simulator.assistant.service.DebriefVoiceSelector.Voice;
 import com.interview.simulator.assistant.service.AssistantQuotaService.QuotaStatus;
 import com.interview.simulator.assistant.usage.AssistantUsageEntry;
 import com.interview.simulator.assistant.usage.AssistantUsageOutcome;
@@ -49,10 +53,13 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -75,10 +82,11 @@ class AssistantDebriefServiceTest {
     private static final String CLIENT_ADDRESS = "203.0.113.7";
     private static final Duration BLOCK_TIMEOUT = Duration.ofSeconds(5);
     private static final String EXPECTED_FALLBACK =
-            "Si j'étais le recruteur en face, je ne te prendrais pas encore. "
+            "Si tu étais en face de moi demain, je te dirais qu'il te manque encore pas mal de choses "
+                    + "avant de passer des entretiens. "
                     + "58 % en Développeur Junior (7/12). "
                     + "Tu laisses passer le chrono sur plusieurs questions : tranche plus vite quand tu hésites. "
-                    + "Lance une simulation ciblée sur Docker.";
+                    + "Travaille Docker avec une simulation ciblée.";
 
     private Simulation simulation;
     private SimulationService simulationService;
@@ -146,6 +154,9 @@ class AssistantDebriefServiceTest {
         assertEquals(2, events.size());
         AssistantStreamEvent.Done done = assertInstanceOf(AssistantStreamEvent.Done.class, events.get(1));
         assertEquals("Débrief en cache", done.reply());
+        assertNotNull(done.nextStep());
+        assertEquals(DebriefNextStep.KIND_TARGETED, done.nextStep().kind());
+        assertEquals("Travailler Docker", done.nextStep().label());
         verifyNoInteractions(gateway);
         verify(debriefRepository, never()).save(any());
         List<Message> stored = memory.get(done.conversationId());
@@ -215,6 +226,13 @@ class AssistantDebriefServiceTest {
         assertTrue(data.contains("Score : 58 %"));
         assertTrue(data.contains("Verdict d'embauche : je ne le prendrais pas encore"));
         assertTrue(data.indexOf("Verdict d'embauche") > data.indexOf("Score :"));
+        DebriefVoiceSelector selector = new DebriefVoiceSelector();
+        Tone tone = selector.toneFor(HireVerdict.NOT_YET);
+        Voice voice = selector.select(SIMULATION_ID, null);
+        assertTrue(data.contains("Ton imposé : " + tone.label() + " : " + tone.instruction()));
+        assertTrue(data.contains("Voix : " + voice.label() + " — " + voice.description()));
+        assertTrue(data.contains("Phrase d'ouverture suggérée : "
+                + new DebriefOpenings().opening(voice, tone, SIMULATION_ID)));
         assertTrue(data.contains("Catégories : SQL : 4/4 ; Docker : 1/4"));
         assertTrue(data.contains("Catégories faibles : Docker"));
         assertTrue(data.contains("Hors temps : 2"));
@@ -329,10 +347,45 @@ class AssistantDebriefServiceTest {
         assertEquals(2, events.size());
         AssistantStreamEvent.Done done = assertInstanceOf(AssistantStreamEvent.Done.class, events.get(1));
         assertEquals(EXPECTED_FALLBACK, done.reply());
+        assertNotNull(done.nextStep());
+        assertTrue(done.reply().contains(done.nextStep().label().substring(done.nextStep().label().indexOf(' ') + 1)));
         verify(debriefRepository, never()).save(any());
         List<Message> stored = memory.get(done.conversationId());
         assertEquals(2, stored.size());
         assertEquals(EXPECTED_FALLBACK, stored.get(1).getText());
+    }
+
+    @Test
+    void fallbackTextAnnouncesSameStepAsNextStepButton() {
+        given(simulationService.getSimulationResult(SIMULATION_ID, null)).willReturn(standardResult());
+        given(gateway.stream(anyString(), anyList(), anyString()))
+                .willReturn(Flux.error(new IllegalStateException("panne")));
+
+        List<AssistantStreamEvent> events = stream(CONVERSATION_ID, null);
+
+        AssistantStreamEvent.Done done = assertInstanceOf(AssistantStreamEvent.Done.class, events.get(1));
+        assertNotNull(done.nextStep());
+        assertTrue(done.reply().contains(done.nextStep().label().substring(done.nextStep().label().indexOf(' ') + 1)));
+    }
+
+    @Test
+    void nextStepExcludesDebriefedQuestionsAndUsesSimulationProfile() {
+        Profile simulationProfile = mock(Profile.class);
+        given(simulationProfile.getId()).willReturn(99L);
+        simulation.setProfile(simulationProfile);
+        given(simulationService.getSimulationResult(SIMULATION_ID, null)).willReturn(standardResult());
+        given(gateway.stream(anyString(), anyList(), anyString()))
+                .willReturn(Flux.just(
+                        new ChatStreamPart.Delta("Constat."),
+                        new ChatStreamPart.Completed(STEP, 0)));
+
+        List<AssistantStreamEvent> events = stream(CONVERSATION_ID, null);
+
+        AssistantStreamEvent.Done done = assertInstanceOf(AssistantStreamEvent.Done.class, events.get(events.size() - 1));
+        assertNotNull(done.nextStep());
+        assertEquals(99L, done.nextStep().simulation().profileId());
+        assertEquals(Set.of(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L),
+                done.nextStep().simulation().excludeChallengeIds());
     }
 
     @Test
@@ -631,6 +684,7 @@ class AssistantDebriefServiceTest {
         AssistantStreamEvent.Done done = assertInstanceOf(AssistantStreamEvent.Done.class, events.get(1));
         assertEquals(AssistantDebriefService.GUEST_QUOTA_MESSAGE, done.reply());
         assertEquals("SIGNUP", done.action());
+        assertNull(done.nextStep());
         verifyNoInteractions(gateway);
         verify(debriefRepository, never()).save(any());
         ArgumentCaptor<AssistantUsageEntry> usageCaptor = ArgumentCaptor.forClass(AssistantUsageEntry.class);
@@ -737,7 +791,9 @@ class AssistantDebriefServiceTest {
                 memory,
                 usageRecorder,
                 userResolver,
-                new DebriefFallbackWriter(),
+                new DebriefFallbackWriter(new DebriefVoiceSelector(), new DebriefOpenings()),
+                new DebriefVoiceSelector(),
+                new DebriefOpenings(),
                 quotaService,
                 challengeRepository,
                 new DebriefSignals(),

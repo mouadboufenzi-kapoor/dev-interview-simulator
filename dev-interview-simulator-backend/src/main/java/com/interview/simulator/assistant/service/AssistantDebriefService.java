@@ -6,6 +6,7 @@ import com.interview.simulator.assistant.chat.ThinkBlockStreamFilter;
 import com.interview.simulator.assistant.debrief.SimulationDebrief;
 import com.interview.simulator.assistant.debrief.SimulationDebriefRepository;
 import com.interview.simulator.assistant.dto.AssistantStreamEvent;
+import com.interview.simulator.assistant.dto.DebriefNextStep;
 import com.interview.simulator.assistant.dto.PlacementLevel;
 import com.interview.simulator.assistant.service.AssistantConversationResolver.Conversation;
 import com.interview.simulator.assistant.service.AssistantQuotaService.QuotaStatus;
@@ -15,7 +16,10 @@ import com.interview.simulator.assistant.service.DebriefFallbackWriter.Compariso
 import com.interview.simulator.assistant.service.DebriefFallbackWriter.CompetencyComparison;
 import com.interview.simulator.assistant.service.DebriefFallbackWriter.DebriefFacts;
 import com.interview.simulator.assistant.service.DebriefFallbackWriter.DifficultyBreakdown;
+import com.interview.simulator.assistant.service.DebriefFallbackWriter.HireVerdict;
 import com.interview.simulator.assistant.service.DebriefFallbackWriter.ProfileHistory;
+import com.interview.simulator.assistant.service.DebriefVoiceSelector.Tone;
+import com.interview.simulator.assistant.service.DebriefVoiceSelector.Voice;
 import com.interview.simulator.assistant.service.DebriefSignals.Observation;
 import com.interview.simulator.assistant.usage.AssistantUsageEntry;
 import com.interview.simulator.assistant.usage.AssistantUsageOutcome;
@@ -79,7 +83,7 @@ public class AssistantDebriefService {
     static final String NOT_COMPLETED_MESSAGE = "Le débrief n'est disponible que pour une simulation terminée.";
     static final String GUEST_QUOTA_MESSAGE =
             "Bon, je t'ai déjà donné 3 verdicts gratuits 😄 Pour que je continue à te juger "
-                    + "(avec bienveillance) après chaque test, crée ton compte : 30 secondes, "
+                    + "(avec bienveillance) après chaque test, crée ton compte : 10 secondes, "
                     + "et en bonus je suivrai ta progression.";
 
     private static final Logger log = LoggerFactory.getLogger(AssistantDebriefService.class);
@@ -102,6 +106,8 @@ public class AssistantDebriefService {
     private final AssistantUsageRecorder usageRecorder;
     private final UserResolver userResolver;
     private final DebriefFallbackWriter fallbackWriter;
+    private final DebriefVoiceSelector voiceSelector;
+    private final DebriefOpenings debriefOpenings;
     private final AssistantQuotaService quotaService;
     private final ChallengeRepository challengeRepository;
     private final DebriefSignals debriefSignals;
@@ -121,6 +127,8 @@ public class AssistantDebriefService {
             AssistantUsageRecorder usageRecorder,
             UserResolver userResolver,
             DebriefFallbackWriter fallbackWriter,
+            DebriefVoiceSelector voiceSelector,
+            DebriefOpenings debriefOpenings,
             AssistantQuotaService quotaService,
             ChallengeRepository challengeRepository,
             DebriefSignals debriefSignals,
@@ -138,6 +146,8 @@ public class AssistantDebriefService {
         this.usageRecorder = usageRecorder;
         this.userResolver = userResolver;
         this.fallbackWriter = fallbackWriter;
+        this.voiceSelector = voiceSelector;
+        this.debriefOpenings = debriefOpenings;
         this.quotaService = quotaService;
         this.challengeRepository = challengeRepository;
         this.debriefSignals = debriefSignals;
@@ -166,28 +176,30 @@ public class AssistantDebriefService {
         boolean placement = simulation.isPlacement();
         String profileName = profileName(result);
         DifficultyLevel effectiveNextLevel = placement ? nextPlacementLevel : null;
+        DebriefFacts baseFacts = buildFacts(
+                result, simulation, simulationId, profileName, placement, estimatedLevel, effectiveNextLevel,
+                null, null);
         Optional<SimulationDebrief> cached = debriefRepository.findById(simulationId);
         if (cached.isPresent()) {
             return immediateReply(conversation, cached.get().getContent(),
-                    AssistantUsageOutcome.DEBRIEF_CACHED, authenticated, startNanos, null);
+                    AssistantUsageOutcome.DEBRIEF_CACHED, authenticated, startNanos, null,
+                    fallbackWriter.nextStep(baseFacts));
         }
-        DebriefFacts baseFacts = buildFacts(
-                result, profileName, placement, estimatedLevel, effectiveNextLevel, null, null);
         if (baseFacts.answeredQuestions() < MIN_ANSWERED_QUESTIONS) {
             return immediateReply(conversation, TOO_FEW_ANSWERS_MESSAGE,
-                    AssistantUsageOutcome.DEBRIEF_TOO_FEW, authenticated, startNanos, null);
+                    AssistantUsageOutcome.DEBRIEF_TOO_FEW, authenticated, startNanos, null, null);
         }
         Comparison comparison = buildComparison(simulationId, simulation, result, authenticatedUser);
         ProfileHistory profileHistory = buildProfileHistory(simulationId, simulation, result, authenticatedUser);
         DebriefFacts facts = comparison == null && profileHistory == null
                 ? baseFacts
-                : buildFacts(result, profileName, placement, estimatedLevel, effectiveNextLevel,
-                        comparison, profileHistory);
+                : buildFacts(result, simulation, simulationId, profileName, placement, estimatedLevel,
+                        effectiveNextLevel, comparison, profileHistory);
         QuotaStatus quota = quotaService.checkDebrief(guestId, clientAddress, userId);
         if (quota == QuotaStatus.GUEST_LIMIT) {
             return immediateReply(conversation, GUEST_QUOTA_MESSAGE,
                     AssistantUsageOutcome.DEBRIEF_GUEST_LIMIT, authenticated, startNanos,
-                    AssistantStreamEvent.ACTION_SIGNUP);
+                    AssistantStreamEvent.ACTION_SIGNUP, null);
         }
         if (quota == QuotaStatus.USER_LIMIT) {
             return fallbackOnly(conversation, facts, authenticated, startNanos,
@@ -217,10 +229,11 @@ public class AssistantDebriefService {
             AssistantUsageOutcome outcome,
             boolean authenticated,
             long startNanos,
-            String action) {
+            String action,
+            DebriefNextStep nextStep) {
         remember(conversation.id(), text);
         recordUsage(conversation, outcome, null, 0, authenticated, startNanos);
-        return replies(conversation.id(), text, action);
+        return replies(conversation.id(), text, action, nextStep);
     }
 
     private Flux<AssistantStreamEvent> fallbackOnly(
@@ -232,7 +245,7 @@ public class AssistantDebriefService {
         String text = fallbackWriter.write(facts);
         remember(conversation.id(), text);
         recordUsage(conversation, outcome, null, 0, authenticated, startNanos);
-        return replies(conversation.id(), text, null);
+        return replies(conversation.id(), text, null, fallbackWriter.nextStep(facts));
     }
 
     private Flux<AssistantStreamEvent> generate(
@@ -244,7 +257,8 @@ public class AssistantDebriefService {
             String guestId,
             String clientAddress,
             Long userId) {
-        String dataBlock = buildDataBlock(facts);
+        DebriefNextStep nextStep = fallbackWriter.nextStep(facts);
+        String dataBlock = buildDataBlock(facts, nextStep);
         StringBuilder rawReply = new StringBuilder();
         ThinkBlockStreamFilter thinkFilter = new ThinkBlockStreamFilter();
         Flux<AssistantStreamEvent> body = debriefGateway.stream(
@@ -253,10 +267,10 @@ public class AssistantDebriefService {
                     case ChatStreamPart.Delta delta -> visibleDelta(delta.text(), rawReply, thinkFilter);
                     case ChatStreamPart.Completed completed -> onBlockingThread(() -> finish(
                             simulationId, conversation, facts, completed, rawReply, authenticated, startNanos,
-                            guestId, clientAddress, userId));
+                            guestId, clientAddress, userId, nextStep));
                 })
                 .onErrorResume(error -> onBlockingThread(
-                        () -> fallbackEvent(conversation, facts, authenticated, startNanos)))
+                        () -> fallbackEvent(conversation, facts, authenticated, startNanos, nextStep)))
                 .doOnCancel(() -> recordUsage(conversation, AssistantUsageOutcome.DEBRIEF_CANCELLED,
                         null, 0, authenticated, startNanos));
         return Flux.concat(Mono.just(new AssistantStreamEvent.Start(conversation.id())), body);
@@ -279,10 +293,11 @@ public class AssistantDebriefService {
             long startNanos,
             String guestId,
             String clientAddress,
-            Long userId) {
+            Long userId,
+            DebriefNextStep nextStep) {
         GuardedReply guarded = replyGuard.clean(rawReply.toString());
         if (guarded.status() != GuardStatus.PASSED || guarded.text().isEmpty()) {
-            return fallbackEvent(conversation, facts, authenticated, startNanos);
+            return fallbackEvent(conversation, facts, authenticated, startNanos, nextStep);
         }
         String content = guarded.text();
         storeDebrief(simulationId, content, completed.step());
@@ -290,25 +305,27 @@ public class AssistantDebriefService {
         remember(conversation.id(), content);
         recordUsage(conversation, AssistantUsageOutcome.DEBRIEF_ANSWERED,
                 completed.step(), completed.fallbackCount(), authenticated, startNanos);
-        return new AssistantStreamEvent.Done(content, conversation.id());
+        return new AssistantStreamEvent.Done(content, conversation.id(), null, nextStep);
     }
 
     private AssistantStreamEvent fallbackEvent(
-            Conversation conversation, DebriefFacts facts, boolean authenticated, long startNanos) {
+            Conversation conversation, DebriefFacts facts, boolean authenticated, long startNanos,
+            DebriefNextStep nextStep) {
         String text = fallbackWriter.write(facts);
         remember(conversation.id(), text);
         recordUsage(conversation, AssistantUsageOutcome.DEBRIEF_FALLBACK, null, 0, authenticated, startNanos);
-        return new AssistantStreamEvent.Done(text, conversation.id());
+        return new AssistantStreamEvent.Done(text, conversation.id(), null, nextStep);
     }
 
     private Flux<AssistantStreamEvent> onBlockingThread(Callable<AssistantStreamEvent> task) {
         return Mono.fromCallable(task).subscribeOn(Schedulers.boundedElastic()).flux();
     }
 
-    private Flux<AssistantStreamEvent> replies(String conversationId, String text, String action) {
+    private Flux<AssistantStreamEvent> replies(
+            String conversationId, String text, String action, DebriefNextStep nextStep) {
         return Flux.just(
                 new AssistantStreamEvent.Start(conversationId),
-                new AssistantStreamEvent.Done(text, conversationId, action));
+                new AssistantStreamEvent.Done(text, conversationId, action, nextStep));
     }
 
     private void remember(String conversationId, String text) {
@@ -476,6 +493,8 @@ public class AssistantDebriefService {
 
     private DebriefFacts buildFacts(
             SimulationResultDTO result,
+            Simulation simulation,
+            Long simulationId,
             String profileName,
             boolean placement,
             PlacementLevel estimatedLevel,
@@ -493,6 +512,20 @@ public class AssistantDebriefService {
                 : (int) Math.round(result.successPercentage());
         long totalSeconds = result.totalTimeSpentSeconds() == null ? 0 : result.totalTimeSpentSeconds();
         long averageSeconds = total == 0 ? 0 : Math.round((double) totalSeconds / total);
+        Long simulationProfileId = simulation.getProfile() == null
+                ? null
+                : simulation.getProfile().getId();
+        ChallengeType simulationMode = simulation.getMode() != null
+                ? simulation.getMode()
+                : result.mode();
+        DifficultyLevel simulationDifficulty = simulation.getDifficulty() != null
+                ? simulation.getDifficulty()
+                : result.difficulty();
+        List<Long> excludeChallengeIds = questions.stream()
+                .map(QuestionSummaryDTO::challengeId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
         return new DebriefFacts(
                 profileName,
                 difficultyLabel(result.difficulty()),
@@ -514,7 +547,12 @@ public class AssistantDebriefService {
                 comparison,
                 difficultyBreakdown(questions),
                 profileHistory,
-                debriefSignals.analyze(questions, estimatedTimes(questions), placement));
+                debriefSignals.analyze(questions, estimatedTimes(questions), placement),
+                simulationProfileId,
+                simulationMode,
+                simulationDifficulty,
+                excludeChallengeIds,
+                simulationId);
     }
 
     private Map<Long, Integer> estimatedTimes(List<QuestionSummaryDTO> questions) {
@@ -590,7 +628,12 @@ public class AssistantDebriefService {
         };
     }
 
-    private String buildDataBlock(DebriefFacts facts) {
+    private String buildDataBlock(DebriefFacts facts, DebriefNextStep nextStep) {
+        HireVerdict hireVerdict = fallbackWriter.hireVerdict(facts);
+        Tone tone = voiceSelector.toneFor(hireVerdict);
+        Long previousCount = facts.profileHistory() == null ? null : facts.profileHistory().previousCount();
+        Voice voice = voiceSelector.select(facts.simulationId(), previousCount);
+        String opening = debriefOpenings.opening(voice, tone, facts.simulationId());
         StringBuilder block = new StringBuilder();
         block.append("Profil : ").append(facts.profileName()).append('\n');
         block.append("Mode : ").append(facts.mode()).append('\n');
@@ -600,9 +643,15 @@ public class AssistantDebriefService {
                 .append(facts.estimatedLevel() == null ? "non précisé" : facts.estimatedLevel()).append('\n');
         block.append("Niveau suivant proposé : ")
                 .append(facts.nextPlacementLevel() == null ? NONE : facts.nextPlacementLevel()).append('\n');
+        block.append("Prochaine étape proposée : ")
+                .append(nextStep == null ? NONE : nextStep.label()).append('\n');
         block.append("Score : ").append(facts.scorePercent()).append(" %\n");
-        block.append("Verdict d'embauche : ")
-                .append(fallbackWriter.hireVerdict(facts).label()).append('\n');
+        block.append("Verdict d'embauche : ").append(hireVerdict.label()).append('\n');
+        block.append("Ton imposé : ").append(tone.label()).append(" : ")
+                .append(tone.instruction()).append('\n');
+        block.append("Voix : ").append(voice.label()).append(" — ")
+                .append(voice.description()).append('\n');
+        block.append("Phrase d'ouverture suggérée : ").append(opening).append('\n');
         block.append("Par difficulté des questions : ")
                 .append(formatDifficultyBreakdown(facts.difficultyBreakdown())).append('\n');
         if (facts.comparison() == null) {

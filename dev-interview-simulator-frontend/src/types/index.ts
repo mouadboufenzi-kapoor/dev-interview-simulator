@@ -185,8 +185,31 @@ export interface AssistantChatRequest {
   conversationId?: string;
 }
 
+export type DebriefNextStepKind =
+  | 'PLACEMENT_CONTINUE'
+  | 'TARGETED'
+  | 'REPEAT'
+  | 'LEVEL_UP'
+  | 'CONFIRM';
+
+export interface DebriefNextSimulation {
+  mode: ChallengeType;
+  difficulty?: DifficultyLevel | null;
+  profileId?: number | null;
+  categoryIds?: number[] | null;
+  skillIds?: number[] | null;
+  excludeChallengeIds?: number[] | null;
+}
+
+export interface DebriefNextStep {
+  kind: DebriefNextStepKind;
+  label: string;
+  simulation: DebriefNextSimulation | null;
+}
+
 export interface AssistantChatResponse {
   reply: string;
   conversationId: string;
   action?: string | null;
+  nextStep?: DebriefNextStep | null;
 }
