@@ -517,8 +517,11 @@ export const AssistantWidget = () => {
               <div className="min-w-0 leading-tight">
                 <h2 className="text-[14px] font-bold md:text-[15px]">Labobo</h2>
                 <p className="flex items-center gap-1.5 text-[11px] font-medium opacity-80">
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full border border-border bg-success" />
-                  En ligne
+                  <span
+                    aria-hidden="true"
+                    className={`h-2 w-2 rounded-full border border-border ${asleep ? 'bg-muted' : 'bg-success'}`}
+                  />
+                  {asleep ? 'En veille' : 'En ligne'}
                 </p>
               </div>
             </div>
@@ -683,7 +686,9 @@ export const AssistantWidget = () => {
           >
             {draft.length >= LENGTH_WARNING_THRESHOLD
               ? `${draft.length}/${MAX_MESSAGE_LENGTH} caractères, fais court 😉`
-              : 'Labobo peut se tromper, vérifie les infos importantes.'}
+              : asleep
+                ? 'Labobo a beaucoup parlé aujourd\'hui, il revient demain 😴'
+                : 'Labobo peut se tromper, vérifie les infos importantes.'}
           </p>
         </div>
       )}

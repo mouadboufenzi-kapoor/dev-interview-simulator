@@ -79,7 +79,7 @@ public class AssistantDebriefService {
     static final String NOT_COMPLETED_MESSAGE = "Le débrief n'est disponible que pour une simulation terminée.";
     static final String GUEST_QUOTA_MESSAGE =
             "Bon, je t'ai déjà donné 3 verdicts gratuits 😄 Pour que je continue à te juger "
-                    + "(avec bienveillance) après chaque test, crée ton compte : 30 secondes, "
+                    + "(avec bienveillance) après chaque test, crée ton compte : 10 secondes, "
                     + "et en bonus je suivrai ta progression.";
 
     private static final Logger log = LoggerFactory.getLogger(AssistantDebriefService.class);
