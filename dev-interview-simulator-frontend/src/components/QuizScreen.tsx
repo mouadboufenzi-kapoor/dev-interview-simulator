@@ -216,8 +216,8 @@ export const QuizScreen = ({
     return (
       <div className="w-full max-w-4xl mx-auto py-16 text-center">
         <LoadingNotice
-          message="Préparation de votre bilan…"
-          detail="La session est en cours de clôture, un instant."
+          message="Labobo corrige tes réponses…"
+          detail="Ton bilan arrive dans un instant."
         />
       </div>
     );
