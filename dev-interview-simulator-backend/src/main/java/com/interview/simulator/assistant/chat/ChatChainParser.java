@@ -72,7 +72,7 @@ public final class ChatChainParser {
                 && apiKeys.stream().anyMatch(key -> key != null && !key.isBlank());
         if (!present) {
             throw new IllegalStateException("Clé API manquante pour l'étape " + token
-                    + " : définis GROQ_API_KEY_1 à GROQ_API_KEY_5 (ou GROQ_API_KEY).");
+                    + " : définis GROQ_API_KEY_1 à GROQ_API_KEY_9 (ou GROQ_API_KEY).");
         }
     }
 
