@@ -103,8 +103,11 @@ export const AssistantWidget = () => {
       setDebriefSignal((event as CustomEvent<LaboboDebriefSignal | null>).detail ?? null);
     };
     window.addEventListener(LABOBO_DEBRIEF_EVENT, onDebrief);
-    setDebriefSignal(getLaboboDebriefSignal());
-    return () => window.removeEventListener(LABOBO_DEBRIEF_EVENT, onDebrief);
+    const syncTimer = window.setTimeout(() => setDebriefSignal(getLaboboDebriefSignal()), 0);
+    return () => {
+      window.clearTimeout(syncTimer);
+      window.removeEventListener(LABOBO_DEBRIEF_EVENT, onDebrief);
+    };
   }, []);
 
 
@@ -167,11 +170,13 @@ export const AssistantWidget = () => {
 
   useEffect(() => {
     if (!thinking) return;
-    setThinkingWordIndex(0);
     const timer = window.setTimeout(() => {
       setThinkingWordIndex(ASSISTANT_THINKING_WORDS.length - 1);
     }, THINKING_SLOW_DELAY_MS);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      setThinkingWordIndex(0);
+    };
   }, [thinking]);
 
   useEffect(() => {
