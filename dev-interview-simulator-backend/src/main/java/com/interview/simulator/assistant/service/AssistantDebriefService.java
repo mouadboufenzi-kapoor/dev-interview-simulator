@@ -16,11 +16,14 @@ import com.interview.simulator.assistant.service.DebriefFallbackWriter.Competenc
 import com.interview.simulator.assistant.service.DebriefFallbackWriter.DebriefFacts;
 import com.interview.simulator.assistant.service.DebriefFallbackWriter.DifficultyBreakdown;
 import com.interview.simulator.assistant.service.DebriefFallbackWriter.ProfileHistory;
+import com.interview.simulator.assistant.service.DebriefSignals.Observation;
 import com.interview.simulator.assistant.usage.AssistantUsageEntry;
 import com.interview.simulator.assistant.usage.AssistantUsageOutcome;
 import com.interview.simulator.assistant.usage.AssistantUsageRecorder;
+import com.interview.simulator.challenge.entity.Challenge;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
+import com.interview.simulator.challenge.repository.ChallengeRepository;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.exception.RateLimitExceededException;
 import com.interview.simulator.exception.ResourceNotFoundException;
@@ -56,9 +59,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
@@ -98,6 +103,8 @@ public class AssistantDebriefService {
     private final UserResolver userResolver;
     private final DebriefFallbackWriter fallbackWriter;
     private final AssistantQuotaService quotaService;
+    private final ChallengeRepository challengeRepository;
+    private final DebriefSignals debriefSignals;
     private final String debriefPrompt;
 
     public AssistantDebriefService(
@@ -115,6 +122,8 @@ public class AssistantDebriefService {
             UserResolver userResolver,
             DebriefFallbackWriter fallbackWriter,
             AssistantQuotaService quotaService,
+            ChallengeRepository challengeRepository,
+            DebriefSignals debriefSignals,
             @Value("classpath:prompts/assistant-debrief.st") Resource debriefPromptResource) {
         this.simulationService = simulationService;
         this.simulationRepository = simulationRepository;
@@ -130,6 +139,8 @@ public class AssistantDebriefService {
         this.userResolver = userResolver;
         this.fallbackWriter = fallbackWriter;
         this.quotaService = quotaService;
+        this.challengeRepository = challengeRepository;
+        this.debriefSignals = debriefSignals;
         this.debriefPrompt = loadPrompt(debriefPromptResource);
     }
 
@@ -502,7 +513,26 @@ public class AssistantDebriefService {
                 safe(result.weakSkillResults()),
                 comparison,
                 difficultyBreakdown(questions),
-                profileHistory);
+                profileHistory,
+                debriefSignals.analyze(questions, estimatedTimes(questions), placement));
+    }
+
+    private Map<Long, Integer> estimatedTimes(List<QuestionSummaryDTO> questions) {
+        List<Long> ids = questions.stream()
+                .map(QuestionSummaryDTO::challengeId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Integer> times = new HashMap<>();
+        for (Challenge challenge : challengeRepository.findAllById(ids)) {
+            if (challenge.getId() != null && challenge.getEstimatedTimeSeconds() != null) {
+                times.put(challenge.getId(), challenge.getEstimatedTimeSeconds());
+            }
+        }
+        return times;
     }
 
     private List<DifficultyBreakdown> difficultyBreakdown(List<QuestionSummaryDTO> questions) {
@@ -571,6 +601,8 @@ public class AssistantDebriefService {
         block.append("Niveau suivant proposé : ")
                 .append(facts.nextPlacementLevel() == null ? NONE : facts.nextPlacementLevel()).append('\n');
         block.append("Score : ").append(facts.scorePercent()).append(" %\n");
+        block.append("Verdict d'embauche : ")
+                .append(fallbackWriter.hireVerdict(facts).label()).append('\n');
         block.append("Par difficulté des questions : ")
                 .append(formatDifficultyBreakdown(facts.difficultyBreakdown())).append('\n');
         if (facts.comparison() == null) {
@@ -592,11 +624,22 @@ public class AssistantDebriefService {
         block.append("Sans réponse : ").append(facts.unansweredQuestions()).append('\n');
         block.append("Temps moyen par question : ")
                 .append(facts.averageSecondsPerQuestion()).append(" s\n");
+        appendObservations(block, facts.observations());
         block.append("Catégories : ").append(formatCompetencies(facts.categories())).append('\n');
         block.append("Compétences : ").append(formatCompetencies(facts.skills())).append('\n');
         block.append("Catégories faibles : ").append(formatNames(facts.weakCategories())).append('\n');
         block.append("Compétences faibles : ").append(formatNames(facts.weakSkills()));
         return "<donnees>\n" + block + "\n</donnees>";
+    }
+
+    private void appendObservations(StringBuilder block, List<Observation> observations) {
+        if (observations == null || observations.isEmpty()) {
+            return;
+        }
+        block.append("Observations (de la plus marquante à la moins marquante) :\n");
+        for (Observation observation : observations) {
+            block.append("- ").append(observation.line()).append('\n');
+        }
     }
 
     private String formatProfileHistory(ProfileHistory history) {

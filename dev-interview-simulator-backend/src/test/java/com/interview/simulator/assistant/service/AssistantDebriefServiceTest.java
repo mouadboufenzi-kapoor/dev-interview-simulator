@@ -11,7 +11,9 @@ import com.interview.simulator.assistant.service.AssistantQuotaService.QuotaStat
 import com.interview.simulator.assistant.usage.AssistantUsageEntry;
 import com.interview.simulator.assistant.usage.AssistantUsageOutcome;
 import com.interview.simulator.assistant.usage.AssistantUsageRecorder;
+import com.interview.simulator.challenge.entity.Challenge;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
+import com.interview.simulator.challenge.repository.ChallengeRepository;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.exception.ResourceNotFoundException;
 import com.interview.simulator.profile.entity.Profile;
@@ -73,8 +75,9 @@ class AssistantDebriefServiceTest {
     private static final String CLIENT_ADDRESS = "203.0.113.7";
     private static final Duration BLOCK_TIMEOUT = Duration.ofSeconds(5);
     private static final String EXPECTED_FALLBACK =
-            "Tu tiens la route sur les bases, mais un recruteur sentirait vite tes limites : 58 % en Développeur Junior (7/12). "
-                    + "Ton point faible, c'est Docker (1/4) : un recruteur te ferait travailler ça. "
+            "Si j'étais le recruteur en face, je ne te prendrais pas encore. "
+                    + "58 % en Développeur Junior (7/12). "
+                    + "Tu laisses passer le chrono sur plusieurs questions : tranche plus vite quand tu hésites. "
                     + "Lance une simulation ciblée sur Docker.";
 
     private Simulation simulation;
@@ -87,6 +90,7 @@ class AssistantDebriefServiceTest {
     private AssistantUsageRecorder usageRecorder;
     private UserResolver userResolver;
     private AssistantQuotaService quotaService;
+    private ChallengeRepository challengeRepository;
     private AssistantDebriefService service;
 
     @BeforeEach
@@ -101,6 +105,7 @@ class AssistantDebriefServiceTest {
         given(userResolver.currentAuthenticatedOrNull()).willReturn(Optional.empty());
         quotaService = mock(AssistantQuotaService.class);
         given(quotaService.checkDebrief(any(), any(), any())).willReturn(QuotaStatus.ALLOWED);
+        challengeRepository = mock(ChallengeRepository.class);
         memory = MessageWindowChatMemory.builder()
                 .chatMemoryRepository(new InMemoryChatMemoryRepository())
                 .maxMessages(10)
@@ -208,6 +213,8 @@ class AssistantDebriefServiceTest {
         assertTrue(data.contains("Profil : Développeur"));
         assertTrue(data.contains("Difficulté : Junior"));
         assertTrue(data.contains("Score : 58 %"));
+        assertTrue(data.contains("Verdict d'embauche : je ne le prendrais pas encore"));
+        assertTrue(data.indexOf("Verdict d'embauche") > data.indexOf("Score :"));
         assertTrue(data.contains("Catégories : SQL : 4/4 ; Docker : 1/4"));
         assertTrue(data.contains("Catégories faibles : Docker"));
         assertTrue(data.contains("Hors temps : 2"));
@@ -240,6 +247,47 @@ class AssistantDebriefServiceTest {
         assertFalse(data.contains("Avancé"));
         assertFalse(data.contains("Énoncé secret"));
         assertFalse(data.contains("Bonne réponse secrète"));
+    }
+
+    @Test
+    void dataBlockIncludesObservationsWithoutQuestionContent() {
+        given(simulationService.getSimulationResult(SIMULATION_ID, null)).willReturn(standardResult());
+        given(gateway.stream(anyString(), anyList(), anyString()))
+                .willReturn(Flux.just(
+                        new ChatStreamPart.Delta("Constat."),
+                        new ChatStreamPart.Completed(STEP, 0)));
+
+        stream(CONVERSATION_ID, null);
+
+        ArgumentCaptor<String> dataCaptor = ArgumentCaptor.forClass(String.class);
+        verify(gateway).stream(anyString(), anyList(), dataCaptor.capture());
+        String data = dataCaptor.getValue();
+        assertTrue(data.contains("Observations (de la plus marquante à la moins marquante) :"));
+        assertTrue(data.contains("- Chrono : 2 questions hors temps sur 12"));
+        assertTrue(data.lines().filter(line -> line.startsWith("- ")).count() <= 3);
+        assertFalse(data.contains("Énoncé secret"));
+        assertFalse(data.contains("Option choisie secrète"));
+        assertFalse(data.contains("Bonne réponse secrète"));
+    }
+
+    @Test
+    void dataBlockHasNoObservationLineWhenNoSignalIsDetected() {
+        given(simulationService.getSimulationResult(SIMULATION_ID, null)).willReturn(noSignalResult());
+        List<Challenge> challenges = List.of(
+                challenge(1L, 2), challenge(2L, 2), challenge(3L, 2), challenge(4L, 2));
+        given(challengeRepository.findAllById(any())).willReturn(challenges);
+        given(gateway.stream(anyString(), anyList(), anyString()))
+                .willReturn(Flux.just(
+                        new ChatStreamPart.Delta("Constat."),
+                        new ChatStreamPart.Completed(STEP, 0)));
+
+        stream(CONVERSATION_ID, null);
+
+        ArgumentCaptor<String> dataCaptor = ArgumentCaptor.forClass(String.class);
+        verify(gateway).stream(anyString(), anyList(), dataCaptor.capture());
+        String data = dataCaptor.getValue();
+        assertFalse(data.contains("Observations"));
+        assertTrue(data.contains("Par difficulté des questions : Junior 2/4"));
     }
 
     @Test
@@ -610,6 +658,40 @@ class AssistantDebriefServiceTest {
         assertEquals(AssistantUsageOutcome.DEBRIEF_USER_LIMIT, usageCaptor.getValue().outcome());
     }
 
+    private Challenge challenge(long id, int estimatedTimeSeconds) {
+        Challenge challenge = mock(Challenge.class);
+        given(challenge.getId()).willReturn(id);
+        given(challenge.getEstimatedTimeSeconds()).willReturn(estimatedTimeSeconds);
+        return challenge;
+    }
+
+    private SimulationResultDTO noSignalResult() {
+        List<QuestionSummaryDTO> questions = List.of(
+                question(1L, true, DifficultyLevel.JUNIOR),
+                question(2L, true, DifficultyLevel.JUNIOR),
+                question(3L, false, DifficultyLevel.JUNIOR),
+                question(4L, false, DifficultyLevel.JUNIOR));
+        List<CompetencyResult> categories = List.of(new CompetencyResult(2L, "SQL", 2, 4));
+        return new SimulationResultDTO(
+                SIMULATION_ID,
+                2,
+                4,
+                50.0,
+                4L,
+                4,
+                4,
+                com.interview.simulator.challenge.entity.ChallengeType.SITUATIONAL_QCM,
+                DifficultyLevel.JUNIOR,
+                1L,
+                CompetencySource.CATEGORY,
+                categories,
+                List.of(),
+                List.of(),
+                categories,
+                List.of(),
+                questions);
+    }
+
     private void authenticate(String username) {
         User user = mock(User.class);
         given(user.getUsername()).willReturn(username);
@@ -657,6 +739,8 @@ class AssistantDebriefServiceTest {
                 userResolver,
                 new DebriefFallbackWriter(),
                 quotaService,
+                challengeRepository,
+                new DebriefSignals(),
                 new ClassPathResource("prompts/assistant-debrief.st"));
     }
 
