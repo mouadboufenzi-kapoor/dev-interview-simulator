@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { backdropAnimation, panelAnimation, usePresence } from '../hooks/usePresence';
 import { Button } from './common/Button';
 
 interface Props {
@@ -11,12 +12,13 @@ interface Props {
 export const ProfileIntroModal = ({ open, onClose }: Props) => {
   const panelRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(panelRef, open, onClose);
+  const { mounted, leaving } = usePresence(open);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 ${backdropAnimation(leaving)}`}
       onClick={onClose}
     >
       <div
@@ -26,7 +28,7 @@ export const ProfileIntroModal = ({ open, onClose }: Props) => {
         aria-labelledby="profile-intro-title"
         tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
-        className="w-full max-w-md rounded-xl border-2 border-border bg-surface p-5 shadow-2xl"
+        className={`w-full max-w-md rounded-xl border-2 border-border bg-surface p-5 shadow-2xl ${panelAnimation(leaving)}`}
       >
         <h2 id="profile-intro-title" className="font-serif text-xl font-bold text-ink">
           Nouveau : plusieurs profils

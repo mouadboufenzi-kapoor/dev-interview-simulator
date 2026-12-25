@@ -13,6 +13,7 @@ public class AssistantChatProperties {
     private Groq groq = new Groq();
     private Duration semaphoreWait = Duration.ofSeconds(20);
     private Duration defaultCooldown = Duration.ofSeconds(60);
+    private Duration streamTimeout = Duration.ofMinutes(3);
     private Concurrency concurrency = new Concurrency();
     private Timeouts timeouts = new Timeouts();
 
@@ -46,6 +47,14 @@ public class AssistantChatProperties {
 
     public void setDefaultCooldown(Duration defaultCooldown) {
         this.defaultCooldown = defaultCooldown;
+    }
+
+    public Duration getStreamTimeout() {
+        return streamTimeout;
+    }
+
+    public void setStreamTimeout(Duration streamTimeout) {
+        this.streamTimeout = streamTimeout;
     }
 
     public Concurrency getConcurrency() {

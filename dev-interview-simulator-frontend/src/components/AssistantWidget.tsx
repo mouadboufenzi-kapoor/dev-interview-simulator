@@ -5,7 +5,15 @@ import { ASSISTANT_REPLIES, ASSISTANT_WELCOME, type AssistantReply } from '../co
 import { useAssistantChat, type AssistantMessage } from '../hooks/useAssistantChat';
 import { AssistantQuickReplies } from './AssistantQuickReplies';
 import { LaboboAvatar } from './LaboboAvatar';
-import { LABOBO_OPEN_EVENT } from '../utils/laboboIntro';
+import {
+  LABOBO_DEBRIEF_EVENT,
+  LABOBO_OPEN_EVENT,
+  getLaboboDebriefSignal,
+  hasLaboboDebriefed,
+  markLaboboDebriefed,
+  unmarkLaboboDebriefed,
+  type LaboboDebriefSignal,
+} from '../utils/laboboIntro';
 import { useLaboboGaze } from '../hooks/useLaboboGaze';
 import { trackEvent } from '../api/events';
 
@@ -37,12 +45,20 @@ const messageBubbleClass = (message: AssistantMessage): string => {
 
 export const AssistantWidget = () => {
   const [open, setOpen] = useState(false);
+  const [debriefSignal, setDebriefSignal] = useState<LaboboDebriefSignal | null>(() =>
+    getLaboboDebriefSignal()
+  );
   const [closing, setClosing] = useState(false);
+  const [debriefStarting, setDebriefStarting] = useState(false);
+  const debriefInFlightRef = useRef<number | null>(null);
   const closingTimerRef = useRef<number | null>(null);
   const [faqState, setFaqState] = useState<FaqState>('hidden');
   const [dismissedFallbackId, setDismissedFallbackId] = useState<string | null>(null);
+  const [dismissedDebriefId, setDismissedDebriefId] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
-  const { messages, pending, send, answerLocally, reset } = useAssistantChat();
+  const { messages, pending, streamingMessageId, send, startDebrief, answerLocally, reset } =
+    useAssistantChat();
+  const streaming = streamingMessageId !== null;
   const bubbleRef = useRef<HTMLButtonElement | null>(null);
   const wasOpenRef = useRef(false);
   const gaze = useLaboboGaze(bubbleRef, !open);
@@ -59,6 +75,15 @@ export const AssistantWidget = () => {
   }, []);
 
   useEffect(() => {
+    const onDebrief = (event: Event) => {
+      setDebriefSignal((event as CustomEvent<LaboboDebriefSignal | null>).detail ?? null);
+    };
+    window.addEventListener(LABOBO_DEBRIEF_EVENT, onDebrief);
+    setDebriefSignal(getLaboboDebriefSignal());
+    return () => window.removeEventListener(LABOBO_DEBRIEF_EVENT, onDebrief);
+  }, []);
+
+  useEffect(() => {
     if (open && !wasOpenRef.current) trackEvent('assistant_opened');
     wasOpenRef.current = open;
   }, [open]);
@@ -70,9 +95,19 @@ export const AssistantWidget = () => {
   const lastAssistantId = lastAssistantMessage?.id ?? null;
   const isFallback = lastAssistantMessage?.kind === 'fallback';
   const autoOpenFaq = isFallback && lastAssistantId !== dismissedFallbackId;
-  const faqVisible = !pending && messages.length > 0 && (faqState === 'visible' || autoOpenFaq);
-  const faqRendered = messages.length > 0 && (faqVisible || faqState === 'leaving');
+  const faqVisible = !pending && (faqState === 'visible' || autoOpenFaq);
+  const faqRendered = faqVisible || faqState === 'leaving';
   const canSend = !pending && draft.trim().length > 0;
+  const debriefAvailable =
+    debriefSignal !== null && !hasLaboboDebriefed(debriefSignal.simulationId);
+  const debriefAlert = debriefAvailable && debriefSignal?.vibrate === true;
+  const showDebriefBubble =
+    debriefAlert &&
+    !open &&
+    debriefSignal !== null &&
+    dismissedDebriefId !== debriefSignal.simulationId;
+  const showWelcome =
+    messages[0]?.kind !== 'debrief' && !(debriefStarting && messages.length === 0);
 
   useEffect(() => {
     if (open) panelRef.current?.focus({ preventScroll: true });
@@ -170,10 +205,44 @@ export const AssistantWidget = () => {
   };
 
   const handleReset = () => {
+    const debriefId = debriefInFlightRef.current;
+    if (debriefId !== null) {
+      debriefInFlightRef.current = null;
+      setDebriefStarting(false);
+      unmarkLaboboDebriefed(debriefId);
+      const currentSignal = getLaboboDebriefSignal();
+      if (currentSignal && currentSignal.simulationId === debriefId) setDebriefSignal(currentSignal);
+    }
     clearFaqLeaveTimer();
     setFaqState('hidden');
     setDismissedFallbackId(null);
     reset();
+  };
+
+  const dismissDebriefBubble = () => {
+    if (debriefSignal) setDismissedDebriefId(debriefSignal.simulationId);
+  };
+
+  const handleDebriefRequest = () => {
+    const signal = debriefSignal;
+    if (!signal || !debriefAvailable || pending) return;
+    markLaboboDebriefed(signal.simulationId);
+    setDebriefSignal(null);
+    debriefInFlightRef.current = signal.simulationId;
+    setDebriefStarting(true);
+    trackEvent('debrief_requested', { simulationId: signal.simulationId });
+    finishClosing();
+    setOpen(true);
+    void startDebrief(
+      signal.simulationId,
+      signal.guestAccessToken,
+      signal.estimatedLevel,
+      signal.nextPlacementLevel
+    ).finally(() => {
+      if (debriefInFlightRef.current !== signal.simulationId) return;
+      debriefInFlightRef.current = null;
+      setDebriefStarting(false);
+    });
   };
 
   const handleSubmit = (event: React.FormEvent) => {
@@ -189,13 +258,54 @@ export const AssistantWidget = () => {
 
   return createPortal(
     <>
+      {showDebriefBubble && (
+        <div className="popup-panel fixed bottom-[136px] left-4 right-4 z-40 md:bottom-[148px] md:left-auto md:right-8 md:w-[260px]">
+          <div className="relative rounded-[8px] border-2 border-border bg-cta-bg shadow-[4px_4px_0_var(--color-accent)] md:bg-card">
+            <button
+              type="button"
+              onClick={handleDebriefRequest}
+              disabled={pending}
+              aria-label="Ouvrir le verdict de Labobo sur ta simulation"
+              className="flex w-full flex-col gap-0.5 rounded-[6px] bg-transparent py-3 pl-3.5 pr-10 text-left transition-colors hover:bg-white/10 disabled:opacity-60 md:hover:bg-black/5"
+            >
+              <span className="text-[14px] font-bold leading-tight text-cta-text md:text-[16px] md:text-text">
+                Ton verdict est prêt
+              </span>
+              <span className="text-[13px] leading-snug text-cta-text/80 md:text-[14px] md:text-muted">
+                Labobo a un avis franc sur ta simulation
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={dismissDebriefBubble}
+              aria-label="Fermer la bulle du verdict"
+              className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-transparent text-cta-text/80 transition-colors hover:bg-white/10 hover:text-cta-text md:text-muted md:hover:bg-black/5 md:hover:text-text"
+            >
+              <X size={14} strokeWidth={2.5} aria-hidden="true" />
+            </button>
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-[7px] right-4 h-3 w-3 rotate-45 border-b-2 border-r-2 border-border bg-cta-bg md:right-8 md:bg-card"
+            />
+          </div>
+        </div>
+      )}
+
       <button
         ref={bubbleRef}
         type="button"
-        onClick={() => (open ? closePanel() : openPanel())}
+        onClick={() => {
+          if (open) {
+            closePanel();
+          } else if (showDebriefBubble) {
+            handleDebriefRequest();
+          } else {
+            openPanel();
+          }
+        }}
         aria-label="Ouvrir Coach Labobo, l'assistant InterviewLab"
         aria-expanded={open}
-        className="assistant-bubble fixed bottom-[68px] -right-3 z-40 flex h-[64px] w-[64px] items-center justify-center motion-reduce:animate-none md:right-8 md:animate-none"
+        className={`assistant-bubble fixed bottom-[68px] -right-3 z-40 flex h-[64px] w-[64px] items-center justify-center motion-reduce:animate-none md:right-8 md:animate-none${showDebriefBubble ? ' labobo-debrief-vibrate' : ''}`}
       >
         <LaboboAvatar size={64} gaze={gaze} className="labobo-launcher" />
       </button>
@@ -226,16 +336,16 @@ export const AssistantWidget = () => {
           onAnimationEnd={(event) => {
             if (closing && event.target === event.currentTarget) finishClosing();
           }}
-          className={`assistant-panel${closing ? ' assistant-panel-leaving pointer-events-none' : ''} fixed bottom-[138px] left-4 right-4 z-40 flex h-[70vh] max-h-[70vh] flex-col overflow-hidden rounded-[8px] border-2 border-border bg-card shadow-[6px_6px_0_var(--color-accent)] md:bottom-[102px] md:left-auto md:right-8 md:h-auto md:max-h-[560px] md:w-[360px]`}
+          className={`assistant-panel${closing ? ' assistant-panel-leaving pointer-events-none' : ''} fixed bottom-[138px] left-4 right-4 z-40 flex h-[70vh] max-h-[70vh] flex-col overflow-hidden rounded-[8px] border-2 border-border bg-card shadow-[6px_6px_0_var(--color-accent)] md:bottom-[102px] md:left-auto md:right-8 md:h-[min(520px,calc(100dvh-192px))] md:max-h-none md:w-[380px]`}
         >
           <div className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-border bg-nav px-3.5 py-2 text-nav-text md:px-4 md:py-2.5">
             <div className="flex min-w-0 items-center gap-2.5">
               <LaboboAvatar size={40} className="labobo-header-avatar shrink-0" />
               <div className="min-w-0 leading-tight">
-                <h2 className="text-[14px] font-bold md:text-[15px]">Coach Labobo</h2>
+                <h2 className="text-[14px] font-bold md:text-[15px]">Labobo</h2>
                 <p className="flex items-center gap-1.5 text-[11px] font-medium opacity-80">
                   <span aria-hidden="true" className="h-2 w-2 rounded-full border border-border bg-success" />
-                  En ligne, prêt à t'aider
+                  En ligne
                 </p>
               </div>
             </div>
@@ -263,8 +373,9 @@ export const AssistantWidget = () => {
             ref={messagesRef}
             className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 md:px-4 md:py-3"
             aria-live="polite"
+            aria-busy={streaming}
           >
-            <p className={ASSISTANT_BUBBLE_CLASS}>{ASSISTANT_WELCOME}</p>
+            {showWelcome && <p className={ASSISTANT_BUBBLE_CLASS}>{ASSISTANT_WELCOME}</p>}
             {(messages.length > 0 || pending) && (
               <div className="mt-2.5 flex flex-col gap-1.5 md:mt-3 md:gap-2">
                 {messages.map((message) => (
@@ -272,7 +383,7 @@ export const AssistantWidget = () => {
                     {message.text}
                   </p>
                 ))}
-                {pending && (
+                {pending && !streaming && (
                   <div
                     role="status"
                     className="flex max-w-[90%] items-center gap-1.5 self-start rounded-2xl rounded-bl-md border border-border/30 bg-selected p-2.5 md:p-3"
@@ -289,41 +400,40 @@ export const AssistantWidget = () => {
                 )}
               </div>
             )}
-            {messages.length === 0 && (
-              <div className="mt-2.5 md:mt-3">
-                <AssistantQuickReplies
-                  replies={ASSISTANT_REPLIES}
-                  onSelect={handleQuickReply}
-                  variant="grid"
-                />
-              </div>
-            )}
             {faqRendered && (
               <AssistantQuickReplies
                 replies={ASSISTANT_REPLIES}
                 onSelect={handleQuickReply}
-                variant="compact"
                 className={`mt-2.5 md:mt-3 ${faqVisible ? 'assistant-chip-in' : 'assistant-chip-out'}`}
                 onAnimationEnd={handleChipAnimationEnd}
               />
             )}
           </div>
 
+          {debriefAvailable && open && (
+            <button
+              type="button"
+              onClick={handleDebriefRequest}
+              disabled={pending}
+              className="mx-3 mb-1 shrink-0 rounded-full border border-border bg-selected px-3 py-1.5 text-[12px] font-semibold text-text transition-colors hover:border-accent disabled:opacity-60"
+            >
+              J'ai un conseil pour toi 👀
+            </button>
+          )}
+
           <form onSubmit={handleSubmit} className="shrink-0 px-3 pb-1.5 pt-2">
             <div className="flex items-center gap-1 rounded-full border border-border/30 bg-selected py-1 pl-1.5 pr-1 transition-colors focus-within:border-accent">
-              {messages.length > 0 && (
-                <button
-                  ref={faqButtonRef}
-                  type="button"
-                  onClick={toggleFaq}
-                  aria-label="Questions fréquentes"
-                  aria-expanded={faqVisible}
-                  disabled={pending}
-                  className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:bg-black/5 hover:text-accent disabled:cursor-not-allowed disabled:opacity-60 ${faqVisible ? 'text-accent' : 'text-muted'}`}
-                >
-                  <CircleHelp size={18} strokeWidth={2} aria-hidden="true" />
-                </button>
-              )}
+              <button
+                ref={faqButtonRef}
+                type="button"
+                onClick={toggleFaq}
+                aria-label="Questions fréquentes"
+                aria-expanded={faqVisible}
+                disabled={pending}
+                className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:bg-black/5 hover:text-accent disabled:cursor-not-allowed disabled:opacity-60 ${faqVisible ? 'text-accent' : 'text-muted'}`}
+              >
+                <CircleHelp size={18} strokeWidth={2} aria-hidden="true" />
+              </button>
               <input
                 type="text"
                 value={draft}
@@ -345,7 +455,7 @@ export const AssistantWidget = () => {
             </div>
           </form>
           <p
-            className={`shrink-0 truncate pb-2 pr-3 text-left text-[10.5px] ${messages.length > 0 ? 'pl-[61px]' : 'pl-[25px]'} ${draft.length >= MAX_MESSAGE_LENGTH ? 'text-accent' : 'text-muted'}`}
+            className={`shrink-0 truncate pb-2 pl-[61px] pr-3 text-left text-[10.5px] ${draft.length >= MAX_MESSAGE_LENGTH ? 'text-accent' : 'text-muted'}`}
             aria-live="polite"
           >
             {draft.length >= LENGTH_WARNING_THRESHOLD

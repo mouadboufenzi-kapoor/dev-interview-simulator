@@ -55,7 +55,8 @@ public class AnalyticsEventService {
             "assistant_opened",
             "assistant_message_sent",
             "assistant_quick_reply_clicked",
-            "assistant_intro_talk_clicked"
+            "assistant_intro_talk_clicked",
+            "debrief_requested"
     );
 
     private static final Set<String> ALLOWED_DEVICE_TYPES = Set.of("mobile", "tablet", "desktop");

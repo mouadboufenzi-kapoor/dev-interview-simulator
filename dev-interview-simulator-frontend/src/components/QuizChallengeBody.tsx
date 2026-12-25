@@ -7,6 +7,7 @@ interface Props {
   challenge: SimulationChallengeResponse;
   profileName?: string | null;
   showMultiChoiceHint: boolean;
+  section?: 'all' | 'material' | 'question';
 }
 
 const PROFILE_SEPARATOR = ' — ';
@@ -29,7 +30,14 @@ const splitScenarioTitle = (title: string, profileName?: string | null) => {
   return { title, profile: profileName ?? null };
 };
 
-export const QuizChallengeBody = ({ challenge, profileName, showMultiChoiceHint }: Props) => {
+export const QuizChallengeBody = ({
+  challenge,
+  profileName,
+  showMultiChoiceHint,
+  section = 'all',
+}: Props) => {
+  const showMaterial = section !== 'question';
+  const showQuestion = section !== 'material';
   const scenario = challenge.scenarioTitle
     ? splitScenarioTitle(challenge.scenarioTitle, profileName)
     : null;
@@ -37,7 +45,7 @@ export const QuizChallengeBody = ({ challenge, profileName, showMultiChoiceHint 
   return (
     <>
       {/* Architecture Scenario Context (if Architecture) */}
-      {challenge.type === 'ARCHITECTURE' && scenario && (
+      {showMaterial && challenge.type === 'ARCHITECTURE' && scenario && (
         <header className="space-y-1.5 border-b border-border-subtle pb-4">
           <div className="flex items-center justify-between gap-2">
             <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
@@ -56,7 +64,7 @@ export const QuizChallengeBody = ({ challenge, profileName, showMultiChoiceHint 
       )}
 
       {/* Context box if available (le titre du challenge n'est plus affiché) */}
-      {challenge.context && (
+      {showMaterial && challenge.context && (
         <div className="rounded-none border-l-4 border-y-0 border-r-0 border-brand bg-canvas-subtle pl-4 py-3 text-sm text-ink-secondary leading-relaxed break-words">
           <div className="text-xs font-mono text-ink-muted uppercase tracking-wider mb-1 font-semibold">
             Mise en situation
@@ -68,7 +76,7 @@ export const QuizChallengeBody = ({ challenge, profileName, showMultiChoiceHint 
       )}
 
       {/* Code Snippet for Code Review */}
-      {challenge.codeSnippet && (
+      {showMaterial && challenge.codeSnippet && (
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs text-ink-secondary">
             <span className="font-sans font-medium flex items-center gap-1.5 text-navy-900">
@@ -91,7 +99,8 @@ export const QuizChallengeBody = ({ challenge, profileName, showMultiChoiceHint 
       )}
 
       {/* Question Prompt */}
-      <div className="space-y-2 pt-2 border-t border-border">
+      {showQuestion && (
+      <div className={`space-y-2 pt-2 border-t border-border ${section === 'question' ? 'lg:pt-0 lg:border-t-0' : ''}`}>
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-mono text-accent-text font-semibold tracking-wider uppercase">
             Question
@@ -107,6 +116,7 @@ export const QuizChallengeBody = ({ challenge, profileName, showMultiChoiceHint 
           {challenge.question}
         </p>
       </div>
+      )}
     </>
   );
 };

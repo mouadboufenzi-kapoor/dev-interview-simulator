@@ -1,15 +1,17 @@
 import { AlertTriangle } from 'lucide-react';
 import { Button } from './Button';
 import { PageTitle } from './PageTitle';
+import { backdropAnimation, panelAnimation } from '../../hooks/usePresence';
 
 interface Props {
+  leaving: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-export const NavbarQuitModal = ({ onCancel, onConfirm }: Props) => (
-  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-200">
-    <div className="w-full max-w-md bg-surface border-[0.5px] border-card-border rounded-2xl p-6 shadow-2xl space-y-4">
+export const NavbarQuitModal = ({ leaving, onCancel, onConfirm }: Props) => (
+  <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm ${backdropAnimation(leaving)}`}>
+    <div className={`w-full max-w-md bg-surface border-[0.5px] border-card-border rounded-2xl p-6 shadow-2xl space-y-4 ${panelAnimation(leaving)}`}>
       <div className="flex items-start gap-3.5">
         <div className="p-2.5 rounded-xl bg-danger-soft border border-danger-border text-danger flex-shrink-0">
           <AlertTriangle className="w-5 h-5" />

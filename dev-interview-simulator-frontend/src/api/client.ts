@@ -14,8 +14,10 @@ export const apiClient = axios.create({
   },
 });
 
+export const readAuthToken = (): string | null => localStorage.getItem('jwt_token');
+
 apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('jwt_token');
+  const token = readAuthToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }

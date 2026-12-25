@@ -8,7 +8,16 @@ import { ResultPriority } from './ResultPriority';
 import { ResultQuestions } from './ResultQuestions';
 import { analyzeResult, groupSkillTagsByCategory } from '../utils/resultAnalysis';
 import { trackEvent } from '../api/events';
+import { announceLaboboDebrief, withdrawLaboboDebrief } from '../utils/laboboIntro';
+import {
+  estimatePlacementLevel,
+  estimateSimulationLevel,
+  placementLevelCode,
+  placementNextLevelCode,
+} from '../utils/placementLevel';
 import { useEffect, useRef } from 'react';
+
+const MIN_DEBRIEF_ANSWERS = 3;
 
 interface Props {
   summary: SimulationResultDTO;
@@ -22,6 +31,8 @@ interface Props {
   isPlacement: boolean;
   onContinuePlacement: () => void;
   onBack: () => void;
+  guestAccessToken?: string | null;
+  justCompleted: boolean;
 }
 
 export const ResultScreen = ({
@@ -34,9 +45,45 @@ export const ResultScreen = ({
   isPlacement,
   onContinuePlacement,
   onBack,
+  guestAccessToken,
+  justCompleted,
 }: Props) => {
   const guestCtaRef = useRef<HTMLElement>(null);
   const guestCtaViewedRef = useRef(false);
+  const answeredCount = summary.questions.filter(
+    (question) => question.status === 'ANSWERED'
+  ).length;
+  const level = isPlacement
+    ? estimatePlacementLevel(summary.questions)
+    : estimateSimulationLevel(
+        summary.difficulty,
+        summary.correctAnswersCount,
+        summary.totalQuestions
+      );
+  const estimatedLevel = placementLevelCode(level);
+  const nextPlacementLevel = isPlacement ? placementNextLevelCode(level) : null;
+
+  useEffect(() => {
+    if (answeredCount < MIN_DEBRIEF_ANSWERS) {
+      withdrawLaboboDebrief();
+      return;
+    }
+    announceLaboboDebrief({
+      simulationId: summary.simulationId,
+      guestAccessToken: guestAccessToken ?? null,
+      vibrate: justCompleted,
+      estimatedLevel,
+      nextPlacementLevel,
+    });
+    return () => withdrawLaboboDebrief();
+  }, [
+    summary.simulationId,
+    guestAccessToken,
+    justCompleted,
+    answeredCount,
+    estimatedLevel,
+    nextPlacementLevel,
+  ]);
 
   useEffect(() => {
     if (!isGuest || !guestCtaRef.current || typeof IntersectionObserver === 'undefined') return;

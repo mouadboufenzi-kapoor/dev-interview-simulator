@@ -1,5 +1,6 @@
 package com.interview.simulator.simulation.repository;
 
+import com.interview.simulator.challenge.entity.DifficultyLevel;
 import com.interview.simulator.simulation.entity.Simulation;
 import com.interview.simulator.simulation.entity.SimulationStatus;
 import org.springframework.data.domain.Page;
@@ -9,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,6 +31,62 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
 
     @Query("SELECT DISTINCT s.profile.id FROM Simulation s WHERE s.user.id = :userId AND s.profile IS NOT NULL")
     List<Long> findDistinctProfileIdsByUserId(@Param("userId") Long userId);
+
+    @Query("""
+        SELECT s FROM Simulation s
+        WHERE s.user.username = :username
+          AND s.profile.id = :profileId
+          AND s.difficulty = :difficulty
+          AND s.placement = :placement
+          AND s.status = :status
+          AND s.id <> :simulationId
+          AND (s.completedAt < :completedAt
+               OR (s.completedAt = :completedAt AND s.id < :simulationId))
+        ORDER BY s.completedAt DESC, s.id DESC
+        """)
+    List<Simulation> findPreviousCompletedSimulation(
+            @Param("username") String username,
+            @Param("profileId") Long profileId,
+            @Param("difficulty") DifficultyLevel difficulty,
+            @Param("placement") boolean placement,
+            @Param("status") SimulationStatus status,
+            @Param("simulationId") Long simulationId,
+            @Param("completedAt") LocalDateTime completedAt,
+            Pageable pageable);
+
+    @Query("""
+        SELECT COUNT(s) FROM Simulation s
+        WHERE s.user.username = :username
+          AND s.profile.id = :profileId
+          AND s.status = :status
+          AND s.id <> :simulationId
+          AND (s.completedAt < :completedAt
+               OR (s.completedAt = :completedAt AND s.id < :simulationId))
+        """)
+    long countPreviousCompletedSimulations(
+            @Param("username") String username,
+            @Param("profileId") Long profileId,
+            @Param("status") SimulationStatus status,
+            @Param("simulationId") Long simulationId,
+            @Param("completedAt") LocalDateTime completedAt);
+
+    @Query("""
+        SELECT s FROM Simulation s
+        WHERE s.user.username = :username
+          AND s.profile.id = :profileId
+          AND s.status = :status
+          AND s.id <> :simulationId
+          AND (s.completedAt < :completedAt
+               OR (s.completedAt = :completedAt AND s.id < :simulationId))
+        ORDER BY s.completedAt DESC, s.id DESC
+        """)
+    List<Simulation> findPreviousCompletedSimulations(
+            @Param("username") String username,
+            @Param("profileId") Long profileId,
+            @Param("status") SimulationStatus status,
+            @Param("simulationId") Long simulationId,
+            @Param("completedAt") LocalDateTime completedAt,
+            Pageable pageable);
 
     @Query("SELECT COUNT(DISTINCT s.user.id) FROM Simulation s WHERE s.user.username <> :guestUsername")
     long countDistinctRegisteredUsersWithSimulations(@Param("guestUsername") String guestUsername);

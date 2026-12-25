@@ -2,6 +2,9 @@ package com.interview.simulator.assistant.controller;
 
 import com.interview.simulator.analytics.service.ClientIpResolver;
 import com.interview.simulator.assistant.dto.AssistantChatResponse;
+import com.interview.simulator.assistant.dto.AssistantStreamEvent;
+import com.interview.simulator.assistant.dto.PlacementLevel;
+import com.interview.simulator.assistant.service.AssistantDebriefService;
 import com.interview.simulator.assistant.service.AssistantRateLimiter;
 import com.interview.simulator.assistant.service.AssistantService;
 import com.interview.simulator.assistant.usage.AssistantUsageEntry;
@@ -9,6 +12,7 @@ import com.interview.simulator.assistant.usage.AssistantUsageOutcome;
 import com.interview.simulator.assistant.usage.AssistantUsageRecorder;
 import com.interview.simulator.auth.service.JwtAuthenticationFilter;
 import com.interview.simulator.auth.service.JwtService;
+import com.interview.simulator.challenge.entity.DifficultyLevel;
 import com.interview.simulator.config.SecurityConfig;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.exception.RateLimitExceededException;
@@ -16,6 +20,7 @@ import com.interview.simulator.user.repository.UserRepository;
 import com.interview.simulator.user.service.UserResolver;
 import org.mockito.ArgumentCaptor;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -25,6 +30,8 @@ import org.springframework.http.MediaType;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import reactor.core.publisher.Flux;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,6 +54,12 @@ class AssistantControllerTest {
     private AssistantService assistantService;
 
     @MockitoBean
+    private AssistantDebriefService assistantDebriefService;
+
+    @MockitoBean
+    private AssistantStreamResponder streamResponder;
+
+    @MockitoBean
     private AssistantRateLimiter rateLimiter;
 
     @MockitoBean
@@ -66,6 +79,35 @@ class AssistantControllerTest {
 
     @MockitoBean
     private UserResolver userResolver;
+
+    @Test
+    void streamRejectsEmptyMessageWithJsonError() throws Exception {
+        mockMvc.perform(post("/api/assistant/chat/stream")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"   \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        verifyNoInteractions(assistantService, streamResponder);
+        assertEquals(AssistantUsageOutcome.INVALID, lastRecordedEntry().outcome());
+    }
+
+    @Test
+    void streamRejectsClientOverIpLimitBeforeOpeningStream() throws Exception {
+        given(clientIpResolver.resolve(any(HttpServletRequest.class))).willReturn("203.0.113.9");
+        doThrow(new RateLimitExceededException(30, "Trop de messages."))
+                .when(rateLimiter).check("203.0.113.9");
+
+        mockMvc.perform(post("/api/assistant/chat/stream")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"Bonjour\"}"))
+                .andExpect(status().isTooManyRequests());
+
+        verifyNoInteractions(assistantService, streamResponder);
+        assertEquals(AssistantUsageOutcome.RATE_LIMITED_IP, lastRecordedEntry().outcome());
+    }
 
     @Test
     void rejectsEmptyMessage() throws Exception {
@@ -122,6 +164,71 @@ class AssistantControllerTest {
         assertEquals(AssistantUsageOutcome.RATE_LIMITED_IP, entry.outcome());
         assertEquals("Bonjour".length(), entry.messageLength());
         verifyNoInteractions(assistantService);
+    }
+
+    @Test
+    void debriefStreamsSseAndForwardsGuestHeader() throws Exception {
+        String conversationId = "22222222-2222-2222-2222-222222222222";
+        given(clientIpResolver.resolve(any(HttpServletRequest.class))).willReturn("203.0.113.7");
+        given(assistantDebriefService.stream(
+                42L, conversationId, "guest-token", "203.0.113.7",
+                PlacementLevel.INTERMEDIATE, DifficultyLevel.ADVANCED))
+                .willReturn(Flux.just(
+                        new AssistantStreamEvent.Start(conversationId),
+                        new AssistantStreamEvent.Done("Constat honnête.", conversationId)));
+        given(streamResponder.open(any(), any(HttpServletResponse.class))).willReturn(new SseEmitter());
+
+        mockMvc.perform(post("/api/assistant/debrief")
+                        .header("X-Guest-Access-Token", "guest-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
+                        .content("{\"simulationId\":42,\"conversationId\":\"" + conversationId
+                                + "\",\"estimatedLevel\":\"INTERMEDIATE\","
+                                + "\"nextPlacementLevel\":\"ADVANCED\"}"))
+                .andExpect(status().isOk());
+
+        verify(assistantDebriefService).stream(
+                42L, conversationId, "guest-token", "203.0.113.7",
+                PlacementLevel.INTERMEDIATE, DifficultyLevel.ADVANCED);
+        verify(streamResponder).open(any(), any(HttpServletResponse.class));
+    }
+
+    @Test
+    void debriefReturnsConflictJsonBeforeOpeningStream() throws Exception {
+        given(clientIpResolver.resolve(any(HttpServletRequest.class))).willReturn("203.0.113.7");
+        given(assistantDebriefService.stream(42L, null, null, "203.0.113.7", null, null))
+                .willThrow(new ApiException(HttpStatus.CONFLICT,
+                        "Le débrief n'est disponible que pour une simulation terminée."));
+
+        mockMvc.perform(post("/api/assistant/debrief")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"simulationId\":42}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+
+        verifyNoInteractions(streamResponder);
+    }
+
+    @Test
+    void debriefRejectsInvalidEstimatedLevelWithBadRequest() throws Exception {
+        mockMvc.perform(post("/api/assistant/debrief")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"simulationId\":42,\"estimatedLevel\":\"EXPERT\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        verifyNoInteractions(assistantDebriefService, streamResponder);
+    }
+
+    @Test
+    void debriefRejectsInvalidNextPlacementLevelWithBadRequest() throws Exception {
+        mockMvc.perform(post("/api/assistant/debrief")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"simulationId\":42,\"nextPlacementLevel\":\"EXPERT\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        verifyNoInteractions(assistantDebriefService, streamResponder);
     }
 
     private AssistantUsageEntry lastRecordedEntry() {

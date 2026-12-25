@@ -8,6 +8,7 @@ import type { ChallengeType, DifficultyLevel } from '../../types';
 import { UserAccessModal, type AuthUser } from '../UserAccessModal';
 import { NavbarUserMenu } from './NavbarUserMenu';
 import { NavbarQuitModal } from './NavbarQuitModal';
+import { PopupPresence } from './PopupPresence';
 
 interface NavbarProps {
   currentScreen:
@@ -125,21 +126,29 @@ export const Navbar: React.FC<NavbarProps> = ({
       </header>
 
       {/* Confirmation Modal to Quit Quiz */}
-      {showQuitModal && (
-        <NavbarQuitModal
-          onCancel={() => setShowQuitModal(false)}
-          onConfirm={handleConfirmQuit}
-        />
-      )}
+      <PopupPresence open={showQuitModal}>
+        {(leaving) => (
+          <NavbarQuitModal
+            leaving={leaving}
+            onCancel={() => setShowQuitModal(false)}
+            onConfirm={handleConfirmQuit}
+          />
+        )}
+      </PopupPresence>
 
-      {showAccessModal && onAuthenticated && (
-        <UserAccessModal
-          onClose={() => setShowAccessModal(false)}
-          onAuthenticated={(authenticatedUser) => {
-            setShowAccessModal(false);
-            onAuthenticated(authenticatedUser);
-          }}
-        />
+      {onAuthenticated && (
+        <PopupPresence open={showAccessModal}>
+          {(leaving) => (
+            <UserAccessModal
+              leaving={leaving}
+              onClose={() => setShowAccessModal(false)}
+              onAuthenticated={(authenticatedUser) => {
+                setShowAccessModal(false);
+                onAuthenticated(authenticatedUser);
+              }}
+            />
+          )}
+        </PopupPresence>
       )}
     </>
   );

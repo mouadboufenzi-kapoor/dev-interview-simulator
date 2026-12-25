@@ -166,6 +166,7 @@ assistant:
         - "${GROQ_API_KEY:}"
     semaphore-wait: ${ASSISTANT_CHAT_SEMAPHORE_WAIT:PT20S}
     default-cooldown: ${ASSISTANT_CHAT_DEFAULT_COOLDOWN:PT60S}
+    stream-timeout: ${ASSISTANT_CHAT_STREAM_TIMEOUT:PT3M}
     concurrency:
       groq: ${ASSISTANT_CHAT_GROQ_CONCURRENCY:4}
       gemini: ${ASSISTANT_CHAT_GEMINI_CONCURRENCY:4}
@@ -174,6 +175,10 @@ assistant:
       groq: ${ASSISTANT_CHAT_GROQ_TIMEOUT:PT20S}
       gemini: ${ASSISTANT_CHAT_GEMINI_TIMEOUT:PT60S}
       ollama: ${ASSISTANT_CHAT_OLLAMA_TIMEOUT:PT60S}
+  debrief:
+    chain: ${ASSISTANT_DEBRIEF_CHAIN:groq:openai/gpt-oss-120b}
+    max-tokens: ${ASSISTANT_DEBRIEF_MAX_TOKENS:900}
+    reasoning-effort: ${ASSISTANT_DEBRIEF_REASONING_EFFORT:low}
   embedding:
     provider: ${ASSISTANT_EMBEDDING_PROVIDER:ollama}
     gemini-model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-001}

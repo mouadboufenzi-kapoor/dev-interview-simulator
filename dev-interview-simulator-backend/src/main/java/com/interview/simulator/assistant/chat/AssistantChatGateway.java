@@ -8,6 +8,11 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.io.IOException;
 import java.net.SocketTimeoutException;
@@ -20,7 +25,9 @@ import java.util.Map;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 public class AssistantChatGateway {
 
@@ -35,6 +42,7 @@ public class AssistantChatGateway {
 
     private final List<StepGroup> groups;
     private final Map<ChatProvider, Semaphore> semaphores;
+    private final Map<ChatProvider, Duration> streamTimeouts;
     private final Duration semaphoreWait;
     private final Duration defaultCooldown;
     private final Clock clock;
@@ -42,14 +50,99 @@ public class AssistantChatGateway {
     public AssistantChatGateway(
             List<ChatStep> steps,
             Map<ChatProvider, Semaphore> semaphores,
+            Map<ChatProvider, Duration> streamTimeouts,
             Duration semaphoreWait,
             Duration defaultCooldown,
             Clock clock) {
         this.groups = groupSteps(steps);
         this.semaphores = semaphores;
+        this.streamTimeouts = streamTimeouts;
         this.semaphoreWait = semaphoreWait;
         this.defaultCooldown = defaultCooldown;
         this.clock = clock;
+    }
+
+    public Flux<ChatStreamPart> stream(String systemPrompt, List<Message> history, String userMessage) {
+        StreamRequest request = new StreamRequest(systemPrompt, history, userMessage, new ArrayList<>());
+        return onElastic(() -> streamFromGroup(0, request));
+    }
+
+    private Flux<ChatStreamPart> streamFromGroup(int groupIndex, StreamRequest request) {
+        if (groupIndex >= groups.size()) {
+            log.warn("Assistant chat : toutes les étapes ont échoué ({})", String.join(" ; ", request.reasons()));
+            return Flux.error(new ApiException(HttpStatus.SERVICE_UNAVAILABLE, UNAVAILABLE_MESSAGE));
+        }
+        StepGroup group = groups.get(groupIndex);
+        return streamFromStep(new StreamPosition(groupIndex, group.nextStart(), 0), request);
+    }
+
+    private Flux<ChatStreamPart> streamFromStep(StreamPosition position, StreamRequest request) {
+        StepGroup group = groups.get(position.groupIndex());
+        if (position.offset() >= group.size()) {
+            return streamFromGroup(position.groupIndex() + 1, request);
+        }
+        StepState state = group.stateAt(position.start() + position.offset());
+        if (state.paused(clock.instant())) {
+            request.reasons().add(state.label() + " : en pause");
+            return streamFromStep(position.next(), request);
+        }
+        Semaphore semaphore = semaphores.get(state.provider());
+        if (!acquire(semaphore)) {
+            log.warn("Assistant chat : fournisseur {} saturé", state.provider().key());
+            return Flux.error(new ApiException(HttpStatus.SERVICE_UNAVAILABLE, BUSY_MESSAGE));
+        }
+        AtomicBoolean started = new AtomicBoolean();
+        long startNanos = System.nanoTime();
+        return deltas(state, semaphore, started, request)
+                .concatWith(Mono.fromSupplier(() -> completed(group, position, state, startNanos, request)))
+                .onErrorResume(error -> started.get()
+                        ? interrupted(state, error)
+                        : fallBack(state, error, position, request));
+    }
+
+    private Flux<ChatStreamPart> deltas(
+            StepState state, Semaphore semaphore, AtomicBoolean started, StreamRequest request) {
+        AtomicBoolean released = new AtomicBoolean();
+        Runnable release = () -> {
+            if (released.compareAndSet(false, true)) {
+                semaphore.release();
+            }
+        };
+        Duration timeout = streamTimeouts.get(state.provider());
+        return Flux.defer(() -> state.step().stream(request.systemPrompt(), request.history(), request.userMessage()))
+                .filter(text -> !text.isEmpty())
+                .timeout(Mono.delay(timeout), text -> Mono.delay(timeout))
+                .doOnNext(text -> started.set(true))
+                .doOnTerminate(release)
+                .doOnCancel(release)
+                .<ChatStreamPart>map(ChatStreamPart.Delta::new);
+    }
+
+    private ChatStreamPart completed(
+            StepGroup group, StreamPosition position, StepState state, long startNanos, StreamRequest request) {
+        log.info("Assistant chat : étape {} utilisée en streaming en {} ms{}", state.label(),
+                elapsedMillis(startNanos), formatReasons(request.reasons()));
+        return new ChatStreamPart.Completed(group.label(), position.groupIndex());
+    }
+
+    private Flux<ChatStreamPart> interrupted(StepState state, Throwable error) {
+        log.warn("Assistant chat : étape {} interrompue après le début de la réponse ({})",
+                state.label(), classify(asRuntime(error)).describe());
+        return Flux.error(error);
+    }
+
+    private Flux<ChatStreamPart> fallBack(
+            StepState state, Throwable error, StreamPosition position, StreamRequest request) {
+        request.reasons().add(state.label() + " : " + handleFailure(state, asRuntime(error)));
+        return onElastic(() -> streamFromStep(position.next(), request));
+    }
+
+    private Flux<ChatStreamPart> onElastic(Supplier<Flux<ChatStreamPart>> supplier) {
+        return Flux.defer(supplier).subscribeOn(Schedulers.boundedElastic());
+    }
+
+    private RuntimeException asRuntime(Throwable error) {
+        return error instanceof RuntimeException runtime ? runtime : new IllegalStateException(error);
     }
 
     public ChatResult chat(String systemPrompt, List<Message> history, String userMessage) {
@@ -141,10 +234,15 @@ public class AssistantChatGateway {
                 retryAfterHeader = retryAfterHeader(response);
                 break;
             }
+            if (current instanceof WebClientResponseException response) {
+                status = response.getStatusCode().value();
+                retryAfterHeader = response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER);
+                break;
+            }
             if (current instanceof SocketTimeoutException || current instanceof TimeoutException) {
                 timeout = true;
             }
-            if (current instanceof IOException) {
+            if (current instanceof IOException || current instanceof WebClientRequestException) {
                 network = true;
             }
         }
@@ -200,6 +298,24 @@ public class AssistantChatGateway {
 
         static StepError other(String reason) {
             return new StepError(false, false, null, null, reason);
+        }
+
+        String describe() {
+            if (rateLimited || auth) {
+                return "HTTP " + status;
+            }
+            return reason;
+        }
+    }
+
+    private record StreamRequest(
+            String systemPrompt, List<Message> history, String userMessage, List<String> reasons) {
+    }
+
+    private record StreamPosition(int groupIndex, int start, int offset) {
+
+        StreamPosition next() {
+            return new StreamPosition(groupIndex, start, offset + 1);
         }
     }
 
