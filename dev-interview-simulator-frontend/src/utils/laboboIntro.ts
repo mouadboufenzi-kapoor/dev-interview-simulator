@@ -59,6 +59,8 @@ const readDebriefedSimulations = (): number[] => {
 export const hasLaboboDebriefed = (simulationId: number): boolean =>
   readDebriefedSimulations().includes(simulationId);
 
+export const hasAnyLaboboDebrief = (): boolean => readDebriefedSimulations().length > 0;
+
 export const markLaboboDebriefed = (simulationId: number): void => {
   try {
     const current = readDebriefedSimulations();
