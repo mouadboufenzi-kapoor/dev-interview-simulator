@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react';
+import { LaboboAvatar } from '../LaboboAvatar';
 
 interface Props {
   message: string;
@@ -11,13 +11,17 @@ export const LoadingNotice = ({ message, detail, overlay = false }: Props) => {
     <div
       role="status"
       aria-live="polite"
-      className={`inline-flex flex-col items-center gap-4 bg-surface border-[0.5px] border-card-border rounded-2xl px-8 py-10 shadow-elevated${
+      className={`inline-flex flex-col items-center gap-5 bg-surface border-[0.5px] border-card-border rounded-2xl px-8 py-9 shadow-elevated${
         overlay ? ' w-full max-w-sm text-center' : ''
       }`}
     >
-      <Loader2 className="w-7 h-7 animate-spin text-brand" />
-      <div className="space-y-1">
-        <p className="text-sm font-semibold text-text">{message}</p>
+      <div className="relative flex h-24 w-24 items-center justify-center">
+        <div className="app-splash-ring absolute inset-0 rounded-full" aria-hidden="true" />
+        <div className="absolute inset-[5px] rounded-full bg-surface" aria-hidden="true" />
+        <LaboboAvatar size={52} className="relative" />
+      </div>
+      <div className="space-y-1.5">
+        <p className="labobo-thinking-text text-sm font-semibold md:text-base">{message}</p>
         {detail && <p className="text-xs text-muted">{detail}</p>}
       </div>
     </div>

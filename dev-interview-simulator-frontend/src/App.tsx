@@ -73,13 +73,13 @@ type ScreenState =
 type LoadingAction = { message: string; detail: string };
 
 const LOADING_REVISE: LoadingAction = {
-  message: 'Préparation de votre révision en cours…',
-  detail: 'Nous sélectionnons les questions adaptées à votre axe de travail.',
+  message: 'Labobo prépare ta révision…',
+  detail: 'Il cible les questions sur ton point faible, un instant.',
 };
 
 const LOADING_SIMULATION: LoadingAction = {
-  message: 'Préparation de votre simulation en cours…',
-  detail: 'La sélection des questions peut prendre quelques instants.',
+  message: 'Labobo prépare ton test…',
+  detail: 'Il choisit des questions à ta mesure, un instant.',
 };
 
 const DIFFICULTY_ORDER: DifficultyLevel[] = ['JUNIOR', 'INTERMEDIATE', 'ADVANCED'];
@@ -95,8 +95,8 @@ const highestDifficulty = (
 };
 
 const LOADING_RESULT: LoadingAction = {
-  message: 'Chargement de votre bilan en cours…',
-  detail: 'Récupération du compte-rendu de votre session.',
+  message: 'Labobo récupère ton bilan…',
+  detail: 'Ton compte rendu arrive dans un instant.',
 };
 
 export default function App() {
