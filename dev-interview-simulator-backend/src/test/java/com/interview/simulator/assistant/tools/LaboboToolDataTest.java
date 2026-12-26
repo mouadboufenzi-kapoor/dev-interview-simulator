@@ -7,6 +7,7 @@ import com.interview.simulator.challenge.entity.DifficultyLevel;
 import com.interview.simulator.challenge.repository.ChallengeRepository;
 import com.interview.simulator.profile.entity.Profile;
 import com.interview.simulator.profile.repository.ProfileRepository;
+import com.interview.simulator.simulation.repository.SimulationAnswerRepository;
 import com.interview.simulator.simulation.repository.SimulationRepository;
 import com.interview.simulator.user.entity.UserLevel;
 import com.interview.simulator.user.entity.UserLevelId;
@@ -32,6 +33,7 @@ class LaboboToolDataTest {
     private ChallengeRepository challenges;
     private ProfileRepository profiles;
     private UserLevelRepository levels;
+    private SimulationAnswerRepository answers;
     private LaboboToolData data;
     private Profile developer;
     private Category jpa;
@@ -42,7 +44,8 @@ class LaboboToolDataTest {
         challenges = mock(ChallengeRepository.class);
         profiles = mock(ProfileRepository.class);
         levels = mock(UserLevelRepository.class);
-        data = new LaboboToolData(simulations, challenges, profiles, levels);
+        answers = mock(SimulationAnswerRepository.class);
+        data = new LaboboToolData(simulations, challenges, profiles, levels, answers);
         jpa = mock(Category.class);
         given(jpa.getId()).willReturn(7L);
         given(jpa.getName()).willReturn("JPA Hibernate");
@@ -111,5 +114,51 @@ class LaboboToolDataTest {
         assertEquals(Optional.of(DifficultyLevel.ADVANCED), LaboboToolData.parseLevel("Avancé"));
         assertEquals(Optional.of(DifficultyLevel.ADVANCED), LaboboToolData.parseLevel("senior"));
         assertTrue(LaboboToolData.parseLevel("expert").isEmpty());
+    }
+
+    @Test
+    void planStartsWithWeakestCategoriesThenUntestedOnesAndEndsWithAGeneralSimulation() {
+        Category git = mock(Category.class);
+        given(git.getName()).willReturn("Git");
+        given(developer.getCategories()).willReturn(Set.of(jpa, git));
+        given(challenges.countCatalogueByCategory(developer)).willReturn(List.of(
+                new Object[]{"Git", DifficultyLevel.JUNIOR, 30L},
+                new Object[]{"JPA Hibernate", DifficultyLevel.JUNIOR, 20L},
+                new Object[]{"Docker", DifficultyLevel.JUNIOR, 25L},
+                new Object[]{"Kafka", DifficultyLevel.JUNIOR, 2L},
+                new Object[]{"Java", DifficultyLevel.INTERMEDIATE, 50L}));
+        given(simulations.findUserCategoryStats(42L, LaboboToolData.MIN_CATEGORY_ANSWERS)).willReturn(List.of(
+                new Object[]{"DEVELOPER", "Git", 10L, 9L},
+                new Object[]{"DEVELOPER", "JPA Hibernate", 13L, 5L},
+                new Object[]{"DEVOPS_CLOUD", "Docker", 10L, 1L}));
+        given(challenges.countForSuggestion(any(), any(), any(), any())).willReturn(20L);
+
+        LaboboToolData.PreparationPlan plan = data.plan(42L, "DEVELOPER", 4);
+
+        assertEquals("""
+                Plan Développeur sur 4 jours, niveau Junior :
+                Jour 1 : JPA Hibernate (38 % de réussite, 20 questions)
+                Jour 2 : Docker (pas encore testé, 25 questions)
+                Jour 3 : Git (90 % de réussite, 30 questions)
+                Jour 4 : simulation générale Junior pour te mettre en conditions.""", plan.text());
+        assertEquals("Lancer JPA Hibernate en Junior", plan.firstDay().orElseThrow().label());
+    }
+
+    @Test
+    void historyAndMistakeLimitsStayBounded() {
+        given(simulations.findRecentCompletedSimulations(42L, LaboboToolData.MAX_HISTORY)).willReturn(List.of(
+                new Object[]{java.sql.Timestamp.valueOf("2026-12-20 10:00:00"), "Développeur", "SITUATIONAL_QCM",
+                        "INTERMEDIATE", false, 10L, 6L},
+                new Object[]{java.sql.Timestamp.valueOf("2026-12-18 10:00:00"), "Développeur", null, null, true, 6L, 3L}));
+
+        assertEquals("""
+                20/12 · Développeur · QCM Intermédiaire · 6/10 (60 %)
+                18/12 · Développeur · Test de niveau · 3/6 (50 %)""", data.history(42L, 50));
+        assertEquals("Aucune erreur récente sur « Docker ».", data.recentMistakes(42L, "Docker", 99));
+        data.recentMistakes(42L, "50%_", null);
+        org.mockito.Mockito.verify(simulations)
+                .findRecentWrongAnswerIds(42L, "%Docker%", LaboboToolData.MAX_MISTAKES);
+        org.mockito.Mockito.verify(simulations)
+                .findRecentWrongAnswerIds(42L, "%50%", LaboboToolData.DEFAULT_MISTAKES);
     }
 }

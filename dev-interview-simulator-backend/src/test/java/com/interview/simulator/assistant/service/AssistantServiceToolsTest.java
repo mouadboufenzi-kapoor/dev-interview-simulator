@@ -9,8 +9,11 @@ import com.interview.simulator.assistant.dto.DebriefNextStep;
 import com.interview.simulator.assistant.dto.DebriefNextStep.NextSimulation;
 import com.interview.simulator.assistant.rag.KnowledgeRetriever;
 import com.interview.simulator.assistant.service.AssistantQuotaService.QuotaStatus;
+import com.interview.simulator.assistant.tools.LaboboCatalogueTools;
+import com.interview.simulator.assistant.tools.LaboboCoachTools;
+import com.interview.simulator.assistant.tools.LaboboFlashQuiz;
 import com.interview.simulator.assistant.tools.LaboboToolData;
-import com.interview.simulator.assistant.tools.LaboboTools;
+import com.interview.simulator.assistant.tools.LaboboToolSession;
 import com.interview.simulator.assistant.tools.LaboboToolsFactory;
 import com.interview.simulator.assistant.usage.AssistantUsageRecorder;
 import com.interview.simulator.challenge.entity.ChallengeType;
@@ -78,7 +81,7 @@ class AssistantServiceToolsTest {
                 new AssistantConversationResolver(memory), retriever, new AssistantPromptAssembler(),
                 new AssistantGlobalRateLimiter(60, 2000), memory,
                 new ClassPathResource("prompts/assistant-system.st"), true, 500,
-                mock(AssistantUsageRecorder.class), userResolver, quota, new LaboboToolsFactory(data, true));
+                mock(AssistantUsageRecorder.class), userResolver, quota, new LaboboToolsFactory(data, mock(LaboboFlashQuiz.class), true));
     }
 
     @Test
@@ -90,9 +93,10 @@ class AssistantServiceToolsTest {
         given(data.suggestion(42L, "DEVELOPER", "JPA", null)).willReturn(Optional.of(STEP));
         given(gateway.stream(anyString(), anyList(), anyString(), anyList())).willAnswer(invocation -> {
             List<Object> tools = invocation.getArgument(3);
-            LaboboTools labobo = (LaboboTools) tools.get(0);
-            labobo.myWeakPoints();
-            labobo.suggestSimulation("DEVELOPER", "JPA", null);
+            tools.stream().filter(LaboboCoachTools.class::isInstance).map(LaboboCoachTools.class::cast)
+                    .findFirst().orElseThrow().myWeakPoints();
+            tools.stream().filter(LaboboCatalogueTools.class::isInstance).map(LaboboCatalogueTools.class::cast)
+                    .findFirst().orElseThrow().suggestSimulation("DEVELOPER", "JPA", null);
             return Flux.just(new ChatStreamPart.Delta("Ton point faible, c'est JPA."),
                     new ChatStreamPart.Completed("groq", 0));
         });
@@ -111,9 +115,7 @@ class AssistantServiceToolsTest {
     void guestToolsAreBoundToNoUserAndReplyHasNoButton() {
         given(gateway.stream(anyString(), anyList(), anyString(), anyList())).willAnswer(invocation -> {
             List<Object> tools = invocation.getArgument(3);
-            LaboboTools labobo = (LaboboTools) tools.get(0);
-            assertEquals(LaboboTools.class, labobo.getClass());
-            assertTrue(labobo.myLevel().contains("pas connectée"));
+            assertTrue(tools.stream().noneMatch(LaboboCoachTools.class::isInstance));
             return Flux.just(new ChatStreamPart.Delta("Crée un compte pour suivre ta progression."),
                     new ChatStreamPart.Completed("groq", 0));
         });
@@ -134,13 +136,14 @@ class AssistantServiceToolsTest {
                 new ChatResponse(List.of(new Generation(new AssistantMessage("ok"))))));
         ChatClientStep step = new ChatClientStep(ChatProvider.OLLAMA, "ollama", ChatClient.builder(model).build());
 
-        step.stream("système", List.of(), "Salut", List.of(new LaboboTools(data, null)))
+        step.stream("système", List.of(), "Salut",
+                        List.of(new LaboboCatalogueTools(new LaboboToolSession(null, "conv"), data)))
                 .collectList().block(Duration.ofSeconds(5));
 
         ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
         verify(model).stream(prompt.capture());
         ToolCallingChatOptions options = assertInstanceOf(ToolCallingChatOptions.class, prompt.getValue().getOptions());
-        assertEquals(Set.of("mon_niveau", "mes_points_faibles", "catalogue", "proposer_simulation"),
+        assertEquals(Set.of("catalogue", "proposer_simulation"),
                 Set.copyOf(options.getToolCallbacks().stream()
                         .map(callback -> callback.getToolDefinition().name()).toList()));
     }

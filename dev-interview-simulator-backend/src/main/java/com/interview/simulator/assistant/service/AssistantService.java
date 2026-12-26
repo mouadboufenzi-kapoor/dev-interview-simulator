@@ -13,7 +13,8 @@ import com.interview.simulator.assistant.service.AssistantConversationResolver.C
 import com.interview.simulator.assistant.service.AssistantQuotaService.QuotaStatus;
 import com.interview.simulator.assistant.service.AssistantReplyGuard.GuardStatus;
 import com.interview.simulator.assistant.service.AssistantReplyGuard.GuardedReply;
-import com.interview.simulator.assistant.tools.LaboboTools;
+import com.interview.simulator.assistant.tools.LaboboToolSession;
+import com.interview.simulator.assistant.tools.LaboboToolset;
 import com.interview.simulator.assistant.tools.LaboboToolsFactory;
 import com.interview.simulator.assistant.usage.AssistantUsageEntry;
 import com.interview.simulator.assistant.usage.AssistantUsageOutcome;
@@ -168,10 +169,11 @@ public class AssistantService {
         }
         StringBuilder rawReply = new StringBuilder();
         ThinkBlockStreamFilter thinkFilter = new ThinkBlockStreamFilter();
-        LaboboTools tools = toolsFactory != null && toolsFactory.enabled()
-                ? toolsFactory.create(exchange.authenticatedUserId())
+        LaboboToolset toolset = toolsFactory != null && toolsFactory.enabled()
+                ? toolsFactory.create(exchange.authenticatedUserId(), prepared.conversationId())
                 : null;
-        List<Object> toolList = tools == null ? List.of() : List.of(tools);
+        List<Object> toolList = toolset == null ? List.of() : toolset.tools();
+        LaboboToolSession tools = toolset == null ? null : toolset.session();
         Flux<AssistantStreamEvent> body = chatGateway.stream(prepared.system(), prepared.history(), message, toolList)
                 .concatMap(part -> switch (part) {
                     case ChatStreamPart.Delta delta -> visibleDelta(delta.text(), rawReply, thinkFilter);
@@ -253,7 +255,7 @@ public class AssistantService {
             String message,
             ChatStreamPart.Completed completed,
             StringBuilder rawReply,
-            LaboboTools tools) {
+            LaboboToolSession tools) {
         exchange.served(completed.step(), completed.fallbackCount());
         DebriefNextStep suggestion = tools == null ? null : tools.suggestion().orElse(null);
         return onBlockingThread(() -> new AssistantStreamEvent.Done(

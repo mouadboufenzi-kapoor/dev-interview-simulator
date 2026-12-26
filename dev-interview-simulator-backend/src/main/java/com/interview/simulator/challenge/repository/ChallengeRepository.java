@@ -556,4 +556,20 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
         @Param("difficulty") DifficultyLevel difficulty,
         @Param("categories") Collection<String> categories
     );
+
+    @Query(value = """
+        SELECT c.id FROM challenges c
+        JOIN challenge_profiles cp ON cp.challenge_id = c.id
+        WHERE cp.profile_id = :profileId AND c.active = true AND c.status = 'VALIDATED'
+          AND c.type = 'SITUATIONAL_QCM' AND c.selection_type = 'SINGLE_CHOICE'
+          AND c.code_snippet IS NULL AND c.difficulty = :difficulty
+          AND (:categoryId = 0 OR EXISTS (
+              SELECT 1 FROM challenge_categories cc
+              WHERE cc.challenge_id = c.id AND cc.category_id = :categoryId))
+        ORDER BY c.showcase DESC, random()
+        LIMIT 1
+        """, nativeQuery = true)
+    List<Long> findFlashCandidate(@Param("profileId") Long profileId,
+                                  @Param("difficulty") String difficulty,
+                                  @Param("categoryId") long categoryId);
 }

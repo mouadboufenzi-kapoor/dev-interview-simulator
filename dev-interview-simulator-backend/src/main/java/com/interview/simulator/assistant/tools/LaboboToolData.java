@@ -3,12 +3,16 @@ package com.interview.simulator.assistant.tools;
 import com.interview.simulator.assistant.dto.DebriefNextStep;
 import com.interview.simulator.assistant.dto.DebriefNextStep.NextSimulation;
 import com.interview.simulator.category.entity.Category;
+import com.interview.simulator.challenge.entity.Challenge;
+import com.interview.simulator.challenge.entity.ChallengeOption;
 import com.interview.simulator.challenge.entity.ChallengeType;
 import com.interview.simulator.challenge.entity.ContentStatus;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
 import com.interview.simulator.challenge.repository.ChallengeRepository;
 import com.interview.simulator.profile.entity.Profile;
 import com.interview.simulator.profile.repository.ProfileRepository;
+import com.interview.simulator.simulation.entity.SimulationAnswer;
+import com.interview.simulator.simulation.repository.SimulationAnswerRepository;
 import com.interview.simulator.simulation.repository.SimulationRepository;
 import com.interview.simulator.user.entity.UserLevel;
 import com.interview.simulator.user.entity.UserLevelId;
@@ -16,7 +20,9 @@ import com.interview.simulator.user.repository.UserLevelRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.Timestamp;
 import java.text.Normalizer;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -37,17 +43,31 @@ public class LaboboToolData {
     static final int WEAK_CATEGORY_LIMIT = 5;
     static final int CATALOGUE_CATEGORY_LIMIT = 12;
     static final String SUGGESTION_LABEL_PREFIX = "Lancer ";
+    static final int DEFAULT_MISTAKES = 3;
+    static final int MAX_MISTAKES = 5;
+    static final int DEFAULT_HISTORY = 5;
+    static final int MAX_HISTORY = 10;
+    static final int DEFAULT_PLAN_DAYS = 5;
+    static final int MAX_PLAN_DAYS = 14;
+    static final int MIN_PLAN_QUESTIONS = 5;
+    static final double STRONG_SUCCESS_RATE = 0.7;
+    static final int QUESTION_LIMIT = 220;
+    static final int EXPLANATION_LIMIT = 350;
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM");
 
     private final SimulationRepository simulationRepository;
     private final ChallengeRepository challengeRepository;
     private final ProfileRepository profileRepository;
     private final UserLevelRepository userLevelRepository;
+    private final SimulationAnswerRepository answerRepository;
 
     public LaboboToolData(
             SimulationRepository simulationRepository,
             ChallengeRepository challengeRepository,
             ProfileRepository profileRepository,
-            UserLevelRepository userLevelRepository) {
+            UserLevelRepository userLevelRepository,
+            SimulationAnswerRepository answerRepository) {
+        this.answerRepository = answerRepository;
         this.simulationRepository = simulationRepository;
         this.challengeRepository = challengeRepository;
         this.profileRepository = profileRepository;
@@ -134,15 +154,11 @@ public class LaboboToolData {
         if (mode == null) {
             return Optional.empty();
         }
-        Optional<Category> category = Optional.ofNullable(categoryName)
-                .filter(name -> !name.isBlank())
-                .flatMap(name -> profile.getCategories().stream()
-                        .filter(candidate -> normalize(candidate.getName()).equals(normalize(name)))
-                        .findFirst());
+        Optional<Category> category = category(profile, categoryName);
         if (categoryName != null && !categoryName.isBlank() && category.isEmpty()) {
             return Optional.empty();
         }
-        DifficultyLevel level = parseLevel(difficulty).orElseGet(() -> storedLevel(userId, profile));
+        DifficultyLevel level = levelFor(userId, profile, difficulty);
         Set<String> categories = category.map(value -> Set.of(value.getName()))
                 .orElseGet(() -> profile.getCategories().stream()
                         .map(Category::getName)
@@ -158,6 +174,195 @@ public class LaboboToolData {
                 new NextSimulation(mode, level, profile.getId(),
                         category.map(value -> Set.of(value.getId())).orElse(Set.of()),
                         Set.of(), Set.of())));
+    }
+
+    public Optional<Category> category(Profile profile, String categoryName) {
+        if (categoryName == null || categoryName.isBlank()) {
+            return Optional.empty();
+        }
+        String wanted = normalize(categoryName);
+        List<Category> categories = List.copyOf(profile.getCategories());
+        return categories.stream()
+                .filter(candidate -> normalize(candidate.getName()).equals(wanted))
+                .findFirst()
+                .or(() -> categories.stream()
+                        .filter(candidate -> normalize(candidate.getName()).contains(wanted))
+                        .findFirst());
+    }
+
+    public DifficultyLevel levelFor(Long userId, Profile profile, String difficulty) {
+        return parseLevel(difficulty).orElseGet(() -> storedLevel(userId, profile));
+    }
+
+    @Transactional(readOnly = true)
+    public String recentMistakes(Long userId, String topic, Integer count) {
+        int limit = bounded(count, DEFAULT_MISTAKES, MAX_MISTAKES);
+        String cleaned = topic == null ? "" : topic.replaceAll("[%_\\\\]", " ").strip();
+        String pattern = cleaned.isEmpty() ? "%" : "%" + cleaned + "%";
+        List<Long> ids = simulationRepository.findRecentWrongAnswerIds(userId, pattern, limit);
+        if (ids.isEmpty()) {
+            return cleaned.isEmpty()
+                    ? "Aucune erreur récente à revoir."
+                    : "Aucune erreur récente sur « " + cleaned + " ».";
+        }
+        Map<Long, SimulationAnswer> answers = answerRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(SimulationAnswer::getId, answer -> answer));
+        List<String> blocks = new ArrayList<>();
+        for (Long id : ids) {
+            SimulationAnswer answer = answers.get(id);
+            if (answer != null) {
+                blocks.add(mistake(answer));
+            }
+        }
+        return String.join("\n\n", blocks);
+    }
+
+    @Transactional(readOnly = true)
+    public String history(Long userId, Integer count) {
+        List<Object[]> rows = simulationRepository.findRecentCompletedSimulations(
+                userId, bounded(count, DEFAULT_HISTORY, MAX_HISTORY));
+        if (rows.isEmpty()) {
+            return "Aucune simulation terminée pour l'instant.";
+        }
+        return rows.stream().map(row -> {
+            String date = row[0] instanceof Timestamp timestamp
+                    ? timestamp.toLocalDateTime().format(DAY)
+                    : "date inconnue";
+            boolean placement = Boolean.TRUE.equals(row[4]);
+            String kind = placement ? "Test de niveau" : modeLabel((String) row[2]) + " "
+                    + levelLabel((String) row[3]);
+            long questions = toLong(row[5]);
+            long correct = toLong(row[6]);
+            return date + " · " + row[1] + " · " + kind + " · " + correct + "/" + questions
+                    + " (" + percent(correct, questions) + " %)";
+        }).collect(Collectors.joining("\n"));
+    }
+
+    @Transactional(readOnly = true)
+    public PreparationPlan plan(Long userId, String profileCode, Integer days) {
+        Optional<Profile> found = activeProfile(profileCode);
+        if (found.isEmpty()) {
+            return new PreparationPlan("Profil inconnu. Profils disponibles : " + profileCodes() + ".",
+                    Optional.empty());
+        }
+        Profile profile = found.get();
+        int total = bounded(days, DEFAULT_PLAN_DAYS, MAX_PLAN_DAYS);
+        DifficultyLevel level = storedLevel(userId, profile);
+        Map<String, Long> available = new LinkedHashMap<>();
+        challengeRepository.countCatalogueByCategory(profile).stream()
+                .filter(row -> row[1] == level && toLong(row[2]) >= MIN_PLAN_QUESTIONS)
+                .sorted(Comparator.comparingLong(row -> -toLong(row[2])))
+                .forEach(row -> available.put((String) row[0], toLong(row[2])));
+        if (available.isEmpty()) {
+            return new PreparationPlan("Pas assez de questions " + label(level) + " pour " + profile.getName()
+                    + " pour construire un plan.", Optional.empty());
+        }
+        Map<String, long[]> results = new LinkedHashMap<>();
+        for (Object[] row : simulationRepository.findUserCategoryStats(userId, MIN_CATEGORY_ANSWERS)) {
+            if (profile.getCode().equals(row[0])) {
+                results.put((String) row[1], new long[]{toLong(row[2]), toLong(row[3])});
+            }
+        }
+        List<String> focus = new ArrayList<>();
+        results.entrySet().stream()
+                .filter(entry -> available.containsKey(entry.getKey()))
+                .filter(entry -> ratio(entry.getValue()[1], entry.getValue()[0]) < STRONG_SUCCESS_RATE)
+                .sorted(Comparator.comparingDouble(entry -> ratio(entry.getValue()[1], entry.getValue()[0])))
+                .forEach(entry -> focus.add(entry.getKey()));
+        available.keySet().stream().filter(name -> !results.containsKey(name)).forEach(focus::add);
+        available.keySet().stream().filter(name -> !focus.contains(name)).forEach(focus::add);
+        int studyDays = total == 1 ? 1 : total - 1;
+        List<String> lines = new ArrayList<>();
+        lines.add("Plan " + profile.getName() + " sur " + total + " jour" + (total > 1 ? "s" : "")
+                + ", niveau " + label(level) + " :");
+        for (int day = 0; day < studyDays; day++) {
+            String name = focus.get(day % focus.size());
+            long[] result = results.get(name);
+            String status = result == null
+                    ? "pas encore testé"
+                    : percent(result[1], result[0]) + " % de réussite";
+            lines.add("Jour " + (day + 1) + " : " + name + " (" + status + ", " + available.get(name)
+                    + " questions)");
+        }
+        if (total > 1) {
+            lines.add("Jour " + total + " : simulation générale " + label(level) + " pour te mettre en conditions.");
+        }
+        Optional<DebriefNextStep> firstDay = suggestion(userId, profile.getCode(), focus.get(0), level.name());
+        return new PreparationPlan(String.join("\n", lines), firstDay);
+    }
+
+    public record PreparationPlan(String text, Optional<DebriefNextStep> firstDay) {
+    }
+
+    static String shorten(String text, int limit) {
+        String compact = text.strip().replaceAll("\\s+", " ");
+        if (compact.length() <= limit) {
+            return compact;
+        }
+        int cut = compact.lastIndexOf(' ', limit);
+        return compact.substring(0, cut > 0 ? cut : limit) + "…";
+    }
+
+    private String mistake(SimulationAnswer answer) {
+        Challenge challenge = answer.getSimulationChallenge().getChallenge();
+        List<ChallengeOption> options = challenge.getOptions().stream()
+                .sorted(Comparator.comparingInt(ChallengeOption::getDisplayOrder))
+                .toList();
+        String chosen = answer.getSelectedOptions().stream()
+                .sorted(Comparator.comparingInt(ChallengeOption::getDisplayOrder))
+                .map(option -> option.getContent().strip())
+                .collect(Collectors.joining(" + "));
+        String correct = options.stream()
+                .filter(ChallengeOption::isCorrect)
+                .map(option -> option.getContent().strip())
+                .collect(Collectors.joining(" + "));
+        String categories = challenge.getCategories().stream()
+                .map(Category::getName)
+                .sorted()
+                .collect(Collectors.joining(", "));
+        StringBuilder text = new StringBuilder("Question : ").append(challenge.getTitle());
+        if (!categories.isEmpty()) {
+            text.append(" (").append(categories).append(")");
+        }
+        text.append("\nÉnoncé : ").append(shorten(challenge.getQuestion(), QUESTION_LIMIT))
+                .append("\nSa réponse : ").append(chosen.isEmpty() ? "aucune (temps écoulé)" : chosen)
+                .append("\nBonne réponse : ").append(correct);
+        if (challenge.getExplanation() != null && !challenge.getExplanation().isBlank()) {
+            text.append("\nExplication : ").append(shorten(challenge.getExplanation(), EXPLANATION_LIMIT));
+        }
+        return text.toString();
+    }
+
+    private static String modeLabel(String mode) {
+        if (mode == null) {
+            return "Simulation";
+        }
+        return switch (mode) {
+            case "SITUATIONAL_QCM" -> "QCM";
+            case "PROBLEM_SOLVING" -> "Résolution de problèmes";
+            case "CODE_REVIEW" -> "Revue de code";
+            case "ARCHITECTURE" -> "Architecture";
+            case "SEQUENTIAL_REASONING" -> "Raisonnement séquentiel";
+            default -> "Simulation";
+        };
+    }
+
+    private static String levelLabel(String level) {
+        if (level == null) {
+            return "";
+        }
+        try {
+            return label(DifficultyLevel.valueOf(level));
+        } catch (IllegalArgumentException exception) {
+            return "";
+        }
+    }
+
+    private static int bounded(Integer value, int defaultValue, int max) {
+        if (value == null || value < 1) {
+            return defaultValue;
+        }
+        return Math.min(value, max);
     }
 
     static Optional<DifficultyLevel> parseLevel(String value) {
@@ -200,7 +405,7 @@ public class LaboboToolData {
                 .collect(Collectors.joining("\n"));
     }
 
-    private Optional<Profile> activeProfile(String profileCode) {
+    public Optional<Profile> activeProfile(String profileCode) {
         if (profileCode == null || profileCode.isBlank()) {
             return Optional.empty();
         }
