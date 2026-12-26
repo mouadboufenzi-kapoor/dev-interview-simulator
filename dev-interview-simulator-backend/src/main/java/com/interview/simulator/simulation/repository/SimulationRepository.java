@@ -281,4 +281,29 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
     Page<Object[]> findRecentSimulationsByUserId(@Param("userId") Long userId,
                                                  @Param("profileId") Long profileId,
                                                  Pageable pageable);
+
+    @Query(value = """
+        SELECT p.code, cat.name, COUNT(a.id), COUNT(CASE WHEN a.is_correct THEN 1 END)
+        FROM simulation_answers a
+        JOIN simulation_challenges sc ON sc.id = a.simulation_challenge_id
+        JOIN simulations s ON s.id = sc.simulation_id
+        JOIN profiles p ON p.id = s.profile_id
+        JOIN challenge_categories cc ON cc.challenge_id = sc.challenge_id
+        JOIN categories cat ON cat.id = cc.category_id
+        WHERE s.user_id = :userId AND s.status = 'COMPLETED'
+        GROUP BY p.code, cat.name
+        HAVING COUNT(a.id) >= :minAnswers
+        """, nativeQuery = true)
+    List<Object[]> findUserCategoryStats(@Param("userId") Long userId,
+                                         @Param("minAnswers") int minAnswers);
+
+    @Query(value = """
+        SELECT s.profile_id, COUNT(a.id), COUNT(CASE WHEN a.is_correct THEN 1 END), COUNT(DISTINCT s.id)
+        FROM simulation_answers a
+        JOIN simulation_challenges sc ON sc.id = a.simulation_challenge_id
+        JOIN simulations s ON s.id = sc.simulation_id
+        WHERE s.user_id = :userId AND s.status = 'COMPLETED' AND s.profile_id IS NOT NULL
+        GROUP BY s.profile_id
+        """, nativeQuery = true)
+    List<Object[]> findUserProfileStats(@Param("userId") Long userId);
 }

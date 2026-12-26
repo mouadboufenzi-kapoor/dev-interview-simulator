@@ -6,12 +6,15 @@ import com.interview.simulator.assistant.chat.ChatStreamPart;
 import com.interview.simulator.assistant.chat.ThinkBlockStreamFilter;
 import com.interview.simulator.assistant.dto.AssistantChatResponse;
 import com.interview.simulator.assistant.dto.AssistantStreamEvent;
+import com.interview.simulator.assistant.dto.DebriefNextStep;
 import com.interview.simulator.assistant.rag.KnowledgeHit;
 import com.interview.simulator.assistant.rag.KnowledgeRetriever;
 import com.interview.simulator.assistant.service.AssistantConversationResolver.Conversation;
 import com.interview.simulator.assistant.service.AssistantQuotaService.QuotaStatus;
 import com.interview.simulator.assistant.service.AssistantReplyGuard.GuardStatus;
 import com.interview.simulator.assistant.service.AssistantReplyGuard.GuardedReply;
+import com.interview.simulator.assistant.tools.LaboboTools;
+import com.interview.simulator.assistant.tools.LaboboToolsFactory;
 import com.interview.simulator.assistant.usage.AssistantUsageEntry;
 import com.interview.simulator.assistant.usage.AssistantUsageOutcome;
 import com.interview.simulator.assistant.usage.AssistantUsageRecorder;
@@ -26,6 +29,7 @@ import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
@@ -67,6 +71,7 @@ public class AssistantService {
     private final AssistantUsageRecorder usageRecorder;
     private final UserResolver userResolver;
     private final AssistantQuotaService quotaService;
+    private final LaboboToolsFactory toolsFactory;
     private final String systemPrompt;
     private final boolean enabled;
     private final int maxMessageLength;
@@ -85,6 +90,28 @@ public class AssistantService {
             AssistantUsageRecorder usageRecorder,
             UserResolver userResolver,
             AssistantQuotaService quotaService) {
+        this(chatGateway, replyGuard, conversationResolver, knowledgeRetriever, promptAssembler,
+                globalRateLimiter, chatMemory, systemPromptResource, enabled, maxMessageLength,
+                usageRecorder, userResolver, quotaService, null);
+    }
+
+    @Autowired
+    public AssistantService(
+            AssistantChatGateway chatGateway,
+            AssistantReplyGuard replyGuard,
+            AssistantConversationResolver conversationResolver,
+            KnowledgeRetriever knowledgeRetriever,
+            AssistantPromptAssembler promptAssembler,
+            AssistantGlobalRateLimiter globalRateLimiter,
+            ChatMemory chatMemory,
+            @Value("classpath:prompts/assistant-system.st") Resource systemPromptResource,
+            @Value("${app.assistant.enabled:true}") boolean enabled,
+            @Value("${app.assistant.max-message-length:500}") int maxMessageLength,
+            AssistantUsageRecorder usageRecorder,
+            UserResolver userResolver,
+            AssistantQuotaService quotaService,
+            LaboboToolsFactory toolsFactory) {
+        this.toolsFactory = toolsFactory;
         this.chatGateway = chatGateway;
         this.replyGuard = replyGuard;
         this.conversationResolver = conversationResolver;
@@ -141,11 +168,15 @@ public class AssistantService {
         }
         StringBuilder rawReply = new StringBuilder();
         ThinkBlockStreamFilter thinkFilter = new ThinkBlockStreamFilter();
-        Flux<AssistantStreamEvent> body = chatGateway.stream(prepared.system(), prepared.history(), message)
+        LaboboTools tools = toolsFactory != null && toolsFactory.enabled()
+                ? toolsFactory.create(exchange.authenticatedUserId())
+                : null;
+        List<Object> toolList = tools == null ? List.of() : List.of(tools);
+        Flux<AssistantStreamEvent> body = chatGateway.stream(prepared.system(), prepared.history(), message, toolList)
                 .concatMap(part -> switch (part) {
                     case ChatStreamPart.Delta delta -> visibleDelta(delta.text(), rawReply, thinkFilter);
                     case ChatStreamPart.Completed completed ->
-                            finishStream(exchange, prepared, message, completed, rawReply);
+                            finishStream(exchange, prepared, message, completed, rawReply, tools);
                 })
                 .onErrorResume(error -> onBlockingThread(() -> streamFailure(exchange, error)))
                 .doOnCancel(() -> exchange.record(AssistantUsageOutcome.CANCELLED));
@@ -221,10 +252,13 @@ public class AssistantService {
             PreparedChat prepared,
             String message,
             ChatStreamPart.Completed completed,
-            StringBuilder rawReply) {
+            StringBuilder rawReply,
+            LaboboTools tools) {
         exchange.served(completed.step(), completed.fallbackCount());
+        DebriefNextStep suggestion = tools == null ? null : tools.suggestion().orElse(null);
         return onBlockingThread(() -> new AssistantStreamEvent.Done(
-                complete(exchange, prepared, message, rawReply.toString()), prepared.conversationId()));
+                complete(exchange, prepared, message, rawReply.toString()), prepared.conversationId(),
+                null, suggestion));
     }
 
     private AssistantStreamEvent streamFailure(Exchange exchange, Throwable error) {

@@ -55,17 +55,23 @@ public class ChatClientStep implements ChatStep {
 
     @Override
     public String call(String systemPrompt, List<Message> history, String userMessage) {
-        String content = request(systemPrompt, history, userMessage).call().content();
+        String content = request(systemPrompt, history, userMessage, List.of()).call().content();
         return content == null ? "" : content;
     }
 
     @Override
     public Flux<String> stream(String systemPrompt, List<Message> history, String userMessage) {
+        return stream(systemPrompt, history, userMessage, List.of());
+    }
+
+    @Override
+    public Flux<String> stream(String systemPrompt, List<Message> history, String userMessage,
+                               List<Object> tools) {
         if (!failOnTruncation) {
-            return request(systemPrompt, history, userMessage).stream().content();
+            return request(systemPrompt, history, userMessage, tools).stream().content();
         }
         AtomicBoolean truncated = new AtomicBoolean();
-        return request(systemPrompt, history, userMessage).stream().chatResponse()
+        return request(systemPrompt, history, userMessage, tools).stream().chatResponse()
                 .flatMapIterable(response -> content(response, truncated))
                 .concatWith(Flux.defer(() -> truncated.get()
                         ? Flux.error(new TruncatedReplyException())
@@ -101,10 +107,13 @@ public class ChatClientStep implements ChatStep {
     }
 
     private ChatClient.ChatClientRequestSpec request(
-            String systemPrompt, List<Message> history, String userMessage) {
+            String systemPrompt, List<Message> history, String userMessage, List<Object> tools) {
         ChatClient.ChatClientRequestSpec request = chatClient.prompt().system(systemPrompt);
         if (!history.isEmpty()) {
             request = request.messages(history);
+        }
+        if (tools != null && !tools.isEmpty()) {
+            request = request.tools(tools.toArray());
         }
         return request.user(userMessage);
     }

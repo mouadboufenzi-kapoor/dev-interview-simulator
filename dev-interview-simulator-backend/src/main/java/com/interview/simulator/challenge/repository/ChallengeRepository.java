@@ -527,4 +527,33 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
         Long getId();
         String getTitle();
     }
+
+    @Query("""
+        SELECT cat.name, c.difficulty, COUNT(DISTINCT c)
+        FROM Challenge c JOIN c.categories cat JOIN c.profiles p
+        WHERE c.active = true
+          AND c.status = com.interview.simulator.challenge.entity.ContentStatus.VALIDATED
+          AND p = :profile
+          AND c.type <> com.interview.simulator.challenge.entity.ChallengeType.ARCHITECTURE
+        GROUP BY cat.name, c.difficulty
+    """)
+    List<Object[]> countCatalogueByCategory(@Param("profile") Profile profile);
+
+    @Query("""
+        SELECT COUNT(DISTINCT c) FROM Challenge c
+        JOIN c.categories cat
+        JOIN c.profiles p
+        WHERE c.active = true
+          AND c.status = com.interview.simulator.challenge.entity.ContentStatus.VALIDATED
+          AND c.type = :type
+          AND c.difficulty = :difficulty
+          AND p = :profile
+          AND cat.name IN :categories
+    """)
+    long countForSuggestion(
+        @Param("profile") Profile profile,
+        @Param("type") ChallengeType type,
+        @Param("difficulty") DifficultyLevel difficulty,
+        @Param("categories") Collection<String> categories
+    );
 }

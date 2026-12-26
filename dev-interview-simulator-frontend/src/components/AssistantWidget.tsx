@@ -303,20 +303,42 @@ export const AssistantWidget = () => {
     window.dispatchEvent(new Event(LABOBO_SIGNUP_EVENT));
   };
 
-  const showsNextStep = (message: AssistantMessage): boolean =>
+  const showsSuggestion = (message: AssistantMessage): boolean =>
     message.from === 'assistant' &&
+    message.kind === undefined &&
+    message.id === lastAssistantId &&
+    message.nextStep?.kind === 'SUGGESTED' &&
+    message.nextStep.simulation !== null;
+
+  const showsNextStep = (message: AssistantMessage): boolean =>
+    showsSuggestion(message) ||
+    (message.from === 'assistant' &&
     message.kind === 'debrief' &&
     message.id === lastVerdict?.id &&
     message.action !== 'SIGNUP' &&
     message.nextStep !== undefined &&
     message.simulationId !== undefined &&
     debriefSignal !== null &&
-    message.simulationId === debriefSignal.simulationId;
+    message.simulationId === debriefSignal.simulationId);
 
   const handleNextStep = (message: AssistantMessage) => {
     const nextStep = message.nextStep;
     const simulationId = message.simulationId;
-    if (!nextStep || simulationId === undefined || nextStepStarting) return;
+    if (!nextStep || nextStepStarting) return;
+    if (nextStep.kind === 'SUGGESTED') {
+      const suggested = nextStep.simulation;
+      if (!suggested) return;
+      setNextStepStarting(true);
+      trackEvent('labobo_next_step_clicked', { metadata: { kind: nextStep.kind } });
+      window.dispatchEvent(
+        new CustomEvent<LaboboStartSimulationDetail>(LABOBO_START_SIMULATION_EVENT, {
+          detail: { simulation: toStartSimulationRequest(suggested) },
+        })
+      );
+      closePanel();
+      return;
+    }
+    if (simulationId === undefined) return;
     if (nextStep.kind === 'PLACEMENT_CONTINUE') {
       setNextStepStarting(true);
       trackEvent('labobo_next_step_clicked', { simulationId, metadata: { kind: nextStep.kind } });

@@ -63,7 +63,13 @@ public class AssistantChatGateway {
     }
 
     public Flux<ChatStreamPart> stream(String systemPrompt, List<Message> history, String userMessage) {
-        StreamRequest request = new StreamRequest(systemPrompt, history, userMessage, new ArrayList<>());
+        return stream(systemPrompt, history, userMessage, List.of());
+    }
+
+    public Flux<ChatStreamPart> stream(String systemPrompt, List<Message> history, String userMessage,
+                                       List<Object> tools) {
+        StreamRequest request = new StreamRequest(systemPrompt, history, userMessage,
+                tools == null ? List.of() : List.copyOf(tools), new ArrayList<>());
         return onElastic(() -> streamFromGroup(0, request));
     }
 
@@ -109,7 +115,8 @@ public class AssistantChatGateway {
             }
         };
         Duration timeout = streamTimeouts.get(state.provider());
-        return Flux.defer(() -> state.step().stream(request.systemPrompt(), request.history(), request.userMessage()))
+        return Flux.defer(() -> state.step().stream(
+                        request.systemPrompt(), request.history(), request.userMessage(), request.tools()))
                 .filter(text -> !text.isEmpty())
                 .timeout(Mono.delay(timeout), text -> Mono.delay(timeout))
                 .doOnNext(text -> started.set(true))
@@ -309,7 +316,8 @@ public class AssistantChatGateway {
     }
 
     private record StreamRequest(
-            String systemPrompt, List<Message> history, String userMessage, List<String> reasons) {
+            String systemPrompt, List<Message> history, String userMessage, List<Object> tools,
+            List<String> reasons) {
     }
 
     private record StreamPosition(int groupIndex, int start, int offset) {
