@@ -77,6 +77,62 @@ class LaboboToolDataTest {
     }
 
     @Test
+    void infersADockerSimulationForTheProfileTheUserNamed() {
+        Category docker = mock(Category.class);
+        given(docker.getId()).willReturn(9L);
+        given(docker.getName()).willReturn("Docker");
+        Category devDocker = mock(Category.class);
+        given(devDocker.getId()).willReturn(10L);
+        given(devDocker.getName()).willReturn("Docker");
+        given(developer.getCategories()).willReturn(Set.of(jpa, devDocker));
+        Profile devops = mock(Profile.class);
+        given(devops.getId()).willReturn(2L);
+        given(devops.getCode()).willReturn("DEVOPS_CLOUD");
+        given(devops.getName()).willReturn("DevOps & Cloud");
+        given(devops.isActive()).willReturn(true);
+        given(devops.getDisplayOrder()).willReturn(2);
+        given(devops.getAllowedTypes()).willReturn(Set.of());
+        given(devops.getCategories()).willReturn(Set.of(docker));
+        given(profiles.findAll()).willReturn(List.of(developer, devops));
+        given(profiles.findByCode("DEVOPS_CLOUD")).willReturn(Optional.of(devops));
+        given(challenges.countForSuggestion(any(), any(), any(), any())).willReturn(30L);
+
+        DebriefNextStep step = data.inferSuggestion(null,
+                "Je suis nul en Docker, je vise un poste DevOps junior.",
+                "On peut commencer par une simulation ciblée : Docker en Junior.").orElseThrow();
+
+        assertEquals("Lancer Docker en Junior", step.label());
+        assertEquals(2L, step.simulation().profileId());
+        assertEquals(Set.of(9L), step.simulation().categoryIds());
+    }
+
+    @Test
+    void infersNothingWithoutASimulationOrAClearTopic() {
+        given(profiles.findAll()).willReturn(List.of(developer));
+        given(challenges.countForSuggestion(any(), any(), any(), any())).willReturn(30L);
+
+        assertTrue(data.inferSuggestion(null, "Parle-moi de JPA Hibernate", "C'est un ORM pour Java.").isEmpty());
+        assertTrue(data.inferSuggestion(null, "Comment ça marche ?", "Tu lances une simulation et tu réponds.")
+                .isEmpty());
+        assertEquals("Lancer JPA Hibernate en Junior", data.inferSuggestion(null, "Je bloque sur JPA",
+                "Une simulation ciblée t'aidera.").orElseThrow().label());
+    }
+
+    @Test
+    void infersAPlacementTestButtonForTheNamedProfile() {
+        given(profiles.findAll()).willReturn(List.of(developer));
+
+        DebriefNextStep step = data.inferSuggestion(null, "développeur",
+                "Alors on commence par le test de niveau : 6 questions en 4 minutes. Tu veux le lancer ?").orElseThrow();
+
+        assertEquals(DebriefNextStep.KIND_PLACEMENT, step.kind());
+        assertEquals("Lancer le test de niveau Développeur", step.label());
+        assertEquals(1L, step.simulation().profileId());
+        assertEquals(null, data.inferSuggestion(null, "salut", "Le test de niveau dure 4 minutes.")
+                .orElseThrow().simulation());
+    }
+
+    @Test
     void noSuggestionForUnknownCategoryOrEmptyPool() {
         given(challenges.countForSuggestion(any(), any(), any(), any())).willReturn(0L);
 

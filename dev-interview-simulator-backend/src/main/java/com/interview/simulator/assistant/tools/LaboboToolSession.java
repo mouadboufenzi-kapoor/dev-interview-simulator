@@ -23,6 +23,7 @@ public class LaboboToolSession {
     private final String id = UUID.randomUUID().toString();
     private final AtomicInteger calls = new AtomicInteger();
     private final AtomicReference<DebriefNextStep> suggestion = new AtomicReference<>();
+    private final java.util.Set<String> calledTools = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public LaboboToolSession(Long userId, String conversationId) {
         this.userId = userId;
@@ -49,11 +50,16 @@ public class LaboboToolSession {
         return Optional.ofNullable(suggestion.get());
     }
 
+    public boolean called(String tool) {
+        return calledTools.contains(tool);
+    }
+
     public int callCount() {
         return calls.get();
     }
 
     String run(String tool, Supplier<String> action) {
+        calledTools.add(tool);
         if (calls.incrementAndGet() > MAX_CALLS) {
             return LIMIT_REACHED;
         }

@@ -25,6 +25,7 @@ import {
   LABOBO_OPEN_EVENT,
   LABOBO_SIGNUP_EVENT,
   LABOBO_START_PLACEMENT_EVENT,
+  type LaboboStartPlacementDetail,
   LABOBO_START_SIMULATION_EVENT,
   getLaboboDebriefSignal,
   hasAnyLaboboDebrief,
@@ -131,8 +132,18 @@ export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps)
   const [dismissedDebriefId, setDismissedDebriefId] = useState<number | null>(null);
   const [thinkingWordIndex, setThinkingWordIndex] = useState(0);
   const [draft, setDraft] = useState('');
-  const { messages, pending, streamingMessageId, send, startDebrief, playDebrief, answerLocally, reset } =
-    useAssistantChat();
+  const {
+    messages,
+    pending,
+    streamingMessageId,
+    send,
+    startDebrief,
+    playDebrief,
+    answerLocally,
+    reset,
+    archivedMessages,
+  } = useAssistantChat();
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const streaming = streamingMessageId !== null;
   const thinking = pending && !streaming && !debriefPlaying;
   const asleep = quota !== null && !quota.debriefAvailable && !quota.chatAvailable;
@@ -357,8 +368,8 @@ export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps)
     message.from === 'assistant' &&
     message.kind === undefined &&
     message.id === lastAssistantId &&
-    message.nextStep?.kind === 'SUGGESTED' &&
-    message.nextStep.simulation !== null;
+    ((message.nextStep?.kind === 'SUGGESTED' && message.nextStep.simulation !== null) ||
+      message.nextStep?.kind === 'PLACEMENT');
 
   const showsNextStep = (message: AssistantMessage): boolean =>
     showsSuggestion(message) ||
@@ -375,6 +386,17 @@ export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps)
     const nextStep = message.nextStep;
     const simulationId = message.simulationId;
     if (!nextStep || nextStepStarting) return;
+    if (nextStep.kind === 'PLACEMENT') {
+      setNextStepStarting(true);
+      trackEvent('labobo_next_step_clicked', { metadata: { kind: nextStep.kind } });
+      window.dispatchEvent(
+        new CustomEvent<LaboboStartPlacementDetail>(LABOBO_START_PLACEMENT_EVENT, {
+          detail: { profileId: nextStep.simulation?.profileId ?? undefined },
+        })
+      );
+      closePanel();
+      return;
+    }
     if (nextStep.kind === 'SUGGESTED') {
       const suggested = nextStep.simulation;
       if (!suggested) return;
@@ -434,6 +456,7 @@ export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps)
   };
 
   const startFreshConversation = () => {
+    setArchiveOpen(false);
     clearFaqLeaveTimer();
     setFaqState('hidden');
     setDismissedFallbackId(null);
@@ -738,6 +761,34 @@ export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps)
             aria-live="polite"
             aria-busy={streaming}
           >
+            {archivedMessages.length > 0 && !archiveOpen && (
+              <button
+                type="button"
+                onClick={() => setArchiveOpen(true)}
+                aria-label="Voir la conversation précédente"
+                title="Voir la conversation précédente"
+                className="mx-auto mb-2 flex h-5 items-center justify-center rounded-full border border-border/15 bg-selected px-2.5 text-[10px] font-bold leading-none tracking-[0.15em] text-muted shadow-sm transition-colors hover:border-accent/40 hover:text-text"
+              >
+                •••
+              </button>
+            )}
+            {archivedMessages.length > 0 && archiveOpen && (
+              <div className="mb-3 flex flex-col gap-2 opacity-75">
+                {archivedMessages.map((message) => (
+                  <div
+                    key={`archived-${message.id}`}
+                    className={message.from === 'user' ? 'flex justify-end' : 'flex flex-col items-start'}
+                  >
+                    <p className={messageBubbleClass(message)}>{message.text}</p>
+                  </div>
+                ))}
+                <div className="flex items-center gap-2 py-1 text-[11px] text-muted" aria-hidden="true">
+                  <span className="h-px flex-1 bg-border/20" />
+                  Nouvelle conversation
+                  <span className="h-px flex-1 bg-border/20" />
+                </div>
+              </div>
+            )}
             {showWelcome && (
               <p className={ASSISTANT_BUBBLE_CLASS}>
                 {hasAnyLaboboDebrief() ? ASSISTANT_WELCOME_BACK : ASSISTANT_WELCOME}

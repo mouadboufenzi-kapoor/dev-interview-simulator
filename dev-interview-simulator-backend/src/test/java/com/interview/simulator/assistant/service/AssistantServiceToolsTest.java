@@ -132,6 +132,21 @@ class AssistantServiceToolsTest {
     }
 
     @Test
+    void buttonClaimsAreRemovedWhenNoButtonWasPrepared() {
+        String reply = AssistantService.withoutButtonClaims(
+                "Docker se travaille vite. Je t'ai préparé une simulation Docker, le bouton est juste en dessous 👇 "
+                        + "Commence par les volumes.");
+
+        assertEquals("Docker se travaille vite. Commence par les volumes.", reply);
+        assertEquals("C'est un pilier du DevOps.", AssistantService.withoutButtonClaims(
+                "C'est un pilier du DevOps. Voici ta simulation Docker en Junior, prête à lancer 👇"));
+        assertEquals("Voici ta simulation SQL en Junior 👇", AssistantService.withoutToolEcho(
+                "Voici ta simulation SQL en Junior 👇  \nBouton prêt"));
+        assertEquals("Clique sur le bouton Commencer de la page.",
+                AssistantService.withoutButtonClaims("Clique sur le bouton Commencer de la page."));
+    }
+
+    @Test
     void pendingFlashAnswerIsServedWithoutCallingTheModel() {
         given(quiz.answerDirectly(any(), org.mockito.ArgumentMatchers.eq("D")))
                 .willReturn(Optional.of("❌ Raté : tu as choisi D) Redémarrer"));
@@ -159,7 +174,7 @@ class AssistantServiceToolsTest {
         ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
         verify(model).stream(prompt.capture());
         ToolCallingChatOptions options = assertInstanceOf(ToolCallingChatOptions.class, prompt.getValue().getOptions());
-        assertEquals(Set.of("catalogue", "proposer_simulation"),
+        assertEquals(Set.of("catalogue", "proposer_test_niveau", "proposer_simulation"),
                 Set.copyOf(options.getToolCallbacks().stream()
                         .map(callback -> callback.getToolDefinition().name()).toList()));
     }

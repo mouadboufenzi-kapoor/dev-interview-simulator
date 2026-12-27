@@ -55,6 +55,12 @@ public class LaboboToolData {
     static final int EXPLANATION_LIMIT = 350;
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM");
 
+    private static final String PLACEMENT_LABEL = "Lancer le test de niveau";
+    private static final Set<String> STOP_WORDS = Set.of("des", "les", "et", "pour", "avec");
+    private static final Set<String> GENERIC_WORDS = Set.of("fondamentaux", "securite", "evaluation", "reponse",
+            "mise", "gestion", "parties", "qualite", "distributed", "system", "budget", "deploiement", "pilotage",
+            "detection", "agents", "deep", "machine", "infra", "prompt", "planification", "architecture");
+
     private final SimulationRepository simulationRepository;
     private final ChallengeRepository challengeRepository;
     private final ProfileRepository profileRepository;
@@ -174,6 +180,102 @@ public class LaboboToolData {
                 new NextSimulation(mode, level, profile.getId(),
                         category.map(value -> Set.of(value.getId())).orElse(Set.of()),
                         Set.of(), Set.of())));
+    }
+
+    public DebriefNextStep placement(Profile profile) {
+        if (profile == null) {
+            return new DebriefNextStep(DebriefNextStep.KIND_PLACEMENT, PLACEMENT_LABEL, null);
+        }
+        return new DebriefNextStep(DebriefNextStep.KIND_PLACEMENT, PLACEMENT_LABEL + " " + profile.getName(),
+                new NextSimulation(null, null, profile.getId(), Set.of(), Set.of(), Set.of()));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<DebriefNextStep> inferSuggestion(Long userId, String message, String reply) {
+        if (reply == null) {
+            return Optional.empty();
+        }
+        String spokenReply = normalize(reply);
+        boolean simulation = spokenReply.contains("simulation");
+        boolean placementTest = spokenReply.contains("test de niveau");
+        if (!simulation && !placementTest) {
+            return Optional.empty();
+        }
+        String text = " " + normalize((message == null ? "" : message) + " " + reply).replaceAll("[^a-z0-9]+", " ") + " ";
+        List<Profile> profiles = profileRepository.findAll().stream()
+                .filter(Profile::isActive)
+                .sorted(Comparator.comparingInt(Profile::getDisplayOrder))
+                .toList();
+        List<Profile> named = profiles.stream().filter(profile -> mentions(text, profileWords(profile))).toList();
+        Profile chosenProfile = null;
+        Category chosenCategory = null;
+        for (Profile profile : named.isEmpty() ? profiles : named) {
+            for (Category candidate : profile.getCategories()) {
+                if (mentions(text, categoryWords(candidate.getName()))
+                        && (chosenCategory == null || candidate.getName().length() > chosenCategory.getName().length())) {
+                    chosenProfile = profile;
+                    chosenCategory = candidate;
+                }
+            }
+        }
+        if (placementTest && (chosenCategory == null || !simulation)) {
+            return Optional.of(placement(named.size() == 1 ? named.get(0) : null));
+        }
+        if (chosenProfile == null) {
+            if (named.size() != 1) {
+                return Optional.empty();
+            }
+            chosenProfile = named.get(0);
+        }
+        return suggestion(userId, chosenProfile.getCode(),
+                chosenCategory == null ? null : chosenCategory.getName(), mentionedLevel(text));
+    }
+
+    private static boolean mentions(String text, List<String> words) {
+        return words.stream().anyMatch(word -> text.contains(" " + word + " "));
+    }
+
+    private static List<String> profileWords(Profile profile) {
+        List<String> words = new java.util.ArrayList<>(significantWords(profile.getName()));
+        String code = profile.getCode();
+        if ("CYBERSECURITY".equals(code)) {
+            words.add("cyber");
+        } else if ("AI_ENGINEER".equals(code)) {
+            words.add("ia");
+        } else if ("IT_PROJECT_MANAGER".equals(code)) {
+            words.add("chef de projet");
+        }
+        return words;
+    }
+
+    private static List<String> categoryWords(String name) {
+        String whole = normalize(name).replaceAll("[^a-z0-9]+", " ").strip();
+        List<String> words = new java.util.ArrayList<>();
+        words.add(whole);
+        List<String> parts = significantWords(name);
+        if (!parts.isEmpty() && !GENERIC_WORDS.contains(parts.get(0))) {
+            words.add(parts.get(0));
+        }
+        return words;
+    }
+
+    private static List<String> significantWords(String name) {
+        return java.util.Arrays.stream(normalize(name).split("[^a-z0-9]+"))
+                .filter(word -> word.length() >= 3 && !STOP_WORDS.contains(word))
+                .toList();
+    }
+
+    private static String mentionedLevel(String text) {
+        if (text.contains(" junior ") || text.contains(" debutant ")) {
+            return "Junior";
+        }
+        if (text.contains(" intermediaire ") || text.contains(" confirme ")) {
+            return "Intermédiaire";
+        }
+        if (text.contains(" avance ") || text.contains(" senior ")) {
+            return "Avancé";
+        }
+        return null;
     }
 
     public Optional<Category> category(Profile profile, String categoryName) {

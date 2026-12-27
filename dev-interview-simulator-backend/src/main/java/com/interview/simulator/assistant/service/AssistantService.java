@@ -44,6 +44,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -62,6 +63,13 @@ public class AssistantService {
                     + "les questions fréquentes (bouton ?) restent disponibles.";
     private static final int HISTORY_MESSAGE_LIMIT = 6;
     static final String FLASH_QUIZ_STEP = "flash-quiz";
+    private static final Pattern SENTENCE_END = Pattern.compile("(?<=[.!?…])\\s+|\\n+");
+    private static final Pattern EMOJI_END = Pattern.compile("([\\x{1F300}-\\x{1FAFF}\\x{2600}-\\x{27BF}])\\s+");
+    private static final Pattern TOOL_ECHO = Pattern.compile("^\\s*bouton prêt\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern BUTTON_CLAIM = Pattern.compile(
+            "t'ai préparé|t’ai préparé|voici ta simulation|prête à lancer|prete a lancer|\uD83D\uDC47"
+                    + "|bouton[^.!?]*(dessous|sous (ma|cette) réponse|sous ce message)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private final AssistantChatGateway chatGateway;
     private final AssistantReplyGuard replyGuard;
@@ -282,10 +290,38 @@ public class AssistantService {
             StringBuilder rawReply,
             LaboboToolSession tools) {
         exchange.served(completed.step(), completed.fallbackCount());
-        DebriefNextStep suggestion = tools == null ? null : tools.suggestion().orElse(null);
-        return onBlockingThread(() -> new AssistantStreamEvent.Done(
-                complete(exchange, prepared, message, rawReply.toString()), prepared.conversationId(),
-                null, suggestion));
+        return onBlockingThread(() -> {
+            String raw = withoutToolEcho(rawReply.toString());
+            DebriefNextStep suggestion = tools == null ? null : tools.suggestion()
+                    .or(() -> toolsFactory.inferSuggestion(tools, message, raw))
+                    .orElse(null);
+            String reply = suggestion == null ? withoutButtonClaims(raw) : raw;
+            return new AssistantStreamEvent.Done(
+                    complete(exchange, prepared, message, reply), prepared.conversationId(), null, suggestion);
+        });
+    }
+
+    static String withoutButtonClaims(String reply) {
+        return withoutSentences(reply, BUTTON_CLAIM);
+    }
+
+    static String withoutToolEcho(String reply) {
+        return withoutSentences(reply, TOOL_ECHO);
+    }
+
+    private static String withoutSentences(String reply, Pattern unwanted) {
+        String[] sentences = SENTENCE_END.split(EMOJI_END.matcher(reply.strip()).replaceAll("$1\n"));
+        StringBuilder kept = new StringBuilder();
+        for (String sentence : sentences) {
+            if (unwanted.matcher(sentence).find()) {
+                continue;
+            }
+            if (!kept.isEmpty()) {
+                kept.append(' ');
+            }
+            kept.append(sentence);
+        }
+        return kept.isEmpty() ? reply : kept.toString();
     }
 
     private AssistantStreamEvent streamFailure(Exchange exchange, Throwable error) {

@@ -29,6 +29,7 @@ interface RevealAdvance {
 
 const CONVERSATION_ID_KEY = 'assistant_conversation_id';
 const MESSAGES_KEY = 'assistant_messages';
+const ARCHIVED_MESSAGES_KEY = 'assistant_archived_messages';
 const MAX_STORED_MESSAGES = 20;
 const UNAVAILABLE_MESSAGE =
   'Je suis momentanément indisponible. En attendant, voici les questions fréquentes :';
@@ -127,9 +128,9 @@ const toStoredMessage = (message: AssistantMessage): AssistantMessage => {
   return stored;
 };
 
-const readStoredMessages = (): AssistantMessage[] => {
+const readStoredMessages = (key: string = MESSAGES_KEY): AssistantMessage[] => {
   try {
-    const stored = sessionStorage.getItem(MESSAGES_KEY);
+    const stored = sessionStorage.getItem(key);
     if (!stored) return [];
     const parsed: unknown = JSON.parse(stored);
     if (!Array.isArray(parsed)) return [];
@@ -140,10 +141,12 @@ const readStoredMessages = (): AssistantMessage[] => {
   }
 };
 
-const writeStoredMessages = (messages: AssistantMessage[]): void => {
+const readArchivedMessages = (): AssistantMessage[] => readStoredMessages(ARCHIVED_MESSAGES_KEY);
+
+const writeStoredMessages = (messages: AssistantMessage[], key: string = MESSAGES_KEY): void => {
   try {
     sessionStorage.setItem(
-      MESSAGES_KEY,
+      key,
       JSON.stringify(messages.map(toStoredMessage).slice(-MAX_STORED_MESSAGES))
     );
   } catch (error) {
@@ -205,10 +208,12 @@ export interface AssistantChat {
   playDebrief: (simulationId: number, response: AssistantChatResponse) => Promise<void>;
   answerLocally: (question: string, answer: string) => void;
   reset: () => void;
+  archivedMessages: AssistantMessage[];
 }
 
 export const useAssistantChat = (): AssistantChat => {
-  const [messages, setMessages] = useState<AssistantMessage[]>(readStoredMessages);
+  const [messages, setMessages] = useState<AssistantMessage[]>(() => readStoredMessages());
+  const [archivedMessages, setArchivedMessages] = useState<AssistantMessage[]>(readArchivedMessages);
   const [pending, setPending] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(readStoredConversationId);
   const [pendingRef] = useState(() => ({ current: false }));
@@ -597,6 +602,11 @@ export const useAssistantChat = (): AssistantChat => {
   );
 
   const reset = useCallback(() => {
+    const previous = readStoredMessages().filter((message) => message.kind !== 'error');
+    if (previous.length > 0) {
+      writeStoredMessages(previous, ARCHIVED_MESSAGES_KEY);
+      setArchivedMessages(previous);
+    }
     generationRef.current += 1;
     revealCancelRef.current?.();
     abortRef.current?.abort();
@@ -609,5 +619,15 @@ export const useAssistantChat = (): AssistantChat => {
     clearStoredConversation();
   }, [abortRef, generationRef, pendingRef]);
 
-  return { messages, pending, streamingMessageId, send, startDebrief, playDebrief, answerLocally, reset };
+  return {
+    messages,
+    pending,
+    streamingMessageId,
+    send,
+    startDebrief,
+    playDebrief,
+    answerLocally,
+    reset,
+    archivedMessages,
+  };
 };

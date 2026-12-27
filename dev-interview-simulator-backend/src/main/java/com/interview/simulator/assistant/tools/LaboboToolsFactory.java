@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import com.interview.simulator.assistant.dto.DebriefNextStep;
 
 @Component
 public class LaboboToolsFactory {
@@ -32,6 +33,14 @@ public class LaboboToolsFactory {
             return Optional.empty();
         }
         return quiz.answerDirectly(conversationId, message);
+    }
+
+    public Optional<DebriefNextStep> inferSuggestion(LaboboToolSession session, String message, String reply) {
+        if (!enabled || session == null || session.called("question_flash")
+                || session.called("corriger_question_flash")) {
+            return Optional.empty();
+        }
+        return data.inferSuggestion(session.userId(), message, reply);
     }
 
     public LaboboToolset create(Long userId, String conversationId) {
