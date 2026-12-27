@@ -99,6 +99,19 @@ const LOADING_RESULT: LoadingAction = {
   detail: 'Ton compte rendu arrive dans un instant.',
 };
 
+const SITE_TITLE = "InterviewLab · Simulateur d'entretien technique gratuit";
+
+const SCREEN_TITLES: Record<ScreenState, string> = {
+  SETUP: SITE_TITLE,
+  QUIZ: 'Simulation en cours · InterviewLab',
+  RESULT: 'Ton bilan · InterviewLab',
+  DASHBOARD: 'Mon tableau de bord · InterviewLab',
+  ADMIN: 'Administration · InterviewLab',
+  SETTINGS: 'Paramètres · InterviewLab',
+  PRIVACY: 'Politique de confidentialité · InterviewLab',
+  PLACEMENT_PROFILES: 'Test de niveau · InterviewLab',
+};
+
 export default function App() {
   const [screen, setScreen] = useState<ScreenState>('SETUP');
   const [selectedDashboardMode, setSelectedDashboardMode] = useState<ChallengeType>('SITUATIONAL_QCM');
@@ -143,6 +156,10 @@ export default function App() {
   const resultInFlight = useRef(false);
   const landingTracked = useRef(false);
   const errorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    document.title = SCREEN_TITLES[screen];
+  }, [screen]);
 
   // Une erreur de lancement s'affiche dans un bandeau en haut de la page ;
   // on y amène l'utilisateur pour qu'il ne reste pas devant l'écran de config.
