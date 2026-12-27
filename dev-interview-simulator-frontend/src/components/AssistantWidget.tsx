@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, CircleHelp, RotateCcw, Send, X } from 'lucide-react';
+import { ArrowRight, RotateCcw, Send, X } from 'lucide-react';
 import {
   ASSISTANT_REPLIES,
   ASSISTANT_THINKING_WORDS,
@@ -193,7 +193,6 @@ export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps)
   }, [open]);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const messagesRef = useRef<HTMLDivElement | null>(null);
-  const faqButtonRef = useRef<HTMLButtonElement | null>(null);
   const faqLeaveTimerRef = useRef<number | null>(null);
   const lastAssistantMessage = [...messages].reverse().find((message) => message.from === 'assistant');
   const lastAssistantId = lastAssistantMessage?.id ?? null;
@@ -299,11 +298,6 @@ export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps)
     }, CHIP_LEAVE_FALLBACK_MS);
   };
 
-  const showFaq = () => {
-    clearFaqLeaveTimer();
-    setFaqState('visible');
-  };
-
   const finishClosing = () => {
     if (closingTimerRef.current !== null) window.clearTimeout(closingTimerRef.current);
     closingTimerRef.current = null;
@@ -325,18 +319,6 @@ export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps)
     setOpen(true);
   };
 
-  const closeFaq = () => {
-    hideFaq();
-    faqButtonRef.current?.focus({ preventScroll: true });
-  };
-
-  const toggleFaq = () => {
-    if (faqVisible) {
-      hideFaq();
-    } else {
-      showFaq();
-    }
-  };
 
   const handleChipAnimationEnd = (event: React.AnimationEvent<HTMLDivElement>) => {
     if (faqState !== 'leaving' || event.animationName !== 'assistant-chip-out') return;
@@ -705,7 +687,7 @@ export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps)
             if (event.key === 'Escape') {
               event.preventDefault();
               if (faqVisible) {
-                closeFaq();
+                hideFaq();
               } else {
                 closePanel();
               }
@@ -915,18 +897,7 @@ export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps)
           )}
 
           <form onSubmit={handleSubmit} className="shrink-0 px-3 pb-1.5 pt-2">
-            <div className="flex items-center gap-1 rounded-full border border-border/30 bg-selected py-1 pl-1.5 pr-1 transition-colors focus-within:border-accent">
-              <button
-                ref={faqButtonRef}
-                type="button"
-                onClick={toggleFaq}
-                aria-label="Questions fréquentes"
-                aria-expanded={faqVisible}
-                disabled={pending}
-                className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:bg-black/5 hover:text-accent disabled:cursor-not-allowed disabled:opacity-60 ${faqVisible ? 'text-accent' : 'text-muted'}`}
-              >
-                <CircleHelp size={18} strokeWidth={2} aria-hidden="true" />
-              </button>
+            <div className="flex items-center gap-1 rounded-full border border-border/30 bg-selected py-1 pl-3 pr-1 transition-colors focus-within:border-accent">
               <input
                 type="text"
                 value={draft}
