@@ -29,6 +29,17 @@ public class LaboboCatalogueTools {
         return session.run("catalogue", () -> data.catalogue(profileCode));
     }
 
+    @Tool(name = "proposer_test_niveau", description = "Prépare un bouton qui lance le test de niveau "
+            + "(6 questions, 4 minutes, sans inscription). À utiliser au lieu de demander « tu veux le lancer ? ».")
+    public String suggestPlacement(
+            @ToolParam(required = false, description = "Code du profil visé, par exemple DEVOPS_CLOUD") String profileCode) {
+        return session.run("proposer_test_niveau", () -> {
+            DebriefNextStep step = data.placement(data.activeProfile(profileCode).orElse(null));
+            session.suggest(step);
+            return "Bouton prêt : « " + step.label() + " ». Annonce-le en une phrase, sans recopier ce message.";
+        });
+    }
+
     @Tool(name = "proposer_simulation", description = "Prépare un bouton qui lance une simulation. "
             + "Ne lance rien : la personne décide en cliquant. Un seul bouton par réponse.")
     public String suggestSimulation(

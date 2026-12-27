@@ -137,7 +137,7 @@ public class AssistantConfig {
             @Value("${spring.ai.ollama.chat.options.model:qwen3:4b-instruct}") String ollamaModel,
             @Value("${spring.ai.ollama.chat.options.temperature:0.3}") double temperature,
             @Value("${spring.ai.ollama.chat.options.num-predict:300}") int maxTokens,
-            @Value("${spring.ai.ollama.chat.options.num-ctx:4096}") int numCtx,
+            @Value("${spring.ai.ollama.chat.options.num-ctx:8192}") int numCtx,
             @Value("${spring.ai.ollama.chat.options.keep-alive:30m}") String keepAlive,
             RestClient.Builder restClientBuilder) {
         List<String> groqApiKeys = groqApiKeys(properties.getGroq().getApiKeys());
@@ -162,7 +162,7 @@ public class AssistantConfig {
             @Value("${spring.ai.ollama.chat.options.model:qwen3:4b-instruct}") String ollamaModel,
             @Value("${spring.ai.ollama.chat.options.temperature:0.3}") double temperature,
             @Value("${spring.ai.ollama.chat.options.num-predict:300}") int maxTokens,
-            @Value("${spring.ai.ollama.chat.options.num-ctx:4096}") int numCtx,
+            @Value("${spring.ai.ollama.chat.options.num-ctx:8192}") int numCtx,
             @Value("${spring.ai.ollama.chat.options.keep-alive:30m}") String keepAlive,
             @Value("${assistant.debrief.max-tokens:1200}") int debriefMaxCompletionTokens,
             @Value("${assistant.debrief.reasoning-effort:low}") String debriefReasoningEffort,

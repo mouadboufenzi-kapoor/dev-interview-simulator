@@ -41,6 +41,7 @@ import {
   LABOBO_OPEN_EVENT,
   LABOBO_SIGNUP_EVENT,
   LABOBO_START_PLACEMENT_EVENT,
+  type LaboboStartPlacementDetail,
   LABOBO_START_SIMULATION_EVENT,
   hasSeenLaboboIntro,
   markLaboboIntroSeen,
@@ -637,10 +638,6 @@ export default function App() {
     scrollToTopAfterRender();
   };
 
-  useEffect(() => {
-    window.addEventListener(LABOBO_START_PLACEMENT_EVENT, handleOpenPlacementProfiles);
-    return () => window.removeEventListener(LABOBO_START_PLACEMENT_EVENT, handleOpenPlacementProfiles);
-  });
 
   const handleStartPlacementFromProfiles = async (profile: Profile) => {
     const selected = await handleSelectProfile(profile);
@@ -651,6 +648,7 @@ export default function App() {
       profileId: profile.id,
     });
   };
+
 
   // Depuis « Ajouter un profil » : on mémorise le profil choisi et on ouvre
   // directement la configuration du challenge (pas le test de niveau).
@@ -722,6 +720,20 @@ export default function App() {
     });
     return true;
   };
+
+  useEffect(() => {
+    const onLaboboStartPlacement = (event: Event) => {
+      const profileId = (event as CustomEvent<LaboboStartPlacementDetail | undefined>).detail?.profileId;
+      const profile = profiles.find((item) => item.id === profileId && item.available);
+      if (profile) {
+        void handleStartPlacementFromProfiles(profile);
+      } else {
+        handleOpenPlacementProfiles();
+      }
+    };
+    window.addEventListener(LABOBO_START_PLACEMENT_EVENT, onLaboboStartPlacement);
+    return () => window.removeEventListener(LABOBO_START_PLACEMENT_EVENT, onLaboboStartPlacement);
+  });
 
   const handleSwitchProfile = async (profileId: number): Promise<boolean> => {
     const updated = await activateProfile(profileId);

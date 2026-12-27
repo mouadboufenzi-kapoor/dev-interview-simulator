@@ -32,13 +32,13 @@ class LaboboToolSessionTest {
 
     @Test
     void guestOnlyGetsPublicTools() {
-        assertEquals(Set.of("catalogue", "proposer_simulation", "question_flash", "corriger_question_flash"),
+        assertEquals(Set.of("catalogue", "proposer_test_niveau", "proposer_simulation", "question_flash", "corriger_question_flash"),
                 names(factory.create(null, "conv")));
     }
 
     @Test
     void signedInUserAlsoGetsCoachTools() {
-        assertEquals(Set.of("catalogue", "proposer_simulation", "question_flash", "corriger_question_flash",
+        assertEquals(Set.of("catalogue", "proposer_test_niveau", "proposer_simulation", "question_flash", "corriger_question_flash",
                         "mon_niveau", "mes_points_faibles", "mes_erreurs_recentes", "mon_historique",
                         "plan_preparation"),
                 names(factory.create(USER_ID, "conv")));

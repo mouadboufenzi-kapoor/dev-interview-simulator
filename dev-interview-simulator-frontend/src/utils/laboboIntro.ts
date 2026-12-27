@@ -14,6 +14,10 @@ export interface LaboboContinuePlacementDetail {
   simulationId: number;
 }
 
+export interface LaboboStartPlacementDetail {
+  profileId?: number;
+}
+
 export interface LaboboStartSimulationDetail {
   simulationId?: number;
   simulation: StartSimulationRequest;
