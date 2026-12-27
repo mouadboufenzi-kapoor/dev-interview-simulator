@@ -919,14 +919,14 @@ export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps)
             </div>
           </form>
           <p
-            className={`shrink-0 truncate pb-2 pl-[61px] pr-3 text-left text-[10.5px] ${draft.length >= MAX_MESSAGE_LENGTH ? 'text-accent' : 'text-muted'}`}
+            className={`shrink-0 truncate px-3 pb-2 text-center text-[10.5px] ${draft.length >= MAX_MESSAGE_LENGTH ? 'text-accent' : 'text-muted'}`}
             aria-live="polite"
           >
             {draft.length >= LENGTH_WARNING_THRESHOLD
               ? `${draft.length}/${MAX_MESSAGE_LENGTH} caractères, fais court 😉`
               : asleep
                 ? 'Labobo a beaucoup parlé aujourd\'hui, il revient demain 😴'
-                : 'Labobo peut se tromper, vérifie les infos importantes.'}
+                : 'Labobo est une IA, il peut se tromper.'}
           </p>
         </div>
       )}
