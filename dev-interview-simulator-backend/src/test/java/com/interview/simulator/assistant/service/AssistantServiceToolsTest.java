@@ -61,12 +61,15 @@ class AssistantServiceToolsTest {
     private AssistantChatGateway gateway;
     private LaboboToolData data;
     private UserResolver userResolver;
+    private LaboboFlashQuiz quiz;
     private AssistantService service;
 
     @BeforeEach
     void setUp() {
         gateway = mock(AssistantChatGateway.class);
         data = mock(LaboboToolData.class);
+        quiz = mock(LaboboFlashQuiz.class);
+        given(quiz.answerDirectly(any(), any())).willReturn(Optional.empty());
         userResolver = mock(UserResolver.class);
         given(userResolver.currentAuthenticatedOrNull()).willReturn(Optional.empty());
         KnowledgeRetriever retriever = mock(KnowledgeRetriever.class);
@@ -81,7 +84,7 @@ class AssistantServiceToolsTest {
                 new AssistantConversationResolver(memory), retriever, new AssistantPromptAssembler(),
                 new AssistantGlobalRateLimiter(60, 2000), memory,
                 new ClassPathResource("prompts/assistant-system.st"), true, 500,
-                mock(AssistantUsageRecorder.class), userResolver, quota, new LaboboToolsFactory(data, mock(LaboboFlashQuiz.class), true));
+                mock(AssistantUsageRecorder.class), userResolver, quota, new LaboboToolsFactory(data, quiz, true));
     }
 
     @Test
@@ -126,6 +129,19 @@ class AssistantServiceToolsTest {
         AssistantStreamEvent.Done done = assertInstanceOf(AssistantStreamEvent.Done.class,
                 events.get(events.size() - 1));
         assertNull(done.nextStep());
+    }
+
+    @Test
+    void pendingFlashAnswerIsServedWithoutCallingTheModel() {
+        given(quiz.answerDirectly(any(), org.mockito.ArgumentMatchers.eq("D")))
+                .willReturn(Optional.of("❌ Raté : tu as choisi D) Redémarrer"));
+
+        List<AssistantStreamEvent> events = service.stream("D", null).collectList().block(Duration.ofSeconds(5));
+
+        AssistantStreamEvent.Done done = assertInstanceOf(AssistantStreamEvent.Done.class,
+                events.get(events.size() - 1));
+        assertEquals("❌ Raté : tu as choisi D) Redémarrer", done.reply());
+        org.mockito.Mockito.verifyNoInteractions(gateway);
     }
 
     @Test

@@ -127,6 +127,37 @@ class LaboboFlashQuizTest {
                 quiz.draw(new LaboboToolSession(null, "c"), "DEVOPS_CLOUD", null, null));
     }
 
+    @Test
+    void letterAnswerIsCorrectedByTheServerWithoutTheModel() {
+        quiz.draw(new LaboboToolSession(null, "conv"), "DEVOPS_CLOUD", null, null);
+
+        String reply = quiz.answerDirectly("conv", "c'est la B").orElseThrow();
+
+        assertTrue(reply.startsWith("❌ Raté : tu as choisi B) Supprimer l'image"));
+        assertTrue(reply.contains("La bonne réponse était A) Lire les logs du conteneur"));
+        assertTrue(reply.contains("Les logs montrent la cause"));
+        assertTrue(quiz.answerDirectly("conv", "A").isEmpty());
+    }
+
+    @Test
+    void rightLetterIsAnnouncedAsSuccess() {
+        quiz.draw(new LaboboToolSession(null, "conv"), "DEVOPS_CLOUD", null, null);
+
+        assertTrue(quiz.answerDirectly("conv", " a) ").orElseThrow()
+                .startsWith("✅ Bonne réponse : A) Lire les logs du conteneur"));
+    }
+
+    @Test
+    void onlyLetterMessagesWithAPendingQuestionAreIntercepted() {
+        assertTrue(quiz.answerDirectly("conv", "A").isEmpty());
+        quiz.draw(new LaboboToolSession(null, "conv"), "DEVOPS_CLOUD", null, null);
+
+        assertTrue(quiz.answerDirectly("conv", "Pourquoi la A ?").isEmpty());
+        assertTrue(quiz.answerDirectly("conv", "je pense que c'est A car les logs").isEmpty());
+        assertTrue(quiz.answerDirectly("conv", "D").orElseThrow().contains("ne fait pas partie des choix"));
+        assertTrue(store.find("conv").isPresent());
+    }
+
     private static ChallengeOption option(String content, boolean correct, int order) {
         ChallengeOption option = mock(ChallengeOption.class);
         given(option.getContent()).willReturn(content);

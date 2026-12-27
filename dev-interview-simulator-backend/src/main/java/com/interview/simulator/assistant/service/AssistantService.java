@@ -61,6 +61,7 @@ public class AssistantService {
             "Tu as atteint ta limite de messages pour aujourd'hui. Reviens demain, "
                     + "les questions fréquentes (bouton ?) restent disponibles.";
     private static final int HISTORY_MESSAGE_LIMIT = 6;
+    static final String FLASH_QUIZ_STEP = "flash-quiz";
 
     private final AssistantChatGateway chatGateway;
     private final AssistantReplyGuard replyGuard;
@@ -137,6 +138,10 @@ public class AssistantService {
         Exchange exchange = openExchange(message, guestId, clientAddress);
         try {
             PreparedChat prepared = prepare(exchange, message, conversationId);
+            if (prepared.fixedReply() != null) {
+                return new AssistantChatResponse(serveFixedReply(exchange, prepared, message),
+                        prepared.conversationId());
+            }
             if (exchange.quotaStatus() != QuotaStatus.ALLOWED) {
                 String fixed = fixedQuotaMessage(exchange.quotaStatus());
                 exchange.record(outcomeFor(exchange.quotaStatus()));
@@ -163,6 +168,12 @@ public class AssistantService {
             prepared = prepare(exchange, message, conversationId);
         } catch (RuntimeException exception) {
             throw failure(exchange, exception);
+        }
+        if (prepared.fixedReply() != null) {
+            return Flux.concat(
+                    Mono.just(new AssistantStreamEvent.Start(prepared.conversationId())),
+                    onBlockingThread(() -> new AssistantStreamEvent.Done(
+                            serveFixedReply(exchange, prepared, message), prepared.conversationId())));
         }
         if (exchange.quotaStatus() != QuotaStatus.ALLOWED) {
             return fixedQuotaStream(exchange, prepared);
@@ -198,6 +209,12 @@ public class AssistantService {
         globalRateLimiter.check();
         Conversation conversation = conversationResolver.resolve(conversationId);
         exchange.conversation(conversation);
+        Optional<String> flashReply = toolsFactory != null
+                ? toolsFactory.flashAnswer(conversation.id(), message)
+                : Optional.empty();
+        if (flashReply.isPresent()) {
+            return new PreparedChat(conversation.id(), List.of(), null, flashReply.get());
+        }
         QuotaStatus quota = quotaService.checkChat(
                 exchange.guestId(), exchange.clientAddress(), exchange.authenticatedUserId());
         if (quota != QuotaStatus.ALLOWED) {
@@ -217,6 +234,14 @@ public class AssistantService {
                 new AssistantStreamEvent.Start(prepared.conversationId()),
                 new AssistantStreamEvent.Done(fixedQuotaMessage(exchange.quotaStatus()),
                         prepared.conversationId(), action));
+    }
+
+    private String serveFixedReply(Exchange exchange, PreparedChat prepared, String message) {
+        chatMemory.add(prepared.conversationId(),
+                List.of(new UserMessage(message), new AssistantMessage(prepared.fixedReply())));
+        exchange.served(FLASH_QUIZ_STEP, 0);
+        exchange.record(AssistantUsageOutcome.ANSWERED);
+        return prepared.fixedReply();
     }
 
     private String fixedQuotaMessage(QuotaStatus status) {
@@ -362,7 +387,11 @@ public class AssistantService {
         }
     }
 
-    private record PreparedChat(String conversationId, List<Message> history, String system) {
+    private record PreparedChat(String conversationId, List<Message> history, String system, String fixedReply) {
+
+        PreparedChat(String conversationId, List<Message> history, String system) {
+            this(conversationId, history, system, null);
+        }
     }
 
     private final class Exchange {

@@ -14,6 +14,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -31,6 +33,12 @@ public class LaboboFlashQuiz {
             + "sa lettre avant de corriger.";
     static final String UNREADABLE_ANSWER = "Réponse illisible : demande à la personne une seule lettre "
             + "parmi les choix proposés.";
+
+    static final String NEXT_QUESTION_HINT = "Tu en veux une autre ? Dis « encore », ou choisis un autre thème.";
+    private static final Pattern LETTER_ANSWER = Pattern.compile(
+            "^(?:(?:je\\s+(?:dis|choisis|prends|réponds|reponds)|ma\\s+réponse\\s+est|ma\\s+reponse\\s+est"
+                    + "|réponse|reponse|la|le|c'est|c’est|plutôt|plutot|option)\\s+)*([a-f])\\s*[).!?]*$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private final ChallengeRepository challengeRepository;
     private final LaboboToolData data;
@@ -97,33 +105,81 @@ public class LaboboFlashQuiz {
             store.remove(session.conversationId());
             return NO_PENDING;
         }
-        List<ChallengeOption> options = sortedOptions(challenge.get());
-        int chosen = index(answer);
-        if (chosen < 0 || chosen >= options.size()) {
+        Optional<Evaluation> evaluation = evaluate(challenge.get(), index(answer));
+        if (evaluation.isEmpty()) {
             return UNREADABLE_ANSWER;
         }
         store.remove(session.conversationId());
-        int right = 0;
+        Evaluation result = evaluation.get();
+        StringBuilder text = new StringBuilder();
+        if (result.success()) {
+            text.append("Résultat : bonne réponse, ").append(result.right()).append(".");
+        } else {
+            text.append("Résultat : raté. La personne a choisi ").append(result.chosen())
+                    .append(" La bonne réponse était ").append(result.right());
+        }
+        result.explanation().ifPresent(explanation -> text.append("\nExplication officielle : ").append(explanation));
+        text.append("\nConsigne : annonce ce résultat tel quel, commente en 2 ou 3 phrases avec tes mots, "
+                + "puis propose une autre question flash.");
+        return text.toString();
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<String> answerDirectly(String conversationId, String message) {
+        if (message == null) {
+            return Optional.empty();
+        }
+        Matcher matcher = LETTER_ANSWER.matcher(message.strip());
+        if (!matcher.matches()) {
+            return Optional.empty();
+        }
+        Optional<Pending> pending = store.find(conversationId);
+        if (pending.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<Challenge> challenge = challengeRepository.findById(pending.get().challengeId());
+        if (challenge.isEmpty()) {
+            store.remove(conversationId);
+            return Optional.empty();
+        }
+        Optional<Evaluation> evaluation = evaluate(challenge.get(), index(matcher.group(1)));
+        if (evaluation.isEmpty()) {
+            return Optional.of("Cette lettre ne fait pas partie des choix : réponds avec l'une des lettres proposées.");
+        }
+        store.remove(conversationId);
+        Evaluation result = evaluation.get();
+        StringBuilder text = new StringBuilder(result.success()
+                ? "✅ Bonne réponse : " + result.right()
+                : "❌ Raté : tu as choisi " + result.chosen() + "\nLa bonne réponse était " + result.right());
+        result.explanation().ifPresent(explanation -> text.append("\n\n").append(explanation));
+        text.append("\n\n").append(NEXT_QUESTION_HINT);
+        return Optional.of(text.toString());
+    }
+
+    private static Optional<Evaluation> evaluate(Challenge challenge, int chosen) {
+        List<ChallengeOption> options = sortedOptions(challenge);
+        if (chosen < 0 || chosen >= options.size()) {
+            return Optional.empty();
+        }
+        int right = -1;
         for (int index = 0; index < options.size(); index++) {
             if (options.get(index).isCorrect()) {
                 right = index;
             }
         }
-        StringBuilder text = new StringBuilder();
-        if (chosen == right) {
-            text.append("Résultat : bonne réponse, ").append(letter(right)).append(").");
-        } else {
-            text.append("Résultat : raté. La personne a choisi ").append(letter(chosen)).append(") ")
-                    .append(options.get(chosen).getContent().strip())
-                    .append(" La bonne réponse était ").append(letter(right)).append(") ")
-                    .append(options.get(right).getContent().strip());
+        if (right < 0) {
+            return Optional.empty();
         }
-        String explanation = challenge.get().getExplanation();
-        if (explanation != null && !explanation.isBlank()) {
-            text.append("\nExplication officielle : ").append(LaboboToolData.shorten(explanation, EXPLANATION_LIMIT));
-        }
-        text.append("\nConsigne : commente en 2 ou 3 phrases avec tes mots, puis propose une autre question flash.");
-        return text.toString();
+        String explanation = challenge.getExplanation();
+        return Optional.of(new Evaluation(chosen == right,
+                letter(chosen) + ") " + options.get(chosen).getContent().strip(),
+                letter(right) + ") " + options.get(right).getContent().strip(),
+                explanation == null || explanation.isBlank()
+                        ? Optional.empty()
+                        : Optional.of(LaboboToolData.shorten(explanation, EXPLANATION_LIMIT))));
+    }
+
+    private record Evaluation(boolean success, String chosen, String right, Optional<String> explanation) {
     }
 
     static int index(String answer) {

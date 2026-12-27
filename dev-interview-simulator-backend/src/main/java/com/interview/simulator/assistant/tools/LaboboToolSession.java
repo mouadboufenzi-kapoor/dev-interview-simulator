@@ -59,7 +59,7 @@ public class LaboboToolSession {
         }
         try {
             String result = action.get();
-            log.debug("Labobo outil {} appelé ({} caractères)", tool, result.length());
+            log.info("Labobo outil {} appelé ({} caractères)", tool, result.length());
             return result;
         } catch (RuntimeException exception) {
             log.warn("Labobo outil {} en échec ({})", tool, exception.getClass().getSimpleName());

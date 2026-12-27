@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Component
 public class LaboboToolsFactory {
@@ -24,6 +25,13 @@ public class LaboboToolsFactory {
 
     public boolean enabled() {
         return enabled;
+    }
+
+    public Optional<String> flashAnswer(String conversationId, String message) {
+        if (!enabled || conversationId == null) {
+            return Optional.empty();
+        }
+        return quiz.answerDirectly(conversationId, message);
     }
 
     public LaboboToolset create(Long userId, String conversationId) {

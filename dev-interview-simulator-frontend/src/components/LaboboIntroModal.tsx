@@ -41,9 +41,9 @@ export const LaboboIntroModal = ({ open, onClose, onTalk }: Props) => {
           </h2>
         </div>
         <p className="mt-3 text-sm text-ink-secondary">
-          Labobo, l’assistant d’InterviewLab, est là pour t’aider. Pose-lui tes questions sur la
-          plateforme, les profils et les niveaux, ou demande-lui des conseils pour préparer ton
-          entretien et gérer le stress. Tu le trouves en bas à droite de l’écran.
+          Labobo est ton guide sur InterviewLab. Il connaît tes résultats : demande-lui de
+          t’expliquer tes erreurs, de te dire quoi travailler en priorité ou de te préparer un plan
+          jour par jour avant ton entretien. Tu le trouves en bas à droite de l’écran.
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>

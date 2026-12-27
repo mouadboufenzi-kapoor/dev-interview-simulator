@@ -40,6 +40,7 @@ import {
   LABOBO_CONTINUE_PLACEMENT_EVENT,
   LABOBO_OPEN_EVENT,
   LABOBO_SIGNUP_EVENT,
+  LABOBO_START_PLACEMENT_EVENT,
   LABOBO_START_SIMULATION_EVENT,
   hasSeenLaboboIntro,
   markLaboboIntroSeen,
@@ -619,6 +620,11 @@ export default function App() {
     scrollToTopAfterRender();
   };
 
+  useEffect(() => {
+    window.addEventListener(LABOBO_START_PLACEMENT_EVENT, handleOpenPlacementProfiles);
+    return () => window.removeEventListener(LABOBO_START_PLACEMENT_EVENT, handleOpenPlacementProfiles);
+  });
+
   const handleStartPlacementFromProfiles = async (profile: Profile) => {
     const selected = await handleSelectProfile(profile);
     if (!selected) return;
@@ -994,7 +1000,7 @@ export default function App() {
         onTalk={talkToLabobo}
       />
 
-      {screen !== 'QUIZ' && <AssistantWidget />}
+      {screen !== 'QUIZ' && <AssistantWidget teaserAllowed={screen === 'SETUP' && !user} />}
 
       {/* Discreet Editorial Footer */}
       {/* Pendant une simulation : footer sans liens, pour ne pas offrir une sortie

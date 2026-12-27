@@ -85,7 +85,12 @@ export const DEVELOPER_PROFILE_DESCRIPTION =
   "Java, Spring Boot, API REST : le socle du back-end. Tu peux configurer ton entraînement sur d'autres technos.";
 
 export const ASSISTANT_WELCOME =
-  "Salut, moi c'est Labobo 👋 Je t'aide à découvrir InterviewLab et à préparer tes entretiens techniques. Profils, niveaux, test de niveau : demande-moi ce que tu veux !";
+  "Salut, moi c'est Labobo 👋 Je suis ton guide sur InterviewLab : je t'oriente, je t'explique tes résultats et je te prépare pour ton entretien. On commence par quoi ?";
+
+export const LABOBO_TEASER_TEXT = 'Tu te crois prêt pour un entretien ? Prouve-le 😏';
+
+export const ASSISTANT_ACTION_PREPARE = "Aide-moi à préparer mon entretien technique.";
+export const ASSISTANT_ACTION_MISTAKES = 'Explique-moi mes dernières erreurs.';
 
 export const ASSISTANT_WELCOME_BACK =
   "Re 👋 Ton verdict est derrière toi. Maintenant, sers-toi de moi : une notion pas claire, une question d'entretien à préparer, un conseil pour le jour J, demande-moi.";
