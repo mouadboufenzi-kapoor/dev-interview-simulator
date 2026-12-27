@@ -190,7 +190,8 @@ export type DebriefNextStepKind =
   | 'TARGETED'
   | 'REPEAT'
   | 'LEVEL_UP'
-  | 'CONFIRM';
+  | 'CONFIRM'
+  | 'SUGGESTED';
 
 export interface DebriefNextSimulation {
   mode: ChallengeType;

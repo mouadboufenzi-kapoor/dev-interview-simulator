@@ -18,4 +18,9 @@ public interface ChatStep {
     String call(String systemPrompt, List<Message> history, String userMessage);
 
     Flux<String> stream(String systemPrompt, List<Message> history, String userMessage);
+
+    default Flux<String> stream(String systemPrompt, List<Message> history, String userMessage,
+                                List<Object> tools) {
+        return stream(systemPrompt, history, userMessage);
+    }
 }

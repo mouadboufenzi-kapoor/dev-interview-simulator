@@ -12,6 +12,7 @@ public record DebriefNextStep(String kind, String label, NextSimulation simulati
     public static final String KIND_REPEAT = "REPEAT";
     public static final String KIND_LEVEL_UP = "LEVEL_UP";
     public static final String KIND_CONFIRM = "CONFIRM";
+    public static final String KIND_SUGGESTED = "SUGGESTED";
 
     public record NextSimulation(
             ChallengeType mode,

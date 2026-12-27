@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, CircleHelp, RotateCcw, Send, X } from 'lucide-react';
+import { ArrowRight, RotateCcw, Send, X } from 'lucide-react';
 import {
   ASSISTANT_REPLIES,
   ASSISTANT_THINKING_WORDS,
   ASSISTANT_WELCOME,
   ASSISTANT_WELCOME_BACK,
+  ASSISTANT_ACTION_MISTAKES,
+  ASSISTANT_ACTION_PREPARE,
+  LABOBO_TEASER_TEXT,
   type AssistantReply,
 } from '../content/landing';
 import { useAssistantChat, type AssistantMessage } from '../hooks/useAssistantChat';
@@ -21,6 +24,7 @@ import {
   LABOBO_DEBRIEF_EVENT,
   LABOBO_OPEN_EVENT,
   LABOBO_SIGNUP_EVENT,
+  LABOBO_START_PLACEMENT_EVENT,
   LABOBO_START_SIMULATION_EVENT,
   getLaboboDebriefSignal,
   hasAnyLaboboDebrief,
@@ -79,8 +83,36 @@ const toStartSimulationRequest = (simulation: DebriefNextSimulation): StartSimul
   return request;
 };
 
-export const AssistantWidget = () => {
+const TEASER_SEEN_KEY = 'labobo_teaser_seen';
+const TEASER_DELAY_MS = 700;
+const TEASER_VISIBLE_MS = 12000;
+const ACTION_CHIP_CLASS =
+  'inline-flex h-7 items-center whitespace-nowrap rounded-full border border-border/25 bg-card px-2.5 text-[11.5px] font-medium text-text transition-colors hover:border-accent hover:text-accent disabled:opacity-60';
+const PROFILE_REPLY = ASSISTANT_REPLIES.find((reply) => reply.id === 'profil');
+
+const readTeaserSeen = (): boolean => {
+  try {
+    return localStorage.getItem(TEASER_SEEN_KEY) === '1';
+  } catch {
+    return true;
+  }
+};
+
+const markTeaserSeen = () => {
+  try {
+    localStorage.setItem(TEASER_SEEN_KEY, '1');
+  } catch {
+    return;
+  }
+};
+
+type AssistantWidgetProps = {
+  teaserAllowed?: boolean;
+};
+
+export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps) => {
   const [open, setOpen] = useState(false);
+  const [teaserVisible, setTeaserVisible] = useState(false);
   const [debriefSignal, setDebriefSignal] = useState<LaboboDebriefSignal | null>(() =>
     getLaboboDebriefSignal()
   );
@@ -161,7 +193,6 @@ export const AssistantWidget = () => {
   }, [open]);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const messagesRef = useRef<HTMLDivElement | null>(null);
-  const faqButtonRef = useRef<HTMLButtonElement | null>(null);
   const faqLeaveTimerRef = useRef<number | null>(null);
   const lastAssistantMessage = [...messages].reverse().find((message) => message.from === 'assistant');
   const lastAssistantId = lastAssistantMessage?.id ?? null;
@@ -185,6 +216,25 @@ export const AssistantWidget = () => {
     dismissedDebriefId !== debriefSignal.simulationId;
   const showDebriefBubble = bubbleAllowed && prefetchStatus === 'ready';
   const showWritingBubble = bubbleAllowed && prefetchStatus === 'loading';
+  const teaserBlocked = !teaserAllowed || open || asleep || debriefSignal !== null;
+  const showTeaser = teaserVisible && !teaserBlocked;
+  const signedIn = readAuthToken() !== null;
+
+  useEffect(() => {
+    if (teaserBlocked || readTeaserSeen() || !window.matchMedia('(min-width: 768px)').matches) return;
+    const timer = window.setTimeout(() => {
+      markTeaserSeen();
+      setTeaserVisible(true);
+    }, TEASER_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [teaserBlocked]);
+
+  useEffect(() => {
+    if (!teaserVisible) return;
+    const timer = window.setTimeout(() => setTeaserVisible(false), TEASER_VISIBLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [teaserVisible]);
+
   const showWelcome =
     !asleep &&
     messages[0]?.kind !== 'debrief' &&
@@ -248,11 +298,6 @@ export const AssistantWidget = () => {
     }, CHIP_LEAVE_FALLBACK_MS);
   };
 
-  const showFaq = () => {
-    clearFaqLeaveTimer();
-    setFaqState('visible');
-  };
-
   const finishClosing = () => {
     if (closingTimerRef.current !== null) window.clearTimeout(closingTimerRef.current);
     closingTimerRef.current = null;
@@ -274,18 +319,6 @@ export const AssistantWidget = () => {
     setOpen(true);
   };
 
-  const closeFaq = () => {
-    hideFaq();
-    faqButtonRef.current?.focus({ preventScroll: true });
-  };
-
-  const toggleFaq = () => {
-    if (faqVisible) {
-      hideFaq();
-    } else {
-      showFaq();
-    }
-  };
 
   const handleChipAnimationEnd = (event: React.AnimationEvent<HTMLDivElement>) => {
     if (faqState !== 'leaving' || event.animationName !== 'assistant-chip-out') return;
@@ -298,25 +331,64 @@ export const AssistantWidget = () => {
     hideFaq();
   };
 
+  const handleTeaser = () => {
+    setTeaserVisible(false);
+    trackEvent('labobo_next_step_clicked', { metadata: { kind: 'TEASER' } });
+    window.dispatchEvent(new Event(LABOBO_START_PLACEMENT_EVENT));
+  };
+
+  const handleActionPlacement = () => {
+    trackEvent('assistant_quick_reply_clicked', { metadata: { replyId: 'action-placement' } });
+    window.dispatchEvent(new Event(LABOBO_START_PLACEMENT_EVENT));
+    closePanel();
+  };
+
+  const handleActionMessage = (replyId: string, text: string) => {
+    trackEvent('assistant_quick_reply_clicked', { metadata: { replyId } });
+    void send(text);
+  };
+
   const handleSignup = () => {
     trackEvent('debrief_signup_clicked');
     window.dispatchEvent(new Event(LABOBO_SIGNUP_EVENT));
   };
 
-  const showsNextStep = (message: AssistantMessage): boolean =>
+  const showsSuggestion = (message: AssistantMessage): boolean =>
     message.from === 'assistant' &&
+    message.kind === undefined &&
+    message.id === lastAssistantId &&
+    message.nextStep?.kind === 'SUGGESTED' &&
+    message.nextStep.simulation !== null;
+
+  const showsNextStep = (message: AssistantMessage): boolean =>
+    showsSuggestion(message) ||
+    (message.from === 'assistant' &&
     message.kind === 'debrief' &&
     message.id === lastVerdict?.id &&
     message.action !== 'SIGNUP' &&
     message.nextStep !== undefined &&
     message.simulationId !== undefined &&
     debriefSignal !== null &&
-    message.simulationId === debriefSignal.simulationId;
+    message.simulationId === debriefSignal.simulationId);
 
   const handleNextStep = (message: AssistantMessage) => {
     const nextStep = message.nextStep;
     const simulationId = message.simulationId;
-    if (!nextStep || simulationId === undefined || nextStepStarting) return;
+    if (!nextStep || nextStepStarting) return;
+    if (nextStep.kind === 'SUGGESTED') {
+      const suggested = nextStep.simulation;
+      if (!suggested) return;
+      setNextStepStarting(true);
+      trackEvent('labobo_next_step_clicked', { metadata: { kind: nextStep.kind } });
+      window.dispatchEvent(
+        new CustomEvent<LaboboStartSimulationDetail>(LABOBO_START_SIMULATION_EVENT, {
+          detail: { simulation: toStartSimulationRequest(suggested) },
+        })
+      );
+      closePanel();
+      return;
+    }
+    if (simulationId === undefined) return;
     if (nextStep.kind === 'PLACEMENT_CONTINUE') {
       setNextStepStarting(true);
       trackEvent('labobo_next_step_clicked', { simulationId, metadata: { kind: nextStep.kind } });
@@ -488,6 +560,37 @@ export const AssistantWidget = () => {
         </div>
       )}
 
+      {showTeaser && (
+        <div className="labobo-verdict-bubble fixed bottom-[148px] right-8 z-40 hidden w-[240px] md:block">
+          <div className="relative rounded-[10px] border-2 border-border bg-card shadow-[3px_3px_0_var(--color-brand)]">
+            <button
+              type="button"
+              onClick={handleTeaser}
+              aria-label="Relever le défi de Labobo : lancer le test de niveau"
+              className="flex w-full flex-col items-start gap-1 rounded-[8px] bg-transparent py-2 pl-3 pr-8 text-left"
+            >
+              <span className="text-[13px] font-semibold leading-snug text-text">{LABOBO_TEASER_TEXT}</span>
+              <span className="inline-flex items-center gap-1 text-[12px] font-bold text-accent-text">
+                Relever le défi
+                <ArrowRight size={13} strokeWidth={2.5} aria-hidden="true" />
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTeaserVisible(false)}
+              aria-label="Fermer la bulle de Labobo"
+              className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full text-muted transition-colors hover:bg-selected hover:text-text"
+            >
+              <X size={12} strokeWidth={2.5} aria-hidden="true" />
+            </button>
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-[7px] right-5 h-3 w-3 rotate-45 border-b-2 border-r-2 border-border bg-card md:right-8"
+            />
+          </div>
+        </div>
+      )}
+
       {showDebriefBubble && (
         <div className="labobo-verdict-bubble fixed bottom-[136px] right-3 z-40 w-[min(240px,calc(100vw-24px))] md:bottom-[148px] md:right-8 md:w-[270px]">
           <div className="relative rounded-[10px] border-2 border-border bg-accent shadow-[4px_4px_0_var(--color-brand)]">
@@ -584,7 +687,7 @@ export const AssistantWidget = () => {
             if (event.key === 'Escape') {
               event.preventDefault();
               if (faqVisible) {
-                closeFaq();
+                hideFaq();
               } else {
                 closePanel();
               }
@@ -639,6 +742,38 @@ export const AssistantWidget = () => {
               <p className={ASSISTANT_BUBBLE_CLASS}>
                 {hasAnyLaboboDebrief() ? ASSISTANT_WELCOME_BACK : ASSISTANT_WELCOME}
               </p>
+            )}
+            {showWelcome && messages.length === 0 && !pending && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <button type="button" onClick={handleActionPlacement} className={ACTION_CHIP_CLASS}>
+                  Tester mon niveau
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleActionMessage('action-prepare', ASSISTANT_ACTION_PREPARE)}
+                  className={ACTION_CHIP_CLASS}
+                >
+                  Préparer mon entretien
+                </button>
+                {signedIn && (
+                  <button
+                    type="button"
+                    onClick={() => handleActionMessage('action-mistakes', ASSISTANT_ACTION_MISTAKES)}
+                    className={ACTION_CHIP_CLASS}
+                  >
+                    Comprendre mes erreurs
+                  </button>
+                )}
+                {PROFILE_REPLY && (
+                  <button
+                    type="button"
+                    onClick={() => handleQuickReply(PROFILE_REPLY)}
+                    className={ACTION_CHIP_CLASS}
+                  >
+                    Quel profil choisir ?
+                  </button>
+                )}
+              </div>
             )}
             {asleep && (
               <div className="flex flex-col items-start gap-1.5">
@@ -702,6 +837,21 @@ export const AssistantWidget = () => {
                         <ArrowRight size={14} strokeWidth={2.5} aria-hidden="true" />
                       </button>
                     )}
+                    {message.kind === 'debrief' &&
+                      message.id === lastAssistantId &&
+                      message.action !== 'SIGNUP' &&
+                      signedIn &&
+                      !pending && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleActionMessage('action-mistakes-debrief', ASSISTANT_ACTION_MISTAKES)
+                          }
+                          className={ACTION_CHIP_CLASS}
+                        >
+                          Comprendre mes erreurs
+                        </button>
+                      )}
                   </div>
                 ))}
                 {thinking && (
@@ -747,18 +897,7 @@ export const AssistantWidget = () => {
           )}
 
           <form onSubmit={handleSubmit} className="shrink-0 px-3 pb-1.5 pt-2">
-            <div className="flex items-center gap-1 rounded-full border border-border/30 bg-selected py-1 pl-1.5 pr-1 transition-colors focus-within:border-accent">
-              <button
-                ref={faqButtonRef}
-                type="button"
-                onClick={toggleFaq}
-                aria-label="Questions fréquentes"
-                aria-expanded={faqVisible}
-                disabled={pending}
-                className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:bg-black/5 hover:text-accent disabled:cursor-not-allowed disabled:opacity-60 ${faqVisible ? 'text-accent' : 'text-muted'}`}
-              >
-                <CircleHelp size={18} strokeWidth={2} aria-hidden="true" />
-              </button>
+            <div className="flex items-center gap-1 rounded-full border border-border/30 bg-selected py-1 pl-3 pr-1 transition-colors focus-within:border-accent">
               <input
                 type="text"
                 value={draft}
@@ -780,14 +919,14 @@ export const AssistantWidget = () => {
             </div>
           </form>
           <p
-            className={`shrink-0 truncate pb-2 pl-[61px] pr-3 text-left text-[10.5px] ${draft.length >= MAX_MESSAGE_LENGTH ? 'text-accent' : 'text-muted'}`}
+            className={`shrink-0 truncate px-3 pb-2 text-center text-[10.5px] ${draft.length >= MAX_MESSAGE_LENGTH ? 'text-accent' : 'text-muted'}`}
             aria-live="polite"
           >
             {draft.length >= LENGTH_WARNING_THRESHOLD
               ? `${draft.length}/${MAX_MESSAGE_LENGTH} caractères, fais court 😉`
               : asleep
                 ? 'Labobo a beaucoup parlé aujourd\'hui, il revient demain 😴'
-                : 'Labobo peut se tromper, vérifie les infos importantes.'}
+                : 'Labobo est une IA, il peut se tromper.'}
           </p>
         </div>
       )}

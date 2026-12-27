@@ -75,6 +75,8 @@ app:
   assistant:
     enabled: ${ASSISTANT_ENABLED:true}
     max-message-length: ${ASSISTANT_MAX_MESSAGE_LENGTH:300}
+    tools:
+      enabled: ${ASSISTANT_TOOLS_ENABLED:true}
     rate-limit:
       max-requests: ${ASSISTANT_RATE_LIMIT_MAX:10}
       window: ${ASSISTANT_RATE_LIMIT_WINDOW:PT1M}

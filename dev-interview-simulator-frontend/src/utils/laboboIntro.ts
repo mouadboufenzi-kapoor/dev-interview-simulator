@@ -8,13 +8,14 @@ export const LABOBO_DEBRIEF_EVENT = 'labobo:debrief';
 export const LABOBO_SIGNUP_EVENT = 'labobo:signup';
 export const LABOBO_CONTINUE_PLACEMENT_EVENT = 'labobo:continue-placement';
 export const LABOBO_START_SIMULATION_EVENT = 'labobo:start-simulation';
+export const LABOBO_START_PLACEMENT_EVENT = 'labobo:start-placement';
 
 export interface LaboboContinuePlacementDetail {
   simulationId: number;
 }
 
 export interface LaboboStartSimulationDetail {
-  simulationId: number;
+  simulationId?: number;
   simulation: StartSimulationRequest;
 }
 
