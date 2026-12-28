@@ -6,6 +6,7 @@ import {
 } from '../api/adminApi';
 import { panel, tableHead, emptyState } from '../styles/ui';
 import { SkeletonLines } from './common/Skeleton';
+import { AdminAssistantMessages } from './AdminAssistantMessages';
 
 const nf = new Intl.NumberFormat('fr-FR');
 
@@ -43,11 +44,6 @@ const formatPercent = (value: number | null): string =>
 
 const formatLatency = (value: number | null): string =>
   value === null ? '—' : `${nf.format(Math.round(value))} ms`;
-
-const formatDay = (date: string): string => {
-  const parsed = new Date(`${date}T00:00:00`);
-  return parsed.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
-};
 
 interface StatCardProps {
   label: string;
@@ -149,14 +145,6 @@ export const AdminAssistantPanel = () => {
   const rateLimited = rateLimitedIp + rateLimitedGlobal;
   const chatSteps = stats ? Object.entries(stats.chatSteps) : [];
   const totalStepAnswers = chatSteps.reduce((sum, [, count]) => sum + count, 0);
-  const maxDaily = stats
-    ? Math.max(
-        1,
-        ...stats.daily.flatMap((day) => [day.messages, day.conversations])
-      )
-    : 1;
-  const dailyEmpty =
-    !stats || stats.daily.every((day) => day.messages === 0 && day.conversations === 0 && day.opens === 0);
 
   return (
     <div className="space-y-6">
@@ -301,69 +289,10 @@ export const AdminAssistantPanel = () => {
             </div>
           </div>
 
-          <div className={panel}>
-            <div className="px-6 py-4 border-b border-border-subtle flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="font-serif font-bold text-lg text-navy-900">Par jour</h3>
-                <p className="text-xs text-ink-secondary">
-                  Messages et conversations sur la période.
-                </p>
-              </div>
-              <div className="flex items-center gap-3 text-xs text-ink-secondary">
-                <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-navy-900" />
-                  Messages
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-ink-muted" />
-                  Conversations
-                </span>
-              </div>
-            </div>
-            <div className="p-6">
-              {dailyEmpty ? (
-                <p className={emptyState}>{NO_CONVERSATION}</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <div
-                    className="flex items-end gap-2 min-w-[320px]"
-                    style={{ minWidth: `${Math.max(320, stats.daily.length * 28)}px` }}
-                  >
-                    {stats.daily.map((day) => {
-                      const messageHeight =
-                        day.messages === 0 ? 0 : Math.max(3, Math.round((day.messages / maxDaily) * 100));
-                      const conversationHeight =
-                        day.conversations === 0
-                          ? 0
-                          : Math.max(3, Math.round((day.conversations / maxDaily) * 100));
-                      return (
-                        <div key={day.date} className="flex-1 flex flex-col items-center gap-1.5">
-                          <div
-                            className="flex h-36 w-full items-end justify-center gap-1"
-                            title={`${formatDay(day.date)} : ${nf.format(day.messages)} messages, ${nf.format(day.conversations)} conversations, ${nf.format(day.opens)} ouvertures`}
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="w-2.5 rounded-t bg-navy-900"
-                              style={{ height: `${messageHeight}%` }}
-                            />
-                            <span
-                              aria-hidden="true"
-                              className="w-2.5 rounded-t bg-ink-muted"
-                              style={{ height: `${conversationHeight}%` }}
-                            />
-                          </div>
-                          <span className="text-[10px] text-ink-muted">{formatDay(day.date)}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
+          <AdminAssistantMessages limit={100} pageSize={10} />
         </>
       )}
+
     </div>
   );
 };

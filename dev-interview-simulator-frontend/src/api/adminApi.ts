@@ -334,9 +334,22 @@ export interface AssistantStats {
   daily: AssistantDailyStats[];
 }
 
+export type AssistantMessageKind = 'all' | 'chat' | 'debrief';
+
+export interface AssistantMessageSample {
+  askedAt: string | null;
+  debrief: boolean;
+  question: string | null;
+  reply: string | null;
+}
+
 export const assistantStatsApi = {
   getStats: async (days: AssistantStatsDays): Promise<AssistantStats> => {
     const { data } = await apiClient.get('/admin/assistant/stats', { params: { days } });
+    return data;
+  },
+  getMessages: async (kind: AssistantMessageKind, limit = 50): Promise<AssistantMessageSample[]> => {
+    const { data } = await apiClient.get('/admin/assistant/messages', { params: { kind, limit } });
     return data;
   }
 };
@@ -594,4 +607,72 @@ export const generationApi = {
     const message = response.data?.message ?? readableHttpMessage(response.status ?? 0, 'Erreur lors de la génération.');
     return { status: response.status ?? 0, message };
   }
+};
+
+export type QualityReason =
+  | 'LONGEST_RIGHT'
+  | 'MUCH_LONGER_RIGHT'
+  | 'CARICATURE'
+  | 'TOO_EASY_REAL'
+  | 'TOO_LONG'
+  | 'SUSPICIOUS_HARD';
+
+export interface QualityProfile {
+  code: string;
+  name: string;
+  scanned: number;
+  easy: number;
+  averageScore: number;
+}
+
+export interface QualitySummary {
+  scanned: number;
+  easy: number;
+  medium: number;
+  fine: number;
+  suspicious: number;
+  averageScore: number;
+  reasons: Record<QualityReason, number>;
+  profiles: QualityProfile[];
+  scannedAt: string | null;
+}
+
+export interface QualityQuestion {
+  id: number;
+  title: string;
+  type: string;
+  difficulty: string;
+  profiles: string[];
+  score: number;
+  reasons: QualityReason[];
+  answers: number;
+  successRate: number | null;
+}
+
+export interface QualityScanResult {
+  scanned: number;
+  easy: number;
+  suspicious: number;
+  durationMs: number;
+}
+
+export interface QualityQuestionFilters {
+  profile?: string;
+  reason?: QualityReason;
+  limit?: number;
+}
+
+export const qualityApi = {
+  scan: async (): Promise<QualityScanResult> => {
+    const { data } = await apiClient.post('/admin/quality/scan');
+    return data;
+  },
+  getSummary: async (): Promise<QualitySummary> => {
+    const { data } = await apiClient.get('/admin/quality/summary');
+    return data;
+  },
+  getQuestions: async (filters: QualityQuestionFilters): Promise<QualityQuestion[]> => {
+    const { data } = await apiClient.get('/admin/quality/questions', { params: filters });
+    return data;
+  },
 };

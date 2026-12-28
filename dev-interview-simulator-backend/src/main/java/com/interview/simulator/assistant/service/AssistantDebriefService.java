@@ -79,7 +79,7 @@ public class AssistantDebriefService {
             "Tu as répondu à trop peu de questions pour que je te dise quelque chose d'utile. "
                     + "Fais une simulation complète et je te donne un vrai retour.";
 
-    static final String DEBRIEF_USER_MESSAGE = "Donne-moi le débrief de ma simulation.";
+    public static final String DEBRIEF_USER_MESSAGE = "Donne-moi le débrief de ma simulation.";
     static final String NOT_COMPLETED_MESSAGE = "Le débrief n'est disponible que pour une simulation terminée.";
     static final String GUEST_QUOTA_MESSAGE =
             "Bon, je t'ai déjà donné 3 verdicts gratuits 😄 Pour que je continue à te juger "
