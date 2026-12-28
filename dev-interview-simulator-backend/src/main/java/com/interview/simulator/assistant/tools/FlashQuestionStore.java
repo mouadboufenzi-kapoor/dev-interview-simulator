@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -27,12 +28,16 @@ public class FlashQuestionStore {
     }
 
     public void put(String conversationId, Long challengeId, String sessionId) {
+        put(conversationId, challengeId, sessionId, List.of());
+    }
+
+    public void put(String conversationId, Long challengeId, String sessionId, List<Integer> order) {
         Instant now = clock.instant();
         if (pending.size() >= MAX_ENTRIES) {
             pending.values().removeIf(entry -> entry.expiresAt().isBefore(now));
         }
         if (pending.size() < MAX_ENTRIES || pending.containsKey(conversationId)) {
-            pending.put(conversationId, new Pending(challengeId, sessionId, now.plus(TTL)));
+            pending.put(conversationId, new Pending(challengeId, sessionId, now.plus(TTL), List.copyOf(order)));
         }
     }
 
@@ -52,6 +57,6 @@ public class FlashQuestionStore {
         pending.remove(conversationId);
     }
 
-    public record Pending(Long challengeId, String sessionId, Instant expiresAt) {
+    public record Pending(Long challengeId, String sessionId, Instant expiresAt, List<Integer> order) {
     }
 }

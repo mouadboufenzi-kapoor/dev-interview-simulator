@@ -7,15 +7,19 @@ import com.interview.simulator.challenge.entity.ChallengeOption;
 import com.interview.simulator.challenge.entity.DifficultyLevel;
 import com.interview.simulator.challenge.repository.ChallengeRepository;
 import com.interview.simulator.profile.entity.Profile;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 @Service
@@ -41,13 +45,21 @@ public class LaboboFlashQuiz {
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private final ChallengeRepository challengeRepository;
+    private final Consumer<List<Integer>> shuffler;
     private final LaboboToolData data;
     private final FlashQuestionStore store;
 
+    @Autowired
     public LaboboFlashQuiz(ChallengeRepository challengeRepository, LaboboToolData data, FlashQuestionStore store) {
+        this(challengeRepository, data, store, order -> Collections.shuffle(order));
+    }
+
+    LaboboFlashQuiz(ChallengeRepository challengeRepository, LaboboToolData data, FlashQuestionStore store,
+            Consumer<List<Integer>> shuffler) {
         this.challengeRepository = challengeRepository;
         this.data = data;
         this.store = store;
+        this.shuffler = shuffler;
     }
 
     @Transactional(readOnly = true)
@@ -69,12 +81,17 @@ public class LaboboFlashQuiz {
         if (challenge.isEmpty()) {
             return NO_QUESTION;
         }
-        List<ChallengeOption> options = sortedOptions(challenge.get());
+        List<Integer> order = new ArrayList<>();
+        for (int index = 0; index < challenge.get().getOptions().size(); index++) {
+            order.add(index);
+        }
+        shuffler.accept(order);
+        List<ChallengeOption> options = orderedOptions(challenge.get(), order);
         if (options.size() < MIN_OPTIONS || options.size() > MAX_OPTIONS
                 || options.stream().filter(ChallengeOption::isCorrect).count() != 1) {
             return NO_QUESTION;
         }
-        store.put(session.conversationId(), challenge.get().getId(), session.id());
+        store.put(session.conversationId(), challenge.get().getId(), session.id(), order);
         StringBuilder text = new StringBuilder("Question flash · ")
                 .append(profile.get().getName()).append(" · ").append(LaboboToolData.label(level))
                 .append(category.map(value -> " · " + value.getName()).orElse(""));
@@ -105,7 +122,7 @@ public class LaboboFlashQuiz {
             store.remove(session.conversationId());
             return NO_PENDING;
         }
-        Optional<Evaluation> evaluation = evaluate(challenge.get(), index(answer));
+        Optional<Evaluation> evaluation = evaluate(challenge.get(), index(answer), pending.get().order());
         if (evaluation.isEmpty()) {
             return UNREADABLE_ANSWER;
         }
@@ -142,7 +159,7 @@ public class LaboboFlashQuiz {
             store.remove(conversationId);
             return Optional.empty();
         }
-        Optional<Evaluation> evaluation = evaluate(challenge.get(), index(matcher.group(1)));
+        Optional<Evaluation> evaluation = evaluate(challenge.get(), index(matcher.group(1)), pending.get().order());
         if (evaluation.isEmpty()) {
             return Optional.of("Cette lettre ne fait pas partie des choix : réponds avec l'une des lettres proposées.");
         }
@@ -156,8 +173,8 @@ public class LaboboFlashQuiz {
         return Optional.of(text.toString());
     }
 
-    private static Optional<Evaluation> evaluate(Challenge challenge, int chosen) {
-        List<ChallengeOption> options = sortedOptions(challenge);
+    private static Optional<Evaluation> evaluate(Challenge challenge, int chosen, List<Integer> order) {
+        List<ChallengeOption> options = orderedOptions(challenge, order);
         if (chosen < 0 || chosen >= options.size()) {
             return Optional.empty();
         }
@@ -195,6 +212,18 @@ public class LaboboFlashQuiz {
 
     private static char letter(int index) {
         return (char) ('A' + index);
+    }
+
+    private static List<ChallengeOption> orderedOptions(Challenge challenge, List<Integer> order) {
+        List<ChallengeOption> sorted = sortedOptions(challenge);
+        if (order == null || order.size() != sorted.size()) {
+            return sorted;
+        }
+        List<ChallengeOption> ordered = new ArrayList<>();
+        for (Integer index : order) {
+            ordered.add(sorted.get(index));
+        }
+        return ordered;
     }
 
     private static List<ChallengeOption> sortedOptions(Challenge challenge) {
