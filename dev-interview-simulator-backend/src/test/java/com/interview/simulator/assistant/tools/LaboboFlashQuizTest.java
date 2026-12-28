@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,7 +37,7 @@ class LaboboFlashQuizTest {
         challenges = mock(ChallengeRepository.class);
         data = mock(LaboboToolData.class);
         store = new FlashQuestionStore();
-        quiz = new LaboboFlashQuiz(challenges, data, store);
+        quiz = new LaboboFlashQuiz(challenges, data, store, order -> { });
         Profile profile = mock(Profile.class);
         given(profile.getId()).willReturn(1L);
         given(profile.getName()).willReturn("DevOps & Cloud");
@@ -156,6 +157,16 @@ class LaboboFlashQuizTest {
         assertTrue(quiz.answerDirectly("conv", "je pense que c'est A car les logs").isEmpty());
         assertTrue(quiz.answerDirectly("conv", "D").orElseThrow().contains("ne fait pas partie des choix"));
         assertTrue(store.find("conv").isPresent());
+    }
+
+    @Test
+    void shuffledLettersAreCorrectedAgainstTheOrderThatWasShown() {
+        LaboboFlashQuiz reversed = new LaboboFlashQuiz(challenges, data, store, Collections::reverse);
+        String shown = reversed.draw(new LaboboToolSession(null, "conv"), "DEVOPS_CLOUD", null, null);
+
+        assertTrue(shown.contains("A) Redémarrer la machine"));
+        assertTrue(reversed.answerDirectly("conv", "C").orElseThrow()
+                .startsWith("✅ Bonne réponse : C) Lire les logs du conteneur"));
     }
 
     private static ChallengeOption option(String content, boolean correct, int order) {

@@ -1,6 +1,8 @@
 package com.interview.simulator.admin.assistant.controller;
 
+import com.interview.simulator.admin.assistant.dto.AssistantMessageSample;
 import com.interview.simulator.admin.assistant.dto.AssistantStatsResponse;
+import com.interview.simulator.admin.assistant.service.AdminAssistantMessagesService;
 import com.interview.simulator.admin.assistant.service.AdminAssistantStatsService;
 import com.interview.simulator.auth.service.JwtAuthenticationFilter;
 import com.interview.simulator.auth.service.JwtService;
@@ -15,6 +17,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +37,9 @@ class AdminAssistantStatsControllerTest {
 
     @MockitoBean
     private AdminAssistantStatsService statsService;
+
+    @MockitoBean
+    private AdminAssistantMessagesService messagesService;
 
     @MockitoBean
     private JwtService jwtService;
@@ -94,6 +100,33 @@ class AdminAssistantStatsControllerTest {
                 .andExpect(jsonPath("$.authenticatedShare").value(25.0))
                 .andExpect(jsonPath("$.daily[0].date").value("2026-06-01"))
                 .andExpect(jsonPath("$.daily[0].messages").value(4));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void returnsRecentMessagesForAdmin() throws Exception {
+        when(messagesService.recent("debrief", 20)).thenReturn(List.of(
+                new AssistantMessageSample(LocalDateTime.of(2026, 12, 27, 19, 58), true, null, "Non, tu ne passerais pas.")));
+
+        mockMvc.perform(get("/api/admin/assistant/messages").param("kind", "debrief").param("limit", "20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].debrief").value(true))
+                .andExpect(jsonPath("$[0].reply").value("Non, tu ne passerais pas."));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void rejectsUnknownMessageKind() throws Exception {
+        mockMvc.perform(get("/api/admin/assistant/messages").param("kind", "secret"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(messagesService);
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    void rejectsMessagesForNonAdmin() throws Exception {
+        mockMvc.perform(get("/api/admin/assistant/messages"))
+                .andExpect(status().isForbidden());
     }
 
     private AssistantStatsResponse sampleStats() {
