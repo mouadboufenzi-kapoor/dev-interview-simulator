@@ -56,16 +56,16 @@ const ProfileCard = ({ profile, onPrimary, onSecondary }: CardProps) => {
   const badge = profile.available ? 'Disponible' : profile.announced ? 'Bientôt' : null;
 
   return (
-    <section className="box-border w-full max-w-full rounded-[6px] border-2 border-[#0a2342] bg-white p-4 text-left shadow-[6px_6px_0_#ff5a2f] dark:border-border dark:bg-card dark:shadow-[6px_6px_0_var(--color-shadow)] md:mx-auto md:max-w-[460px] md:p-7">
+    <section className="box-border w-full max-w-full rounded-none border-2 border-[#0a2342] bg-white p-4 text-left shadow-[6px_6px_0_#ff5a2f] dark:border-border dark:bg-card dark:shadow-[6px_6px_0_var(--color-shadow)] md:mx-auto md:max-w-[460px] md:p-7">
       <div className="flex items-center gap-3">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border-2 border-[#0a2342] bg-[#eaeef5] text-[#0a2342] md:h-9 md:w-9">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-none border-2 border-[#0a2342] bg-[#eaeef5] text-[#0a2342] md:h-9 md:w-9">
           {PROFILE_ICONS[profile.code] ?? GENERIC_ICON}
         </div>
         <h2 className="min-w-0 flex-1 truncate font-serif text-[24px] font-bold leading-[1.12] tracking-[-0.02em] text-brand md:text-[28px]">
           {profile.name}
         </h2>
         {badge && (
-          <span className={`hidden flex-none whitespace-nowrap rounded border-2 border-[#0a2342] px-1 py-[2px] font-mono text-[9px] uppercase tracking-[0.04em] text-[#0a2342] md:inline-block md:px-1.5 md:py-[3px] md:text-[11px] md:tracking-[0.06em] ${profile.available ? 'bg-[#d6e0f0]' : 'bg-[#eaeef5]'}`}>
+          <span className={`hidden flex-none whitespace-nowrap rounded-none border-2 border-[#0a2342] px-1 py-[2px] font-mono text-[9px] uppercase tracking-[0.04em] text-[#0a2342] md:inline-block md:px-1.5 md:py-[3px] md:text-[11px] md:tracking-[0.06em] ${profile.available ? 'bg-[#d6e0f0]' : 'bg-[#eaeef5]'}`}>
             {badge}
           </span>
         )}
@@ -93,7 +93,7 @@ const ProfileCard = ({ profile, onPrimary, onSecondary }: CardProps) => {
         <button
           type="button"
           onClick={() => onPrimary(profile)}
-          className="box-border flex h-[52px] w-full max-w-full items-center justify-between rounded border-2 border-[#0a2342] bg-[#ff5a2f] px-5 text-[15px] font-bold text-white text-relief shadow-[3px_3px_0_#0a2342] md:h-[60px] md:text-[18px]"
+          className="box-border flex h-[52px] w-full max-w-full items-center justify-between rounded-none border-2 border-[#0a2342] bg-[#ff5a2f] px-5 text-[15px] font-bold text-white text-relief shadow-[3px_3px_0_#0a2342] md:h-[60px] md:text-[18px]"
         >
           {isDeveloper ? copy.placementLabel : 'Tester mon niveau'}
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -103,7 +103,7 @@ const ProfileCard = ({ profile, onPrimary, onSecondary }: CardProps) => {
         <button
           type="button"
           onClick={() => onSecondary(profile)}
-          className="mt-2.5 box-border flex h-[46px] w-full max-w-full items-center justify-start gap-2.5 rounded border-2 border-[#0a2342] bg-white px-5 text-[14px] font-bold text-[#0a2342] md:h-[50px] md:text-[16px]"
+          className="mt-2.5 box-border flex h-[46px] w-full max-w-full items-center justify-start gap-2.5 rounded-none border-2 border-[#0a2342] bg-white px-5 text-[14px] font-bold text-[#0a2342] md:h-[50px] md:text-[16px]"
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0a2342" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
@@ -276,7 +276,7 @@ export const ProfileCarousel = ({
             type="button"
             aria-label="Profil précédent"
             onClick={() => goTo(index - 1)}
-            className="absolute -left-[22px] top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#0a2342] bg-white text-[#0a2342] shadow-[2px_2px_0_#0a2342] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a2342] focus-visible:ring-offset-2"
+            className="absolute -left-[22px] top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-none border-2 border-[#0a2342] bg-white text-[#0a2342] shadow-[2px_2px_0_#0a2342] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a2342] focus-visible:ring-offset-2"
           >
             <PreviousIcon />
           </button>
@@ -284,7 +284,7 @@ export const ProfileCarousel = ({
             type="button"
             aria-label="Profil suivant"
             onClick={() => goTo(index + 1)}
-            className="absolute -right-[22px] top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#0a2342] bg-white text-[#0a2342] shadow-[2px_2px_0_#0a2342] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a2342] focus-visible:ring-offset-2"
+            className="absolute -right-[22px] top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-none border-2 border-[#0a2342] bg-white text-[#0a2342] shadow-[2px_2px_0_#0a2342] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a2342] focus-visible:ring-offset-2"
           >
             <NextIcon />
           </button>
@@ -295,7 +295,7 @@ export const ProfileCarousel = ({
         {items.map((profile, position) => (
           <span
             key={profile.code}
-            className={`h-[9px] w-[9px] rounded-full border-2 border-[#0a2342] transition-colors duration-300 ${position === index ? 'bg-[#0a2342]' : 'bg-white'}`}
+            className={`h-[9px] w-[9px] rounded-none border-2 border-[#0a2342] transition-colors duration-300 ${position === index ? 'bg-[#0a2342]' : 'bg-white'}`}
           />
         ))}
       </div>
