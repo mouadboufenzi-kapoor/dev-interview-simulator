@@ -1,4 +1,4 @@
-import type { DifficultyLevel, StartSimulationRequest } from '../types';
+import type { DebriefNextSimulation, DifficultyLevel, StartSimulationRequest } from '../types';
 import type { PlacementLevel } from './placementLevel';
 
 const LABOBO_INTRO_STORAGE_PREFIX = 'labobo-intro-seen:';
@@ -106,4 +106,14 @@ export const markLaboboIntroSeen = (userId: number): void => {
   } catch {
     return;
   }
+};
+
+export const toStartSimulationRequest = (simulation: DebriefNextSimulation): StartSimulationRequest => {
+  const request: StartSimulationRequest = { mode: simulation.mode };
+  if (simulation.difficulty) request.difficulty = simulation.difficulty;
+  if (simulation.profileId != null) request.profileId = simulation.profileId;
+  if (simulation.categoryIds) request.categoryIds = simulation.categoryIds;
+  if (simulation.skillIds) request.skillIds = simulation.skillIds;
+  if (simulation.excludeChallengeIds) request.excludeChallengeIds = simulation.excludeChallengeIds;
+  return request;
 };

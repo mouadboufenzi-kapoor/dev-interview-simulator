@@ -8,6 +8,7 @@ import { profileApi } from '../api/profileApi';
 import type { ProfileLevel } from '../api/profileApi';
 import type { DifficultyLevel, UserLevelProgress } from '../types';
 import { ProfileSwitcher } from './ProfileSwitcher';
+import { UserDashboardVerdict } from './UserDashboardVerdict';
 import { UserDashboardLevel } from './UserDashboardLevel';
 import { UserDashboardProfile } from './UserDashboardProfile';
 import { UserDashboardSkills } from './UserDashboardSkills';
@@ -181,15 +182,26 @@ export const UserDashboard = ({
         <UserDashboardSkeleton />
       ) : (
         <>
-          <UserDashboardLevel
-            level={level}
-            loading={levelLoading}
-            error={levelError}
-            stats={stats}
-            statsLoading={loading}
-            statsError={error}
-            onStartAtLevel={onStartAtLevel}
-          />
+          {isMobile && <UserDashboardVerdict compact />}
+
+          <div className="grid gap-5 md:grid-cols-5 md:gap-6">
+            <div className="md:col-span-3">
+              <UserDashboardLevel
+                level={level}
+                loading={levelLoading}
+                error={levelError}
+                stats={stats}
+                statsLoading={loading}
+                statsError={error}
+                onStartAtLevel={onStartAtLevel}
+              />
+            </div>
+            {!isMobile && (
+              <div className="md:col-span-2">
+                <UserDashboardVerdict compact={false} />
+              </div>
+            )}
+          </div>
 
 
           {/* Desktop : Compétences + À travailler côte à côte ; mobile : empilés */}
