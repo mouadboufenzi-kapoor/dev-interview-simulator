@@ -12,11 +12,7 @@ import {
   type AssistantReply,
 } from '../content/landing';
 import { useAssistantChat, type AssistantMessage } from '../hooks/useAssistantChat';
-import type {
-  AssistantChatResponse,
-  DebriefNextSimulation,
-  StartSimulationRequest,
-} from '../types';
+import type { AssistantChatResponse } from '../types';
 import { AssistantQuickReplies } from './AssistantQuickReplies';
 import { LaboboAvatar } from './LaboboAvatar';
 import {
@@ -27,6 +23,7 @@ import {
   LABOBO_START_PLACEMENT_EVENT,
   type LaboboStartPlacementDetail,
   LABOBO_START_SIMULATION_EVENT,
+  toStartSimulationRequest,
   getLaboboDebriefSignal,
   hasAnyLaboboDebrief,
   hasLaboboDebriefed,
@@ -72,16 +69,6 @@ const messageBubbleClass = (message: AssistantMessage): string => {
     return 'max-w-[90%] whitespace-pre-line rounded-2xl rounded-bl-md border border-danger-border bg-danger-soft p-2.5 text-[13px] leading-[1.5] text-danger md:p-3 md:text-[14px]';
   }
   return ASSISTANT_BUBBLE_CLASS;
-};
-
-const toStartSimulationRequest = (simulation: DebriefNextSimulation): StartSimulationRequest => {
-  const request: StartSimulationRequest = { mode: simulation.mode };
-  if (simulation.difficulty) request.difficulty = simulation.difficulty;
-  if (simulation.profileId != null) request.profileId = simulation.profileId;
-  if (simulation.categoryIds) request.categoryIds = simulation.categoryIds;
-  if (simulation.skillIds) request.skillIds = simulation.skillIds;
-  if (simulation.excludeChallengeIds) request.excludeChallengeIds = simulation.excludeChallengeIds;
-  return request;
 };
 
 const TEASER_SEEN_KEY = 'labobo_teaser_seen';

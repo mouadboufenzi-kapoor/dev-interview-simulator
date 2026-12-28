@@ -96,7 +96,7 @@ export const StatTiles = ({ items, className = '' }: { items: StatItem[]; classN
   return (
     <ul
       ref={ref}
-      className={`grid w-full min-w-0 grid-cols-3 divide-x divide-white/25 rounded-[6px] border-2 border-[#0a2342] bg-[#123a64] text-center shadow-[4px_4px_0_var(--color-accent)] ${className}`}
+      className={`grid w-full min-w-0 grid-cols-3 divide-x divide-white/25 rounded-none border-2 border-[#0a2342] bg-[#123a64] text-center shadow-[4px_4px_0_var(--color-accent)] ${className}`}
     >
       {items.slice(0, 3).map((item) => (
         <StatTile key={item.label} item={item} start={seen} reduce={reduce} />

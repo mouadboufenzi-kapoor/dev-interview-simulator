@@ -38,28 +38,28 @@ const ProfileCarouselSkeleton = () => (
     <span className="sr-only">Chargement des profils…</span>
     <div
       aria-hidden="true"
-      className="box-border w-full rounded-[6px] border-2 border-border bg-card p-4 shadow-[6px_6px_0_var(--color-accent)] md:p-7"
+      className="box-border w-full rounded-none border-2 border-border bg-card p-4 shadow-[6px_6px_0_var(--color-accent)] md:p-7"
     >
       <div className="flex items-center gap-3">
-        <span className="h-8 w-8 shrink-0 animate-pulse rounded-[6px] bg-text/10 md:h-9 md:w-9" />
-        <span className="h-7 w-44 max-w-[60%] animate-pulse rounded bg-text/10" />
+        <span className="h-8 w-8 shrink-0 animate-pulse rounded-none bg-text/10 md:h-9 md:w-9" />
+        <span className="h-7 w-44 max-w-[60%] animate-pulse rounded-none bg-text/10" />
       </div>
       <div className="mt-4 space-y-2">
-        <span className="block h-3.5 w-full animate-pulse rounded bg-text/10" />
-        <span className="block h-3.5 w-3/4 animate-pulse rounded bg-text/10" />
+        <span className="block h-3.5 w-full animate-pulse rounded-none bg-text/10" />
+        <span className="block h-3.5 w-3/4 animate-pulse rounded-none bg-text/10" />
       </div>
       <div className="mt-4 flex items-center gap-5">
-        <span className="h-4 w-24 animate-pulse rounded bg-text/10" />
-        <span className="h-4 w-24 animate-pulse rounded bg-text/10" />
+        <span className="h-4 w-24 animate-pulse rounded-none bg-text/10" />
+        <span className="h-4 w-24 animate-pulse rounded-none bg-text/10" />
       </div>
       <div className="mt-5 flex flex-col gap-2.5">
-        <span className="h-[52px] w-full animate-pulse rounded border-2 border-border bg-text/10 md:h-[60px]" />
-        <span className="h-[46px] w-full animate-pulse rounded border-2 border-border bg-text/10 md:h-[50px]" />
+        <span className="h-[52px] w-full animate-pulse rounded-none border-2 border-border bg-text/10 md:h-[60px]" />
+        <span className="h-[46px] w-full animate-pulse rounded-none border-2 border-border bg-text/10 md:h-[50px]" />
       </div>
     </div>
     <div aria-hidden="true" className="mt-5 flex items-center justify-center gap-2">
       {Array.from({ length: SKELETON_DOT_COUNT }, (_, index) => (
-        <span key={index} className="h-[9px] w-[9px] animate-pulse rounded-full bg-text/10" />
+        <span key={index} className="h-[9px] w-[9px] animate-pulse rounded-none bg-text/10" />
       ))}
     </div>
   </div>
