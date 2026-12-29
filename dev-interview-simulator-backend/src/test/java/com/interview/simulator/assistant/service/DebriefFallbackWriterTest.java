@@ -21,7 +21,7 @@ class DebriefFallbackWriterTest {
     private static final String NO_HIRE_OPENING =
             "Si j'étais ton recruteur, je t'appellerais même pas.";
     private static final String NOT_YET_OPENING =
-            "Si j'étais ton recruteur, je te trouverais encore fragile.";
+            "Si j'étais ton recruteur, je serais pas encore convaincu.";
     private static final String HIRE_WITH_RESERVE_OPENING =
             "Si j'étais ton recruteur, je serais partagé. Et c'est jamais bon signe.";
     private static final String HIRE_OPENING =
@@ -165,12 +165,16 @@ class DebriefFallbackWriterTest {
                 writer.hireVerdict(facts(79, 79, 100, List.of(), List.of())));
         assertEquals(DebriefFallbackWriter.HireVerdict.HIRE_WITH_RESERVE,
                 writer.hireVerdict(facts(65, 65, 100, List.of(), List.of())));
-        assertEquals(DebriefFallbackWriter.HireVerdict.NOT_YET,
+        assertEquals(DebriefFallbackWriter.HireVerdict.HALFWAY,
                 writer.hireVerdict(facts(64, 64, 100, List.of(), List.of())));
-        assertEquals(DebriefFallbackWriter.HireVerdict.NOT_YET,
+        assertEquals(DebriefFallbackWriter.HireVerdict.HALFWAY,
                 writer.hireVerdict(facts(50, 50, 100, List.of(), List.of())));
-        assertEquals(DebriefFallbackWriter.HireVerdict.NO_HIRE,
+        assertEquals(DebriefFallbackWriter.HireVerdict.NOT_YET,
                 writer.hireVerdict(facts(49, 49, 100, List.of(), List.of())));
+        assertEquals(DebriefFallbackWriter.HireVerdict.NOT_YET,
+                writer.hireVerdict(facts(35, 35, 100, List.of(), List.of())));
+        assertEquals(DebriefFallbackWriter.HireVerdict.NO_HIRE,
+                writer.hireVerdict(facts(34, 34, 100, List.of(), List.of())));
     }
 
     @Test
@@ -407,8 +411,8 @@ class DebriefFallbackWriterTest {
         String withThreePrevious = writer.write(withHistory(base, new DebriefFallbackWriter.ProfileHistory(
                 3, "simulation", "Junior", 50)));
 
-        assertTrue(withTwoPrevious.startsWith("Un recruteur te trouverait fragile."));
-        assertTrue(withThreePrevious.startsWith("Pas encore. Il te manque"));
+        assertTrue(withTwoPrevious.startsWith("Un recruteur serait pas encore convaincu."));
+        assertTrue(withThreePrevious.startsWith("Moitié bon, moitié raté."));
     }
 
     @Test

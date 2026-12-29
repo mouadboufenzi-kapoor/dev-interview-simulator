@@ -21,6 +21,10 @@ public class DebriefOpenings {
                             "Pas encore. Il te manque trop de choses pour parler d'un vrai entretien.",
                             "T'as des bouts de réponses, mais pas encore le niveau.",
                             "C'est pas assez solide. Pas encore."),
+                    Tone.MITIGE, List.of(
+                            "Moitié bon, moitié raté. C'est pas encore assez.",
+                            "Ça se joue à pas grand-chose. Mais là, c'est pas encore ça.",
+                            "Y a du correct et y a des ratés. Pas encore assez régulier."),
                     Tone.EXIGEANT, List.of(
                             "T'y es presque. Mais presque, en entretien, ça suffit pas.",
                             "Y a du bon. Et y a un trou qui se voit beaucoup trop.",
@@ -38,6 +42,10 @@ public class DebriefOpenings {
                             "T'avances, mais t'es pas encore prêt à te faire juger là-dessus.",
                             "Il te manque encore des bases, et ça se voit vite.",
                             "C'est pas mauvais partout. Mais c'est pas encore le niveau."),
+                    Tone.MITIGE, List.of(
+                            "T'es à mi-chemin. Le reste se travaille.",
+                            "C'est pas mauvais, mais c'est pas encore assez stable.",
+                            "Une moitié qui tient, une moitié qui lâche. On va bosser la deuxième."),
                     Tone.EXIGEANT, List.of(
                             "T'as le gros du niveau. Il reste un point qui te ferait tomber.",
                             "C'est presque bon. Et le presque, c'est justement ce qu'il faut corriger.",
@@ -55,6 +63,10 @@ public class DebriefOpenings {
                             "Si j'étais ton recruteur, je te trouverais encore fragile.",
                             "Si t'étais en face de moi, je sentirais vite que les bases manquent.",
                             "Si j'étais ton recruteur, je repartirais avec trop de doutes."),
+                    Tone.MITIGE, List.of(
+                            "Si j'étais ton recruteur, je serais pas encore convaincu.",
+                            "Si t'étais en face de moi, j'hésiterais. Et j'aime pas hésiter.",
+                            "Si j'étais ton recruteur, je voudrais te revoir avant de me décider."),
                     Tone.EXIGEANT, List.of(
                             "Si j'étais ton recruteur, je serais partagé. Et c'est jamais bon signe.",
                             "Si t'étais en face de moi, je creuserais pile là où t'as lâché.",
@@ -72,6 +84,10 @@ public class DebriefOpenings {
                             "Un recruteur te trouverait fragile. Et il aurait raison.",
                             "Vu d'un recruteur, c'est pas encore le niveau.",
                             "En face d'un recruteur, t'aurais du mal à tenir."),
+                    Tone.MITIGE, List.of(
+                            "Un recruteur serait pas encore convaincu.",
+                            "Vu d'un recruteur, c'est moitié-moitié.",
+                            "Vu d'un recruteur, t'es pas loin. Mais pas encore."),
                     Tone.EXIGEANT, List.of(
                             "Un recruteur verrait ton potentiel. Et ton trou aussi.",
                             "Vu d'un recruteur, t'es à la limite. Du mauvais côté.",
