@@ -4,10 +4,12 @@ import { ArrowRight, RotateCcw, Send, X } from 'lucide-react';
 import {
   ASSISTANT_REPLIES,
   ASSISTANT_THINKING_WORDS,
-  ASSISTANT_WELCOME,
+  ASSISTANT_WELCOMES,
   ASSISTANT_WELCOME_BACK,
+  ASSISTANT_WELCOME_SIGNED_IN,
   ASSISTANT_ACTION_MISTAKES,
   ASSISTANT_ACTION_PREPARE,
+  LABOBO_TEASER_MOBILE_TEXT,
   LABOBO_TEASER_TEXT,
   type AssistantReply,
 } from '../content/landing';
@@ -98,8 +100,24 @@ type AssistantWidgetProps = {
   teaserAllowed?: boolean;
 };
 
+const WELCOME_INDEX_KEY = 'labobo_welcome_index';
+
+const nextVisitorWelcome = (): string => {
+  let index = 0;
+  try {
+    index = (Number(localStorage.getItem(WELCOME_INDEX_KEY)) + 1) % ASSISTANT_WELCOMES.length;
+    if (!Number.isFinite(index)) index = 0;
+    localStorage.setItem(WELCOME_INDEX_KEY, String(index));
+  } catch {
+    index = Math.floor(Math.random() * ASSISTANT_WELCOMES.length);
+  }
+  return ASSISTANT_WELCOMES[index];
+};
+
 export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps) => {
   const [open, setOpen] = useState(false);
+  const [visitorWelcome] = useState(nextVisitorWelcome);
+  const [teaserMobile, setTeaserMobile] = useState(false);
   const [teaserVisible, setTeaserVisible] = useState(false);
   const [debriefSignal, setDebriefSignal] = useState<LaboboDebriefSignal | null>(() =>
     getLaboboDebriefSignal()
@@ -219,9 +237,10 @@ export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps)
   const signedIn = readAuthToken() !== null;
 
   useEffect(() => {
-    if (teaserBlocked || readTeaserSeen() || !window.matchMedia('(min-width: 768px)').matches) return;
+    if (teaserBlocked || readTeaserSeen()) return;
     const timer = window.setTimeout(() => {
       markTeaserSeen();
+      setTeaserMobile(!window.matchMedia('(min-width: 768px)').matches);
       setTeaserVisible(true);
     }, TEASER_DELAY_MS);
     return () => window.clearTimeout(timer);
@@ -331,6 +350,11 @@ export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps)
 
   const handleTeaser = () => {
     setTeaserVisible(false);
+    if (teaserMobile) {
+      trackEvent('labobo_next_step_clicked', { metadata: { kind: 'TEASER_MOBILE' } });
+      openPanel();
+      return;
+    }
     trackEvent('labobo_next_step_clicked', { metadata: { kind: 'TEASER' } });
     window.dispatchEvent(new Event(LABOBO_START_PLACEMENT_EVENT));
   };
@@ -570,7 +594,24 @@ export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps)
         </div>
       )}
 
-      {showTeaser && (
+      {showTeaser && teaserMobile && (
+        <div className="labobo-verdict-bubble fixed bottom-[136px] right-3 z-40 md:hidden">
+          <button
+            type="button"
+            onClick={handleTeaser}
+            aria-label="Ouvrir Labobo"
+            className="relative rounded-[10px] border-2 border-border bg-card px-3 py-1.5 text-[13px] font-semibold text-text shadow-[3px_3px_0_var(--color-brand)]"
+          >
+            {LABOBO_TEASER_MOBILE_TEXT}
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-[7px] right-5 h-3 w-3 rotate-45 border-b-2 border-r-2 border-border bg-card"
+            />
+          </button>
+        </div>
+      )}
+
+      {showTeaser && !teaserMobile && (
         <div className="labobo-verdict-bubble fixed bottom-[148px] right-8 z-40 hidden w-[240px] md:block">
           <div className="relative rounded-[10px] border-2 border-border bg-card shadow-[3px_3px_0_var(--color-brand)]">
             <button
@@ -778,7 +819,11 @@ export const AssistantWidget = ({ teaserAllowed = false }: AssistantWidgetProps)
             )}
             {showWelcome && (
               <p className={ASSISTANT_BUBBLE_CLASS}>
-                {hasAnyLaboboDebrief() ? ASSISTANT_WELCOME_BACK : ASSISTANT_WELCOME}
+                {hasAnyLaboboDebrief()
+                  ? ASSISTANT_WELCOME_BACK
+                  : signedIn
+                    ? ASSISTANT_WELCOME_SIGNED_IN
+                    : visitorWelcome}
               </p>
             )}
             {showWelcome && messages.length === 0 && !pending && (

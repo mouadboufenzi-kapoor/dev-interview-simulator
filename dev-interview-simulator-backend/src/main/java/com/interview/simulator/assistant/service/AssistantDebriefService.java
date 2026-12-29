@@ -646,7 +646,7 @@ public class AssistantDebriefService {
         block.append("Prochaine étape proposée : ")
                 .append(nextStep == null ? NONE : nextStep.label()).append('\n');
         block.append("Score : ").append(facts.scorePercent()).append(" %\n");
-        block.append("Verdict d'embauche : ").append(hireVerdict.label()).append('\n');
+        block.append("Verdict sur le niveau : ").append(hireVerdict.label()).append('\n');
         block.append("Ton imposé : ").append(tone.label()).append(" : ")
                 .append(tone.instruction()).append('\n');
         block.append("Voix : ").append(voice.label()).append(" — ")

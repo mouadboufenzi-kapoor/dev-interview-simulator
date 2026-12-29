@@ -138,7 +138,7 @@ class LaboboVerdictServiceTest {
 
         LaboboVerdictResponse verdict = service.verdict();
 
-        assertTrue(verdict.sentence().startsWith("Tu tiens la route sur Java"));
+        assertTrue(verdict.sentence().startsWith("Sur Java, ça tient."));
     }
 
     @Test

@@ -84,13 +84,23 @@ export interface AssistantReply {
 export const DEVELOPER_PROFILE_DESCRIPTION =
   "Java, Spring Boot, API REST : le socle du back-end. Tu peux configurer ton entraînement sur d'autres technos.";
 
-export const ASSISTANT_WELCOME =
-  "Salut, moi c'est Labobo 👋 Je suis ton guide sur InterviewLab : je t'oriente, je t'explique tes résultats et je te prépare pour ton entretien. On commence par quoi ?";
+export const ASSISTANT_WELCOMES = [
+  "Salut, moi c'est Labobo 😈 Six questions, quatre minutes, et je te dis si tu passes ou pas. Cap ?",
+  "Salut, moi c'est Labobo 😈 Lance une simulation, et à la fin je te dis franchement si t'as le niveau.",
+  "Moi c'est Labobo 😈 Fais un QCM, et je te dirai si un recruteur t'aurait gardé. Sans filtre.",
+  'Salut 😈 Moi, je juge. Passe un test, et je te dis honnêtement si tu passerais l\'entretien.',
+  'Labobo, recruteur sans filtre 😈 Tu fais le test, moi je te dis la vérité à la fin. Deal ?',
+] as const;
+
+export const LABOBO_TEASER_MOBILE_TEXT = 'Psst… je te juge ? 😈';
 
 export const LABOBO_TEASER_TEXT = 'Tu te crois prêt pour un entretien ? Prouve-le 😏';
 
 export const ASSISTANT_ACTION_PREPARE = "Aide-moi à préparer mon entretien technique.";
 export const ASSISTANT_ACTION_MISTAKES = 'Explique-moi mes dernières erreurs.';
+
+export const ASSISTANT_WELCOME_SIGNED_IN =
+  "Te revoilà 😈 On refait un test pour voir si t'as progressé, ou tu veux savoir où t'en es ?";
 
 export const ASSISTANT_WELCOME_BACK =
   "Re 👋 Ton verdict est derrière toi. Maintenant, sers-toi de moi : une notion pas claire, une question d'entretien à préparer, un conseil pour le jour J, demande-moi.";

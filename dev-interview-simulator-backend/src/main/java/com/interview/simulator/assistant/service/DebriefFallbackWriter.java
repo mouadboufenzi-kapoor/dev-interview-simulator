@@ -81,10 +81,10 @@ public class DebriefFallbackWriter {
     }
 
     public enum HireVerdict {
-        HIRE("je le prendrais"),
-        HIRE_WITH_RESERVE("je le prendrais, avec une réserve"),
-        NOT_YET("je ne le prendrais pas encore"),
-        NO_HIRE("je ne le prendrais pas");
+        HIRE("le niveau est là sur ce test, à confirmer"),
+        HIRE_WITH_RESERVE("presque le niveau, avec une faiblesse qui se voit"),
+        NOT_YET("pas encore le niveau"),
+        NO_HIRE("pas le niveau, loin du compte");
 
         private final String label;
 
@@ -344,23 +344,15 @@ public class DebriefFallbackWriter {
 
     private String fixedSentence(SignalType type) {
         return switch (type) {
-            case INATTENTION -> "Tes erreurs viennent surtout de questions plus faciles que celles que tu as réussies : "
-                    + "relis chaque option avant de valider.";
-            case PRECIPITATION -> "Tu réponds trop vite sur les questions que tu rates : "
-                    + "prends le temps de relire chaque option avant de valider.";
-            case CHRONO -> "Tu laisses passer le chrono sur plusieurs questions : "
-                    + "tranche plus vite quand tu hésites.";
-            case REGULARITY_DROP -> "Tu perds en précision sur la fin du test : "
-                    + "garde ton rythme jusqu'à la dernière question.";
-            case REGULARITY_RISE -> "Tu montes en puissance au fil du test : "
-                    + "garde cette concentration dès le début.";
-            case HARD_EASE -> "Tu réussis les questions les plus difficiles avec aisance : "
-                    + "c'est un vrai point fort.";
-            case RELIABILITY -> "Tu ne fais aucune erreur sur les questions Junior : "
-                    + "tes bases sont solides.";
-            case PACE_FAST -> "Tu réponds très vite : vérifie que tu ne bâcles pas.";
-            case PACE_SLOW -> "Tu prends beaucoup de temps par question : "
-                    + "en entretien réel, il faudra trancher plus vite.";
+            case INATTENTION -> "Tes erreurs tombent sur des questions plus faciles que celles que t'as réussies. Relis chaque option avant de valider.";
+            case PRECIPITATION -> "Sur les questions ratées, t'as répondu trop vite. Prends le temps de relire chaque option.";
+            case CHRONO -> "Tu laisses filer le chrono sur plusieurs questions. Quand tu hésites, tranche.";
+            case REGULARITY_DROP -> "Tu lâches sur la fin du test. Garde ton rythme jusqu'à la dernière question.";
+            case REGULARITY_RISE -> "Tu montes en puissance au fil du test. Faut être concentré dès la première question.";
+            case HARD_EASE -> "Les questions difficiles, tu les passes sans trembler. Ça, c'est un vrai point fort.";
+            case RELIABILITY -> "Aucune erreur sur les questions Junior. Tes bases tiennent.";
+            case PACE_FAST -> "Tu réponds très vite. Vérifie juste que tu bâcles rien.";
+            case PACE_SLOW -> "Tu prends beaucoup de temps par question. En vrai entretien, faudra trancher plus vite.";
         };
     }
 
@@ -382,7 +374,7 @@ public class DebriefFallbackWriter {
             int previousScore = facts.comparison().previousScorePercent();
             return " Par rapport à ta simulation précédente, tu "
                     + trend(previousScore, facts.scorePercent())
-                    + " : " + previousScore + " % avant, " + facts.scorePercent() + " % maintenant.";
+                    + " (" + previousScore + " % avant, " + facts.scorePercent() + " % maintenant).";
         }
         ProfileHistory history = facts.profileHistory();
         if (history == null) {
@@ -391,7 +383,7 @@ public class DebriefFallbackWriter {
         return " Par rapport à ta simulation précédente (" + history.lastType() + ", "
                 + history.lastDifficulty() + "), tu "
                 + trend(history.lastScorePercent(), facts.scorePercent())
-                + " : " + history.lastScorePercent() + " % avant, " + facts.scorePercent() + " % maintenant.";
+                + " (" + history.lastScorePercent() + " % avant, " + facts.scorePercent() + " % maintenant).";
     }
 
     private String trend(int previousScore, int currentScore) {
@@ -415,7 +407,7 @@ public class DebriefFallbackWriter {
             return "";
         }
         return " Tes bonnes réponses viennent surtout des questions " + dominant
-                + " : c'est pour ça que le niveau estimé reste " + estimated + ".";
+                + ". C'est pour ça que le niveau estimé reste " + estimated + ".";
     }
 
     private String dominantCorrectDifficulty(List<DifficultyBreakdown> breakdown) {
@@ -437,11 +429,11 @@ public class DebriefFallbackWriter {
     private String weakPointSentence(DebriefFacts facts, SimulationResultDTO.CompetencyResult weakest) {
         if (weakest == null) {
             return facts.scorePercent() >= PERFECT_SCORE
-                    ? " Aucun point faible : tu as tout bon sur cette simulation."
+                    ? " Aucun point faible, t'as tout bon sur cette simulation."
                     : " Aucun point faible net sur cette simulation.";
         }
         return " Ton point faible, c'est " + competency(weakest)
-                + " : un recruteur te ferait travailler ça.";
+                + ", et un recruteur creuserait pile là.";
     }
 
     private String actionSentence(DebriefFacts facts, SimulationResultDTO.CompetencyResult weakest,
