@@ -12,6 +12,8 @@ import com.interview.simulator.challenge.repository.ChallengeRepository;
 import com.interview.simulator.exception.ApiException;
 import com.interview.simulator.profile.entity.Profile;
 import com.interview.simulator.profile.repository.ProfileRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,14 +59,18 @@ public class ChallengeExportService {
             int size) {
         List<String> codes = requestedCodes(profileCodes);
         validatePaging(page, size);
-        List<Verdict> verdicts = evaluate(codes, status);
-        List<ImportedQuestion> exportable = verdicts.stream()
+        Page<Long> ids = challengeRepository.findExportIds(new HashSet<>(codes), status, PageRequest.of(page, size));
+        Map<Long, Challenge> byId = challengeRepository.findAllById(ids.getContent()).stream()
+                .collect(Collectors.toMap(Challenge::getId, challenge -> challenge));
+        List<Challenge> challenges = ids.getContent().stream()
+                .map(byId::get)
+                .filter(Objects::nonNull)
+                .toList();
+        List<ImportedQuestion> exportable = evaluate(codes, status, challenges).stream()
                 .filter(verdict -> verdict.problems().isEmpty())
                 .map(Verdict::question)
                 .toList();
-        int from = Math.min(page * size, exportable.size());
-        int to = Math.min(from + size, exportable.size());
-        return new ExportPage(List.copyOf(exportable.subList(from, to)), exportable.size());
+        return new ExportPage(exportable, ids.getTotalElements());
     }
 
     @Transactional(readOnly = true)
@@ -114,8 +120,11 @@ public class ChallengeExportService {
     }
 
     private List<Verdict> evaluate(List<String> codes, ContentStatus status) {
+        return evaluate(codes, status, challengeRepository.findForExport(new HashSet<>(codes), status));
+    }
+
+    private List<Verdict> evaluate(List<String> codes, ContentStatus status, List<Challenge> challenges) {
         Set<String> requested = new LinkedHashSet<>(codes);
-        List<Challenge> challenges = challengeRepository.findForExport(new HashSet<>(codes), status);
         List<Verdict> verdicts = new ArrayList<>();
         for (Challenge challenge : challenges) {
             List<String> filteredProfiles = challenge.getProfiles().stream()

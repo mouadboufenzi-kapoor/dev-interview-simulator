@@ -34,7 +34,7 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
     Optional<Challenge> findByTitleAndContentHash(String title, String contentHash);
 
     @Query("""
-        SELECT DISTINCT c FROM Challenge c
+        SELECT DISTINCT c.id, c.showcase FROM Challenge c
         JOIN c.categories cat
         JOIN c.profiles p
         WHERE c.active = true
@@ -44,7 +44,7 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
           AND p = :profile
           AND cat.name IN :categories
     """)
-    List<Challenge> findPlacementFallbackCandidates(
+    List<Object[]> findPlacementCandidateIds(
         @Param("profile") Profile profile,
         @Param("type") ChallengeType type,
         @Param("difficulty") DifficultyLevel difficulty,
@@ -296,6 +296,24 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
         @Param("status") ContentStatus status
     );
 
+    @Query(value = """
+        SELECT DISTINCT c.id FROM Challenge c
+        JOIN c.profiles p
+        WHERE p.code IN :codes
+          AND c.status = :status
+        ORDER BY c.id
+    """, countQuery = """
+        SELECT COUNT(DISTINCT c.id) FROM Challenge c
+        JOIN c.profiles p
+        WHERE p.code IN :codes
+          AND c.status = :status
+    """)
+    Page<Long> findExportIds(
+        @Param("codes") Collection<String> codes,
+        @Param("status") ContentStatus status,
+        Pageable pageable
+    );
+
     @Query("""
         SELECT c FROM Challenge c
         WHERE (
@@ -319,7 +337,7 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
     );
 
     @Query("""
-        SELECT DISTINCT c FROM Challenge c
+        SELECT DISTINCT c.id FROM Challenge c
         LEFT JOIN c.categories cat
         LEFT JOIN c.skills s
         LEFT JOIN c.profiles p
@@ -331,7 +349,7 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
         AND (:categoryIds IS NULL OR cat.id IN :categoryIds)
         AND (:skillIds IS NULL OR s.id IN :skillIds)
     """)
-    List<Challenge> findMatchingChallenges(
+    List<Long> findMatchingChallengeIds(
         @Param("type") ChallengeType type,
         @Param("difficulty") DifficultyLevel difficulty,
         @Param("profile") Profile profile,

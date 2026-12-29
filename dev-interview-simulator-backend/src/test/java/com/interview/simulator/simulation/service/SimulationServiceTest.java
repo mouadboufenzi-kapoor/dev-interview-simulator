@@ -47,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -480,10 +481,10 @@ class SimulationServiceTest {
             ChallengeType.SITUATIONAL_QCM, DifficultyLevel.JUNIOR);
         Profile developer = stubDefaultProfile();
         when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
-        when(challengeRepository.findMatchingChallenges(
+        when(challengeRepository.findMatchingChallengeIds(
             eq(ChallengeType.SITUATIONAL_QCM), eq(DifficultyLevel.JUNIOR), eq(developer),
             eq(ContentStatus.VALIDATED), any(), any()))
-            .thenReturn(List.of(challenge));
+            .thenReturn(ids(List.of(challenge)));
         when(simulationRepository.save(any(Simulation.class))).thenAnswer(invocation -> {
             Simulation simulation = invocation.getArgument(0);
             ReflectionTestUtils.setField(simulation, "id", 25L);
@@ -515,7 +516,7 @@ class SimulationServiceTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
         assertTrue(exception.getMessage().contains("Test"));
-        verify(challengeRepository, never()).findMatchingChallenges(
+        verify(challengeRepository, never()).findMatchingChallengeIds(
             any(), any(), any(), any(), any(), any());
     }
 
@@ -535,7 +536,7 @@ class SimulationServiceTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
         assertEquals("Le profil Data n'est pas disponible.", exception.getMessage());
-        verify(challengeRepository, never()).findMatchingChallenges(
+        verify(challengeRepository, never()).findMatchingChallengeIds(
             any(), any(), any(), any(), any(), any());
     }
 
@@ -572,9 +573,9 @@ class SimulationServiceTest {
         when(profileRepository.findByCode("DEVELOPER")).thenReturn(Optional.of(developer));
         stubPositions(developer, List.of(placementPosition(1,
             DifficultyLevel.INTERMEDIATE, ChallengeType.CODE_REVIEW, "Spring Boot")));
-        when(challengeRepository.findPlacementFallbackCandidates(
+        when(challengeRepository.findPlacementCandidateIds(
             developer, ChallengeType.CODE_REVIEW, DifficultyLevel.INTERMEDIATE,
-            Set.of("Spring Boot"))).thenReturn(List.of(review));
+            Set.of("Spring Boot"))).thenReturn(rows(List.of(review)));
         stubSimulationSave(46L);
 
         SimulationResponse response = simulationService.startSimulation(new StartSimulationRequest(
@@ -592,10 +593,10 @@ class SimulationServiceTest {
         Challenge challenge = placementChallenge(201L, "Configured",
             ChallengeType.SITUATIONAL_QCM, DifficultyLevel.JUNIOR);
         when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
-        when(challengeRepository.findMatchingChallenges(
+        when(challengeRepository.findMatchingChallengeIds(
             eq(ChallengeType.SITUATIONAL_QCM), eq(DifficultyLevel.JUNIOR), eq(developer),
             eq(ContentStatus.VALIDATED), any(), any()))
-            .thenReturn(List.of(challenge));
+            .thenReturn(ids(List.of(challenge)));
         stubSimulationSave(45L);
         ArgumentCaptor<Simulation> captor = ArgumentCaptor.forClass(Simulation.class);
 
@@ -634,7 +635,7 @@ class SimulationServiceTest {
             placementChallenge(106L, "Java advanced", ChallengeType.SITUATIONAL_QCM,
                 DifficultyLevel.ADVANCED, "Java"));
         List<String> requested = new ArrayList<>();
-        when(challengeRepository.findPlacementFallbackCandidates(
+        when(challengeRepository.findPlacementCandidateIds(
             any(Profile.class), any(ChallengeType.class), any(DifficultyLevel.class), anyCollection()))
             .thenAnswer(invocation -> {
                 assertSame(developer, invocation.getArgument(0));
@@ -642,12 +643,12 @@ class SimulationServiceTest {
                 DifficultyLevel difficulty = invocation.getArgument(2);
                 Collection<String> categories = invocation.getArgument(3);
                 requested.add(difficulty.name() + "/" + type.name() + "/" + String.join(",", categories));
-                return pool.stream()
+                return rows(pool.stream()
                     .filter(challenge -> challenge.getType() == type)
                     .filter(challenge -> challenge.getDifficulty() == difficulty)
                     .filter(challenge -> challenge.getCategories().stream()
                         .anyMatch(category -> categories.contains(category.getName())))
-                    .toList();
+                    .toList());
             });
         when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
         stubSimulationSave(46L);
@@ -694,15 +695,15 @@ class SimulationServiceTest {
         Challenge fallback = placementChallenge(301L, "Spring junior",
             ChallengeType.SITUATIONAL_QCM, DifficultyLevel.JUNIOR, "Spring Boot");
         List<Profile> profiles = new ArrayList<>();
-        when(challengeRepository.findPlacementFallbackCandidates(
+        when(challengeRepository.findPlacementCandidateIds(
             any(Profile.class), any(ChallengeType.class), any(DifficultyLevel.class), anyCollection()))
             .thenAnswer(invocation -> {
                 profiles.add(invocation.getArgument(0));
                 Collection<String> categories = invocation.getArgument(3);
-                return fallback.getCategories().stream()
+                return rows(fallback.getCategories().stream()
                     .anyMatch(category -> categories.contains(category.getName()))
                     ? List.of(fallback)
-                    : List.of();
+                    : List.of());
             });
         when(userResolver.currentAuthenticatedOrNull()).thenReturn(Optional.of(user));
         stubSimulationSave(47L);
@@ -766,6 +767,35 @@ class SimulationServiceTest {
         return challenge;
     }
 
+    private final java.util.Map<Long, Challenge> knownChallenges = new java.util.HashMap<>();
+
+    @org.junit.jupiter.api.BeforeEach
+    void stubChallengeLoading() {
+        lenient().when(challengeRepository.findById(any())).thenAnswer(invocation ->
+            Optional.ofNullable(knownChallenges.get(invocation.<Long>getArgument(0))));
+        lenient().when(challengeRepository.findAllById(any())).thenAnswer(invocation -> {
+            List<Challenge> found = new ArrayList<>();
+            invocation.<Iterable<Long>>getArgument(0).forEach(id -> {
+                if (knownChallenges.containsKey(id)) {
+                    found.add(knownChallenges.get(id));
+                }
+            });
+            return found;
+        });
+    }
+
+    private List<Long> ids(List<Challenge> challenges) {
+        challenges.forEach(challenge -> knownChallenges.put(challenge.getId(), challenge));
+        return challenges.stream().map(Challenge::getId).toList();
+    }
+
+    private List<Object[]> rows(List<Challenge> challenges) {
+        challenges.forEach(challenge -> knownChallenges.put(challenge.getId(), challenge));
+        return challenges.stream()
+            .map(challenge -> new Object[] {challenge.getId(), challenge.isShowcase()})
+            .toList();
+    }
+
     private Challenge placementChallenge(
             Long id, String title, ChallengeType type, DifficultyLevel difficulty,
             String... categories) {
@@ -793,18 +823,18 @@ class SimulationServiceTest {
 
     private void stubPlacementPool(List<Challenge> pool) {
         stubPositions(stubDefaultProfile(), developerPositions());
-        when(challengeRepository.findPlacementFallbackCandidates(
+        when(challengeRepository.findPlacementCandidateIds(
             any(Profile.class), any(ChallengeType.class), any(DifficultyLevel.class), anyCollection()))
             .thenAnswer(invocation -> {
                 ChallengeType type = invocation.getArgument(1);
                 DifficultyLevel difficulty = invocation.getArgument(2);
                 Collection<String> categories = invocation.getArgument(3);
-                return pool.stream()
+                return rows(pool.stream()
                     .filter(challenge -> challenge.getType() == type)
                     .filter(challenge -> challenge.getDifficulty() == difficulty)
                     .filter(challenge -> challenge.getCategories().stream()
                         .anyMatch(category -> categories.contains(category.getName())))
-                    .toList();
+                    .toList());
             });
     }
 

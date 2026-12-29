@@ -71,6 +71,7 @@ public class SimulationService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final int GUEST_TOKEN_BYTES = 32;
     private static final int MIN_SHOWCASE_CANDIDATES = 10;
+    private static final int MAX_SIMULATION_QUESTIONS = 10;
 
     private final SimulationRepository simulationRepository;
     private final ChallengeRepository challengeRepository;
@@ -162,7 +163,7 @@ public class SimulationService {
             }
             matchingChallenges = scenarioSteps;
         } else {
-            matchingChallenges = challengeRepository.findMatchingChallenges(
+            List<Long> candidateIds = challengeRepository.findMatchingChallengeIds(
                     request.mode(),
                     request.difficulty(),
                     profile,
@@ -170,6 +171,7 @@ public class SimulationService {
                     request.categoryIds(),
                     request.skillIds()
             );
+            matchingChallenges = loadInOrder(drawIds(candidateIds, request.excludeChallengeIds()));
         }
 
         if (matchingChallenges.isEmpty()) {
@@ -194,8 +196,8 @@ public class SimulationService {
         List<Challenge> selectedChallenges = new ArrayList<>(matchingChallenges);
         if (!placement && request.mode() != ChallengeType.ARCHITECTURE) {
             Collections.shuffle(selectedChallenges);
-            if (selectedChallenges.size() > 10) {
-                selectedChallenges = selectedChallenges.subList(0, 10);
+            if (selectedChallenges.size() > MAX_SIMULATION_QUESTIONS) {
+                selectedChallenges = selectedChallenges.subList(0, MAX_SIMULATION_QUESTIONS);
             }
         }
 
@@ -302,23 +304,45 @@ public class SimulationService {
         if (categories.isEmpty()) {
             return null;
         }
-        List<Challenge> candidates = challengeRepository
-            .findPlacementFallbackCandidates(profile, type, difficulty, categories)
+        List<Object[]> candidates = challengeRepository
+            .findPlacementCandidateIds(profile, type, difficulty, categories)
             .stream()
-            .filter(candidate -> !excluded.contains(candidate.getId()))
-            .filter(candidate -> selected.stream()
-                .noneMatch(item -> item.getId().equals(candidate.getId())))
+            .filter(row -> !excluded.contains((Long) row[0]))
+            .filter(row -> selected.stream()
+                .noneMatch(item -> item.getId().equals(row[0])))
             .toList();
         if (candidates.isEmpty()) {
             return null;
         }
-        List<Challenge> showcaseCandidates = candidates.stream()
-            .filter(Challenge::isShowcase)
+        List<Long> showcaseIds = candidates.stream()
+            .filter(row -> Boolean.TRUE.equals(row[1]))
+            .map(row -> (Long) row[0])
             .toList();
-        List<Challenge> pool = showcaseCandidates.size() >= MIN_SHOWCASE_CANDIDATES
-            ? showcaseCandidates
-            : candidates;
-        return pool.get(SECURE_RANDOM.nextInt(pool.size()));
+        List<Long> pool = showcaseIds.size() >= MIN_SHOWCASE_CANDIDATES
+            ? showcaseIds
+            : candidates.stream().map(row -> (Long) row[0]).toList();
+        return challengeRepository.findById(pool.get(SECURE_RANDOM.nextInt(pool.size()))).orElse(null);
+    }
+
+    private List<Long> drawIds(List<Long> candidateIds, Set<Long> excludeChallengeIds) {
+        List<Long> pool = new ArrayList<>(candidateIds);
+        if (excludeChallengeIds != null && !excludeChallengeIds.isEmpty()) {
+            List<Long> fresh = pool.stream().filter(id -> !excludeChallengeIds.contains(id)).toList();
+            if (!fresh.isEmpty()) {
+                pool = new ArrayList<>(fresh);
+            }
+        }
+        Collections.shuffle(pool);
+        return pool.size() > MAX_SIMULATION_QUESTIONS ? pool.subList(0, MAX_SIMULATION_QUESTIONS) : pool;
+    }
+
+    private List<Challenge> loadInOrder(List<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Challenge> byId = challengeRepository.findAllById(ids).stream()
+            .collect(Collectors.toMap(Challenge::getId, challenge -> challenge));
+        return ids.stream().map(byId::get).filter(Objects::nonNull).toList();
     }
 
     private Set<String> categoriesOf(ProfilePlacementPosition position) {
