@@ -43,6 +43,15 @@ public class Profile {
     @Column(name = "generation_guidelines", columnDefinition = "TEXT")
     private String generationGuidelines;
 
+    @Column(name = "parent_profile_id")
+    private Long parentProfileId;
+
+    @Column(name = "stack_name", length = 40)
+    private String stackName;
+
+    @Column(name = "stack_framework", length = 60)
+    private String stackFramework;
+
     /**
      * Types de challenges autorisés pour ce profil.
      * Vide = aucun type restreint (tous les types sont autorisés, comportement historique).
@@ -90,6 +99,13 @@ public class Profile {
         return allowed == null || allowed.isEmpty() || allowed.contains(type);
     }
     public void setAllowedTypes(Set<ChallengeType> allowedTypes) { this.allowedTypes = allowedTypes; }
+    public Long getParentProfileId() { return parentProfileId; }
+    public void setParentProfileId(Long parentProfileId) { this.parentProfileId = parentProfileId; }
+    public boolean isStack() { return parentProfileId != null; }
+    public String getStackName() { return stackName; }
+    public void setStackName(String stackName) { this.stackName = stackName; }
+    public String getStackFramework() { return stackFramework; }
+    public void setStackFramework(String stackFramework) { this.stackFramework = stackFramework; }
     public Set<Category> getCategories() { return categories; }
     public void setCategories(Set<Category> categories) { this.categories = categories; }
 

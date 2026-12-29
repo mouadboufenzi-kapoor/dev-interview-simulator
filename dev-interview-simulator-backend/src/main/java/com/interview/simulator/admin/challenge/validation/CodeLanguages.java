@@ -6,7 +6,7 @@ import java.util.Locale;
 public final class CodeLanguages {
 
     private static final List<String> ALLOWED = List.of(
-            "java", "typescript", "python", "sql", "bash",
+            "java", "typescript", "javascript", "python", "php", "csharp", "sql", "bash",
             "yaml", "dockerfile", "terraform", "prompt");
 
     private CodeLanguages() {

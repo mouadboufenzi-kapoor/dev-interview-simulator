@@ -285,7 +285,7 @@ class ProfileServiceTest {
                 challengeRepository,
                 new ProfileCoverageService(challengeRepository),
                 multiEnabled,
-                20);
+                20, 3);
     }
 
     private Profile profile(Long id, String code, String name, int displayOrder,
