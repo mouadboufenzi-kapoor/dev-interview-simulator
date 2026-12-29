@@ -40,10 +40,14 @@ public class DebriefVoiceSelector {
 
     public enum Tone {
         SEVERE("Sévère",
-                "dis-lui franchement qu'il n'a pas le niveau et qu'il est loin du compte. "
+                "très peu de bonnes réponses. Dis-lui franchement qu'il n'a pas le niveau et qu'il est loin du compte. "
                         + "Aucune consolation, aucun « c'est bien d'avoir essayé »."),
         FERME("Ferme",
-                "pas encore le niveau. Dis-le clairement et nomme ce qui manque. Pas de consolation."),
+                "pas encore le niveau, il manque des choses importantes. Dis-le clairement et nomme ce qui manque. "
+                        + "Ne dis pas « t'as pas le niveau »."),
+        MITIGE("Partagé",
+                "moitié-moitié, pas encore assez. Dis ce qui tient et ce qui lâche, sans dramatiser. "
+                        + "Ne dis jamais que les bases manquent ni « t'as pas le niveau »."),
         EXIGEANT("Exigeant",
                 "presque, mais une faiblesse nette le ferait tomber. Dis ce qui tient et ce qui lâche. "
                         + "Ne dis jamais « je te prendrais »."),
@@ -79,6 +83,7 @@ public class DebriefVoiceSelector {
         return switch (Objects.requireNonNull(verdict, "verdict")) {
             case NO_HIRE -> Tone.SEVERE;
             case NOT_YET -> Tone.FERME;
+            case HALFWAY -> Tone.MITIGE;
             case HIRE_WITH_RESERVE -> Tone.EXIGEANT;
             case HIRE -> Tone.RESPECT_DEFI;
         };

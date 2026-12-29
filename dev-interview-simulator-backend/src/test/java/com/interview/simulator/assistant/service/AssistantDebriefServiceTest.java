@@ -82,7 +82,7 @@ class AssistantDebriefServiceTest {
     private static final String CLIENT_ADDRESS = "203.0.113.7";
     private static final Duration BLOCK_TIMEOUT = Duration.ofSeconds(5);
     private static final String EXPECTED_FALLBACK =
-            "Si j'étais ton recruteur, je te trouverais encore fragile. "
+            "Si j'étais ton recruteur, je serais pas encore convaincu. "
                     + "58 % en Développeur Junior (7/12). "
                     + "Tu laisses filer le chrono sur plusieurs questions. Quand tu hésites, tranche. "
                     + "Travaille Docker avec une simulation ciblée.";
@@ -223,10 +223,10 @@ class AssistantDebriefServiceTest {
         assertTrue(data.contains("Profil : Développeur"));
         assertTrue(data.contains("Difficulté : Junior"));
         assertTrue(data.contains("Score : 58 %"));
-        assertTrue(data.contains("Verdict sur le niveau : pas encore le niveau"));
+        assertTrue(data.contains("Verdict sur le niveau : moitié-moitié, pas encore assez"));
         assertTrue(data.indexOf("Verdict sur le niveau") > data.indexOf("Score :"));
         DebriefVoiceSelector selector = new DebriefVoiceSelector();
-        Tone tone = selector.toneFor(HireVerdict.NOT_YET);
+        Tone tone = selector.toneFor(HireVerdict.HALFWAY);
         Voice voice = selector.select(SIMULATION_ID, null);
         assertTrue(data.contains("Ton imposé : " + tone.label() + " : " + tone.instruction()));
         assertTrue(data.contains("Voix : " + voice.label() + " — " + voice.description()));

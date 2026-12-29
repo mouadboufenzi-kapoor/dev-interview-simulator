@@ -24,7 +24,8 @@ public class DebriefFallbackWriter {
             " Relance une simulation complète pour consolider tes acquis.";
     private static final String READY_RECOMMENDATION =
             " Enchaîne 2 ou 3 simulations pour confirmer que tu es prêt.";
-    private static final int NOT_YET_MIN_SCORE = 50;
+    private static final int NOT_YET_MIN_SCORE = 35;
+    private static final int HALFWAY_MIN_SCORE = 50;
     private static final int HIRE_WITH_RESERVE_MIN_SCORE = 65;
     private static final int HIRE_MIN_SCORE = 80;
     private static final int PERFECT_SCORE = 100;
@@ -83,7 +84,8 @@ public class DebriefFallbackWriter {
     public enum HireVerdict {
         HIRE("le niveau est là sur ce test, à confirmer"),
         HIRE_WITH_RESERVE("presque le niveau, avec une faiblesse qui se voit"),
-        NOT_YET("pas encore le niveau"),
+        HALFWAY("moitié-moitié, pas encore assez"),
+        NOT_YET("pas encore le niveau, il manque des choses importantes"),
         NO_HIRE("pas le niveau, loin du compte");
 
         private final String label;
@@ -208,8 +210,11 @@ public class DebriefFallbackWriter {
         if (score < NOT_YET_MIN_SCORE) {
             return HireVerdict.NO_HIRE;
         }
-        if (score < HIRE_WITH_RESERVE_MIN_SCORE) {
+        if (score < HALFWAY_MIN_SCORE) {
             return HireVerdict.NOT_YET;
+        }
+        if (score < HIRE_WITH_RESERVE_MIN_SCORE) {
+            return HireVerdict.HALFWAY;
         }
         if (score < HIRE_MIN_SCORE) {
             return HireVerdict.HIRE_WITH_RESERVE;

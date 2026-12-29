@@ -38,6 +38,7 @@ class DebriefVoiceSelectorTest {
     void toneMatchesHireVerdict() {
         assertEquals(Tone.SEVERE, selector.toneFor(HireVerdict.NO_HIRE));
         assertEquals(Tone.FERME, selector.toneFor(HireVerdict.NOT_YET));
+        assertEquals(Tone.MITIGE, selector.toneFor(HireVerdict.HALFWAY));
         assertEquals(Tone.EXIGEANT, selector.toneFor(HireVerdict.HIRE_WITH_RESERVE));
         assertEquals(Tone.RESPECT_DEFI, selector.toneFor(HireVerdict.HIRE));
     }
