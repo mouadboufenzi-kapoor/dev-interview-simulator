@@ -19,18 +19,17 @@ class DebriefFallbackWriterTest {
 
     private static final Long SIMULATION_ID = 42L;
     private static final String NO_HIRE_OPENING =
-            "Si tu étais en face de moi demain, je te dirais que tu n'es pas prêt pour ce poste.";
+            "Si j'étais ton recruteur, je t'appellerais même pas.";
     private static final String NOT_YET_OPENING =
-            "Si tu étais en face de moi demain, je te dirais qu'il te manque encore pas mal de choses "
-                    + "avant de passer des entretiens.";
+            "Si j'étais ton recruteur, je te trouverais encore fragile.";
     private static final String HIRE_WITH_RESERVE_OPENING =
-            "Si tu étais en face de moi demain, je te prendrais, mais je ne te lâcherais pas sur ce point.";
+            "Si j'étais ton recruteur, je serais partagé. Et c'est jamais bon signe.";
     private static final String HIRE_OPENING =
-            "Si tu étais en face de moi demain, je te prendrais. Mais il faudrait me prouver que c'était bien toi.";
+            "Si j'étais ton recruteur, là j'aurais rien à te reprocher. Une fois.";
     private static final String EXPECTED_DEBRIEF =
             NOT_YET_OPENING + " "
                     + "58 % en Développeur Junior (7/12). "
-                    + "Ton point faible, c'est Docker (1/4) : un recruteur te ferait travailler ça. "
+                    + "Ton point faible, c'est Docker (1/4), et un recruteur creuserait pile là. "
                     + "Travaille Docker avec une simulation ciblée.";
 
     private final DebriefFallbackWriter writer = new DebriefFallbackWriter(
@@ -226,8 +225,8 @@ class DebriefFallbackWriterTest {
 
         assertTrue(text.startsWith(
                 NOT_YET_OPENING + " 58 % en Développeur Junior (7/12). "
-                        + "Par rapport à ta simulation précédente, tu progresses : 40 % avant, 58 % maintenant."));
-        assertEquals(5, text.split("\\. ").length + (text.endsWith(".") ? 0 : 1));
+                        + "Par rapport à ta simulation précédente, tu progresses (40 % avant, 58 % maintenant)."));
+        assertEquals(6, text.split("\\. ").length + (text.endsWith(".") ? 0 : 1));
     }
 
     @Test
@@ -237,7 +236,7 @@ class DebriefFallbackWriterTest {
         String text = writer.write(withComparison(facts(62, 8, 12, categories, List.of()), 45));
 
         assertTrue(text.contains(
-                "Par rapport à ta simulation précédente, tu progresses : 45 % avant, 62 % maintenant."));
+                "Par rapport à ta simulation précédente, tu progresses (45 % avant, 62 % maintenant)."));
         assertFalse(text.contains("Ton point fort"));
     }
 
@@ -249,9 +248,9 @@ class DebriefFallbackWriterTest {
         String stagnation = writer.write(withComparison(facts(62, 8, 12, categories, List.of()), 62));
 
         assertTrue(regression.contains(
-                "Par rapport à ta simulation précédente, tu recules : 62 % avant, 40 % maintenant."));
+                "Par rapport à ta simulation précédente, tu recules (62 % avant, 40 % maintenant)."));
         assertTrue(stagnation.contains(
-                "Par rapport à ta simulation précédente, tu stagnes : 62 % avant, 62 % maintenant."));
+                "Par rapport à ta simulation précédente, tu stagnes (62 % avant, 62 % maintenant)."));
     }
 
     @Test
@@ -263,7 +262,7 @@ class DebriefFallbackWriterTest {
                 new DebriefFallbackWriter.ProfileHistory(1, "test de niveau", "Junior", 67)));
 
         assertTrue(text.contains(
-                "Par rapport à ta simulation précédente (test de niveau, Junior), tu progresses : 67 % avant, 70 % maintenant."));
+                "Par rapport à ta simulation précédente (test de niveau, Junior), tu progresses (67 % avant, 70 % maintenant)."));
     }
 
     @Test
@@ -291,7 +290,7 @@ class DebriefFallbackWriterTest {
         assertTrue(text.startsWith(
                 NOT_YET_OPENING + " "
                         + "58 % en Développeur Junior (7/12)."));
-        assertTrue(text.contains("Tu laisses passer le chrono sur plusieurs questions : tranche plus vite quand tu hésites."));
+        assertTrue(text.contains("Tu laisses filer le chrono sur plusieurs questions. Quand tu hésites, tranche."));
         assertFalse(text.contains("Ton point faible"));
         assertTrue(text.endsWith("Travaille Docker avec une simulation ciblée."));
     }
@@ -302,23 +301,23 @@ class DebriefFallbackWriterTest {
         DebriefFallbackWriter.DebriefFacts base = facts(58, 7, 12, categories, categories);
         List<String> sentences = List.of(
                 sentenceFor(base, SignalType.INATTENTION,
-                        "Tes erreurs viennent surtout de questions plus faciles que celles que tu as réussies : relis chaque option avant de valider."),
+                        "Tes erreurs tombent sur des questions plus faciles que celles que t'as réussies. Relis chaque option avant de valider."),
                 sentenceFor(base, SignalType.PRECIPITATION,
-                        "Tu réponds trop vite sur les questions que tu rates : prends le temps de relire chaque option avant de valider."),
+                        "Sur les questions ratées, t'as répondu trop vite. Prends le temps de relire chaque option."),
                 sentenceFor(base, SignalType.CHRONO,
-                        "Tu laisses passer le chrono sur plusieurs questions : tranche plus vite quand tu hésites."),
+                        "Tu laisses filer le chrono sur plusieurs questions. Quand tu hésites, tranche."),
                 sentenceFor(base, SignalType.REGULARITY_DROP,
-                        "Tu perds en précision sur la fin du test : garde ton rythme jusqu'à la dernière question."),
+                        "Tu lâches sur la fin du test. Garde ton rythme jusqu'à la dernière question."),
                 sentenceFor(base, SignalType.REGULARITY_RISE,
-                        "Tu montes en puissance au fil du test : garde cette concentration dès le début."),
+                        "Tu montes en puissance au fil du test. Faut être concentré dès la première question."),
                 sentenceFor(base, SignalType.HARD_EASE,
-                        "Tu réussis les questions les plus difficiles avec aisance : c'est un vrai point fort."),
+                        "Les questions difficiles, tu les passes sans trembler. Ça, c'est un vrai point fort."),
                 sentenceFor(base, SignalType.RELIABILITY,
-                        "Tu ne fais aucune erreur sur les questions Junior : tes bases sont solides."),
+                        "Aucune erreur sur les questions Junior. Tes bases tiennent."),
                 sentenceFor(base, SignalType.PACE_FAST,
-                        "Tu réponds très vite : vérifie que tu ne bâcles pas."),
+                        "Tu réponds très vite. Vérifie juste que tu bâcles rien."),
                 sentenceFor(base, SignalType.PACE_SLOW,
-                        "Tu prends beaucoup de temps par question : en entretien réel, il faudra trancher plus vite."));
+                        "Tu prends beaucoup de temps par question. En vrai entretien, faudra trancher plus vite."));
 
         assertEquals(9, sentences.stream().distinct().count());
         sentences.forEach(sentence -> assertFalse(sentence.isBlank()));
@@ -408,8 +407,8 @@ class DebriefFallbackWriterTest {
         String withThreePrevious = writer.write(withHistory(base, new DebriefFallbackWriter.ProfileHistory(
                 3, "simulation", "Junior", 50)));
 
-        assertTrue(withTwoPrevious.startsWith("Je tranche : pas encore."));
-        assertTrue(withThreePrevious.startsWith("Ce n'est pas encore ça :"));
+        assertTrue(withTwoPrevious.startsWith("Un recruteur te trouverait fragile."));
+        assertTrue(withThreePrevious.startsWith("Pas encore. Il te manque"));
     }
 
     @Test
@@ -445,7 +444,7 @@ class DebriefFallbackWriterTest {
         String text = writer.write(withBreakdown);
 
         assertTrue(text.contains(
-                "Tes bonnes réponses viennent surtout des questions Junior : c'est pour ça que le niveau estimé reste Junior."));
+                "Tes bonnes réponses viennent surtout des questions Junior. C'est pour ça que le niveau estimé reste Junior."));
     }
 
     private DebriefFallbackWriter.DebriefFacts facts(

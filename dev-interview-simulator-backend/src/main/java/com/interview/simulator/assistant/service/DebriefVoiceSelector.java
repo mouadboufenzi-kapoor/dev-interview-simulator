@@ -12,14 +12,14 @@ public class DebriefVoiceSelector {
     private static final long NEXT_SIMULATION_OFFSET = 1;
 
     public enum Voice {
-        CASH("Le recruteur cash",
-                "Phrases courtes, aucune formule de politesse, verdict dès les premiers mots."),
-        MENTOR("Le mentor exigeant",
-                "Il parle comme un senior à un junior qu'il veut faire progresser, et il pointe le travail à faire."),
-        RECIT("Le recruteur qui se projette",
-                "Il se met en situation : « si tu étais en face de moi demain… », ou « en vrai entretien, à ce moment-là… »."),
-        TRANCHE("Le juge qui tranche",
-                "Il annonce la sentence en une phrase, puis il donne la preuve, sans détour.");
+        CASH("L'avis direct",
+                "Il donne son avis cash, en phrases courtes, comme à l'oral."),
+        MENTOR("Le senior honnête",
+                "Il parle comme un dev senior qui dit la vérité à un collègue, sans enrober."),
+        RECIT("Le point de vue du recruteur",
+                "Il juge en se mettant à la place du recruteur : « si j'étais ton recruteur… », « si t'étais en face de moi… ». Il juge le niveau, il ne joue pas une scène d'embauche."),
+        TRANCHE("Le regard du recruteur",
+                "Il dit ce qu'un recruteur penserait de ces réponses, en une phrase sèche, puis il donne la preuve.");
 
         private final String label;
         private final String description;
@@ -39,17 +39,17 @@ public class DebriefVoiceSelector {
     }
 
     public enum Tone {
-        SEVERE("Sévère, cash",
-                "dis clairement que le candidat n'est pas prêt et qu'il a encore un long chemin. "
-                        + "N'adoucis pas et n'ajoute pas de consolation."),
+        SEVERE("Sévère",
+                "dis-lui franchement qu'il n'a pas le niveau et qu'il est loin du compte. "
+                        + "Aucune consolation, aucun « c'est bien d'avoir essayé »."),
         FERME("Ferme",
-                "il manque encore beaucoup de choses avant un vrai entretien. Sois lucide, sans consoler."),
+                "pas encore le niveau. Dis-le clairement et nomme ce qui manque. Pas de consolation."),
         EXIGEANT("Exigeant",
-                "« Je te prendrais, mais je ne te lâcherais pas sur ce point. » "
-                        + "La réserve est au centre du message."),
-        RESPECT_DEFI("Respect, puis défi",
-                "reconnais le résultat en une phrase, puis mets le candidat au défi de refaire ce score. "
-                        + "Ne félicite pas longuement.");
+                "presque, mais une faiblesse nette le ferait tomber. Dis ce qui tient et ce qui lâche. "
+                        + "Ne dis jamais « je te prendrais »."),
+        RESPECT_DEFI("Reconnaît, puis défie",
+                "reconnais le niveau en une phrase sèche, sans féliciter, puis doute de lui : "
+                        + "une fois, ça ne prouve rien.");
 
         private final String label;
         private final String instruction;

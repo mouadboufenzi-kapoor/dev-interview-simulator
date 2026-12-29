@@ -13,16 +13,16 @@ public class VerdictFallbackWriter {
         return switch (stamp) {
             case NEW -> NEW_SENTENCE;
             case REJECTED -> weak != null
-                    ? "Honnêtement, en entretien je te recalerais : " + weak + " te fait trébucher. "
-                            + (strong != null ? "Sur " + strong + ", en revanche, il y a une base." : "On reprend les bases.")
-                    : "Honnêtement, en entretien je te recalerais. Il te manque encore trop de bases pour convaincre.";
+                    ? "Franchement, t'as pas encore le niveau. " + weak + " te fait tomber à chaque fois. "
+                            + (strong != null ? "Sur " + strong + ", par contre, y a une base." : "Faut reprendre les bases.")
+                    : "Franchement, t'as pas encore le niveau. Il te manque trop de bases pour convaincre un recruteur.";
             case ON_THE_FENCE -> weak != null
-                    ? (strong != null ? "Tu tiens la route sur " + strong + ", mais" : "Ça se tient, mais")
-                            + " sur " + weak + " je te sentirais hésiter. Encore un effort et je signe."
-                    : "Tu es en balance : rien de grave, rien d'impressionnant non plus. Montre-moi plus.";
+                    ? (strong != null ? "Sur " + strong + ", ça tient. Mais" : "Ça se tient. Mais")
+                            + " si j'étais ton recruteur, je te trouverais fragile sur " + weak + "."
+                    : "T'es entre les deux. Rien de grave, rien d'impressionnant non plus. Montre-moi plus.";
             case HIRED -> strong != null
-                    ? "Franchement, je te prendrais. Tu maîtrises " + strong + ", maintenant prouve-moi que ce n'est pas un coup de chance. 😏"
-                    : "Franchement, je te prendrais. Maintenant prouve-moi que ce n'est pas un coup de chance. 😏";
+                    ? "Là, t'as le niveau, je dis rien. " + strong + ", tu maîtrises. Maintenant prouve-moi que c'est pas un coup de chance. 😏"
+                    : "Là, t'as le niveau, je dis rien. Maintenant prouve-moi que c'est pas un coup de chance. 😏";
         };
     }
 }
