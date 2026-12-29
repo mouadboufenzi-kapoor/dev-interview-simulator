@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import type { Profile } from '../api/profileApi';
+import { isTopLevelProfile, type Profile } from '../api/profileApi';
+import { useChooseProfile } from '../hooks/useChooseProfile';
 import {
   DEFAULT_PROFILE_CODE,
   FALLBACK_PROFILE,
@@ -170,7 +171,9 @@ export const ProfileCarousel = ({
   onPlacement,
   onPersonalize,
 }: Props) => {
-  const items: ActiveProfile[] = profiles.length > 0 ? profiles : [FALLBACK_PROFILE];
+  const chooseProfile = useChooseProfile();
+  const topLevel = profiles.filter(isTopLevelProfile);
+  const items: ActiveProfile[] = topLevel.length > 0 ? topLevel : [FALLBACK_PROFILE];
   const initialIndex = Math.max(
     0,
     items.findIndex((profile) => profile.code === activeProfileCode)
@@ -224,13 +227,17 @@ export const ProfileCarousel = ({
   };
 
   const handlePrimary = async (profile: ActiveProfile) => {
-    const selected = await onSelectProfile(profile);
+    const chosen = await chooseProfile(profile);
+    if (!chosen) return;
+    const selected = await onSelectProfile(chosen);
     if (!selected) return;
-    onPlacement(profile);
+    onPlacement(chosen);
   };
 
   const handleSecondary = async (profile: ActiveProfile) => {
-    const selected = await onSelectProfile(profile);
+    const chosen = await chooseProfile(profile);
+    if (!chosen) return;
+    const selected = await onSelectProfile(chosen);
     if (!selected) return;
     onPersonalize();
   };

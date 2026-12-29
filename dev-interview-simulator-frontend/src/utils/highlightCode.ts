@@ -67,6 +67,24 @@ const DOCKER_KEYWORDS = new Set([
 
 const JSON_KEYWORDS = new Set(['true', 'false', 'null']);
 
+const CSHARP_KEYWORDS = new Set([
+  'abstract', 'as', 'async', 'await', 'base', 'bool', 'break', 'case', 'catch', 'class', 'const',
+  'continue', 'decimal', 'default', 'delegate', 'do', 'double', 'else', 'enum', 'event', 'false',
+  'finally', 'for', 'foreach', 'get', 'if', 'in', 'init', 'int', 'interface', 'internal', 'is',
+  'lock', 'long', 'namespace', 'new', 'null', 'object', 'out', 'override', 'params', 'private',
+  'protected', 'public', 'readonly', 'record', 'ref', 'return', 'sealed', 'set', 'static', 'string',
+  'struct', 'switch', 'this', 'throw', 'true', 'try', 'typeof', 'using', 'var', 'virtual', 'void',
+  'where', 'while', 'yield',
+]);
+
+const PHP_KEYWORDS = new Set([
+  'abstract', 'array', 'as', 'break', 'case', 'catch', 'class', 'const', 'continue', 'default',
+  'echo', 'else', 'elseif', 'enum', 'extends', 'false', 'final', 'finally', 'fn', 'for', 'foreach',
+  'function', 'if', 'implements', 'instanceof', 'interface', 'match', 'namespace', 'new', 'null',
+  'private', 'protected', 'public', 'readonly', 'return', 'self', 'static', 'switch', 'throw',
+  'trait', 'true', 'try', 'use', 'while', 'yield',
+]);
+
 type Family = 'cLike' | 'sql' | 'hash' | 'dockerfile' | 'json' | 'none';
 
 interface LanguageConfig {
@@ -98,8 +116,14 @@ function resolveLanguage(language?: string | null): LanguageConfig {
   if (lang === 'javascript' || lang === 'js' || lang === 'typescript' || lang === 'ts' || lang === 'tsx' || lang === 'jsx') {
     return { family: 'cLike', keywords: JS_KEYWORDS };
   }
-  if (lang === 'java' || lang === 'kotlin' || lang === 'c' || lang === 'cpp' || lang === 'csharp' || lang === 'go' || lang === 'rust') {
+  if (lang === 'java' || lang === 'kotlin' || lang === 'c' || lang === 'cpp' || lang === 'go' || lang === 'rust') {
     return { family: 'cLike', keywords: JAVA_KEYWORDS };
+  }
+  if (lang === 'csharp' || lang === 'cs' || lang === 'c#') {
+    return { family: 'cLike', keywords: CSHARP_KEYWORDS };
+  }
+  if (lang === 'php') {
+    return { family: 'cLike', keywords: PHP_KEYWORDS };
   }
   return { family: 'none', keywords: new Set<string>() };
 }

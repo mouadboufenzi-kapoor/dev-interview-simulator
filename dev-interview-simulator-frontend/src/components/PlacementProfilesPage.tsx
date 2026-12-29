@@ -7,7 +7,8 @@ import {
   Database,
   ShieldCheck,
 } from 'lucide-react';
-import type { Profile } from '../api/profileApi';
+import { isTopLevelProfile, type Profile } from '../api/profileApi';
+import { useChooseProfile } from '../hooks/useChooseProfile';
 import { BackButton } from './common/BackButton';
 import { LaboboAvatar } from './LaboboAvatar';
 
@@ -86,14 +87,20 @@ const CARD_CLASS =
   'group flex h-full w-full items-center gap-3.5 rounded-2xl border border-border/15 bg-card p-4 text-left shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 active:translate-y-0 disabled:cursor-progress disabled:opacity-60 md:flex-col md:items-start md:gap-4 md:p-6';
 
 export const PlacementProfilesPage = ({
-  profiles,
+  profiles: allProfiles,
   mode = 'placement',
   loading = false,
   onStart,
   onBack,
 }: Props) => {
   const copy = COPY[mode];
+  const chooseProfile = useChooseProfile();
+  const profiles = allProfiles.filter(isTopLevelProfile);
   const availableCount = profiles.filter((profile) => profile.available).length;
+  const handleStart = async (profile: Profile) => {
+    const chosen = await chooseProfile(profile);
+    if (chosen) onStart(chosen as Profile);
+  };
 
   return (
     <div className="mx-auto w-full md:max-w-[1040px] md:px-6">
@@ -128,7 +135,7 @@ export const PlacementProfilesPage = ({
                 <button
                   type="button"
                   disabled={loading}
-                  onClick={() => onStart(profile)}
+                  onClick={() => void handleStart(profile)}
                   aria-label={`${profile.name}, ${copy.action.toLowerCase()}`}
                   className={CARD_CLASS}
                 >

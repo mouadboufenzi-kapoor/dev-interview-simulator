@@ -61,6 +61,7 @@ import {
 } from './api/placementSeen';
 import { trackEvent } from './api/events';
 import { AppSplash } from './components/AppSplash';
+import { StackChoiceProvider } from './components/StackPicker';
 
 type ScreenState =
   | 'SETUP'
@@ -813,7 +814,7 @@ export default function App() {
   }
 
   return (
-    <>
+    <StackChoiceProvider profiles={profiles}>
     <AppSplash visible={!profilesReady} />
     <div className="relative min-h-screen flex flex-col overflow-x-clip bg-canvas watermark-pattern text-ink selection:bg-peach-500 selection:text-navy-900">
       {screen === 'SETUP' && (
@@ -1040,6 +1041,6 @@ export default function App() {
         onOpenPrivacy={handleOpenPrivacy}
       />
     </div>
-    </>
+    </StackChoiceProvider>
   );
 }

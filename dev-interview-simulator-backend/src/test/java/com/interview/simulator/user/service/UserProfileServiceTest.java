@@ -40,7 +40,7 @@ class UserProfileServiceTest {
     private final ChallengeRepository challengeRepository = mock(ChallengeRepository.class);
     private final ProfileService profileService = new ProfileService(
             profileRepository, positionRepository, challengeRepository,
-            new ProfileCoverageService(challengeRepository), false, 20);
+            new ProfileCoverageService(challengeRepository), false, 20, 3);
     private final UserProfileService service = new UserProfileService(
             userResolver, userRepository, profileService);
 

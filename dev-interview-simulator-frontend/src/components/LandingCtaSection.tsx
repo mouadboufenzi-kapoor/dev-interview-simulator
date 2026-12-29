@@ -1,4 +1,4 @@
-import type { Profile } from '../api/profileApi';
+import { isTopLevelProfile, type Profile } from '../api/profileApi';
 import type { ActiveProfile } from '../api/activeProfile';
 
 interface Props {
@@ -16,7 +16,7 @@ export const LandingCtaSection = ({
   onOpenProfilePicker,
   loading = false,
 }: Props) => {
-  const availableProfiles = profiles.filter((profile) => profile.available);
+  const availableProfiles = profiles.filter((profile) => profile.available && isTopLevelProfile(profile));
 
   const handleClick = () => {
     if (loading) return;

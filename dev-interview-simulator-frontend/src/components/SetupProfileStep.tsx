@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { useChooseProfile } from '../hooks/useChooseProfile';
 import { StatTiles, type StatItem } from './common/StatTiles';
 import { ProgramSection } from './ProgramSection';
 import { ProfileCarousel } from './ProfileCarousel';
@@ -10,9 +11,9 @@ import type { Profile } from '../api/profileApi';
 import { FALLBACK_PROFILE, type ActiveProfile } from '../api/activeProfile';
 
 export const COMMERCIAL_STATS: readonly StatItem[] = [
-  { value: 15000, suffix: '+', label: 'Questions' },
-  { value: 150, suffix: '+', label: 'Utilisateurs' },
-  { value: 6, label: 'Profils IT' },
+  { value: 18000, suffix: '+', label: 'Questions' },
+  { value: 5000, suffix: '+', label: 'Simulations' },
+  { value: 100, suffix: ' %', label: 'Gratuit' },
 ];
 
 interface Props {
@@ -84,11 +85,14 @@ export const SetupProfileStep = ({
     profiles[0] ??
     FALLBACK_PROFILE;
 
+  const chooseProfile = useChooseProfile();
   const handleStartPlacement = useCallback(async (profile: ActiveProfile) => {
-    const selected = await onSelectProfile(profile);
+    const chosen = await chooseProfile(profile);
+    if (!chosen) return;
+    const selected = await onSelectProfile(chosen);
     if (!selected) return;
-    onPlacement(profile);
-  }, [onPlacement, onSelectProfile]);
+    onPlacement(chosen);
+  }, [chooseProfile, onPlacement, onSelectProfile]);
 
   return (
   <div className="screen-transition relative w-full flex flex-col items-center pt-4 pb-4 sm:pt-10 sm:pb-6 px-4 md:px-6 md:pt-14 md:pb-0">

@@ -206,7 +206,12 @@ public class LaboboToolData {
                 .filter(Profile::isActive)
                 .sorted(Comparator.comparingInt(Profile::getDisplayOrder))
                 .toList();
-        List<Profile> named = profiles.stream().filter(profile -> mentions(text, profileWords(profile))).toList();
+        List<Profile> mentioned = profiles.stream().filter(profile -> mentions(text, profileWords(profile))).toList();
+        java.util.Set<Long> namedParents = mentioned.stream()
+                .map(Profile::getParentProfileId)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toSet());
+        List<Profile> named = mentioned.stream().filter(profile -> !namedParents.contains(profile.getId())).toList();
         Profile chosenProfile = null;
         Category chosenCategory = null;
         for (Profile profile : named.isEmpty() ? profiles : named) {
@@ -236,8 +241,12 @@ public class LaboboToolData {
     }
 
     private static List<String> profileWords(Profile profile) {
-        List<String> words = new java.util.ArrayList<>(significantWords(profile.getName()));
         String code = profile.getCode();
+        List<String> stackWords = STACK_WORDS.get(code);
+        if (stackWords != null) {
+            return stackWords;
+        }
+        List<String> words = new java.util.ArrayList<>(significantWords(profile.getName()));
         if ("CYBERSECURITY".equals(code)) {
             words.add("cyber");
         } else if ("AI_ENGINEER".equals(code)) {
@@ -247,6 +256,11 @@ public class LaboboToolData {
         }
         return words;
     }
+
+    private static final Map<String, List<String>> STACK_WORDS = Map.of(
+            "DEVELOPER_PHP", List.of("php", "symfony", "laravel"),
+            "DEVELOPER_DOTNET", List.of("dotnet", "net", "csharp", "asp"),
+            "DEVELOPER_NODE", List.of("node", "nodejs", "typescript", "javascript", "nestjs"));
 
     private static List<String> categoryWords(String name) {
         String whole = normalize(name).replaceAll("[^a-z0-9]+", " ").strip();
