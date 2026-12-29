@@ -29,6 +29,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -39,6 +41,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -79,8 +84,7 @@ class ChallengeExportServiceTest {
         Challenge challenge = question(7L, "legacy-7", "Question exportable");
         challenge.getProfiles().add(profile("DEVELOPER", 1L));
         stubProfiles("DEVOPS_CLOUD");
-        when(challengeRepository.findForExport(Set.of("DEVOPS_CLOUD"), ContentStatus.VALIDATED))
-                .thenReturn(List.of(challenge));
+        stubExport(List.of(challenge));
 
         ChallengeExportService.ExportPage page = service()
                 .export("DEVOPS_CLOUD", ContentStatus.VALIDATED, 0, 100);
@@ -102,8 +106,7 @@ class ChallengeExportServiceTest {
         Challenge admin = question(8L, "admin-abc", "Question admin");
         Challenge demo = question(9L, "demo-3", "Question demo");
         stubProfiles("DEVOPS_CLOUD");
-        when(challengeRepository.findForExport(Set.of("DEVOPS_CLOUD"), ContentStatus.VALIDATED))
-                .thenReturn(List.of(admin, demo));
+        stubExport(List.of(admin, demo));
 
         List<ImportedQuestion> questions = service()
                 .export("DEVOPS_CLOUD", ContentStatus.VALIDATED, 0, 100).questions();
@@ -121,6 +124,7 @@ class ChallengeExportServiceTest {
         stubProfiles("DEVOPS_CLOUD");
         when(challengeRepository.findForExport(Set.of("DEVOPS_CLOUD"), ContentStatus.VALIDATED))
                 .thenReturn(List.of(challenge));
+        stubExport(List.of(challenge));
 
         ChallengeExportManifest manifest = service().manifest("DEVOPS_CLOUD", ContentStatus.VALIDATED);
 
@@ -134,14 +138,13 @@ class ChallengeExportServiceTest {
         challenge.getProfiles().clear();
         challenge.getProfiles().add(profile("QA_ENGINEER", 8L));
         stubProfiles("DEVOPS_CLOUD");
-        when(challengeRepository.findForExport(Set.of("DEVOPS_CLOUD"), ContentStatus.VALIDATED))
-                .thenReturn(List.of(challenge));
+        stubExport(List.of(challenge));
 
         ChallengeExportService.ExportPage page = service()
                 .export("DEVOPS_CLOUD", ContentStatus.VALIDATED, 0, 100);
         ChallengeExportManifest manifest = manifestWith(List.of(challenge));
 
-        assertEquals(0, page.total());
+        assertEquals(1, page.total());
         assertTrue(page.questions().isEmpty());
         assertEquals(1, manifest.excluded());
         assertTrue(manifest.excludedQuestions().get(0).problems().get(0)
@@ -154,14 +157,13 @@ class ChallengeExportServiceTest {
         challenge.setSelectionType(SelectionType.MULTIPLE_CHOICE);
         challenge.setContentHash(identityService().contentHash(challenge));
         stubProfiles("DEVOPS_CLOUD");
-        when(challengeRepository.findForExport(Set.of("DEVOPS_CLOUD"), ContentStatus.VALIDATED))
-                .thenReturn(List.of(challenge));
+        stubExport(List.of(challenge));
 
         ChallengeExportService.ExportPage page = service()
                 .export("DEVOPS_CLOUD", ContentStatus.VALIDATED, 0, 100);
         ChallengeExportManifest manifest = manifestWith(List.of(challenge));
 
-        assertEquals(0, page.total());
+        assertEquals(1, page.total());
         assertEquals(1, manifest.excluded());
         assertTrue(manifest.excludedQuestions().get(0).problems().stream()
                 .anyMatch(problem -> problem.contains("SINGLE_CHOICE")));
@@ -188,8 +190,7 @@ class ChallengeExportServiceTest {
         Challenge challenge = architectureQuestion(13L, "legacy-13");
         String storedHash = challenge.getContentHash();
         stubProfiles("DEVOPS_CLOUD");
-        when(challengeRepository.findForExport(Set.of("DEVOPS_CLOUD"), ContentStatus.VALIDATED))
-                .thenReturn(List.of(challenge));
+        stubExport(List.of(challenge));
 
         ImportedQuestion exported = service()
                 .export("DEVOPS_CLOUD", ContentStatus.VALIDATED, 0, 100).questions().get(0);
@@ -208,8 +209,7 @@ class ChallengeExportServiceTest {
                 question(2L, "legacy-2", "Deux"),
                 question(3L, "legacy-3", "Trois"));
         stubProfiles("DEVOPS_CLOUD");
-        when(challengeRepository.findForExport(Set.of("DEVOPS_CLOUD"), ContentStatus.VALIDATED))
-                .thenReturn(questions);
+        stubExport(questions);
 
         ChallengeExportService.ExportPage first = service()
                 .export("DEVOPS_CLOUD", ContentStatus.VALIDATED, 0, 2);
@@ -246,6 +246,22 @@ class ChallengeExportServiceTest {
         assertEquals(List.of("Fundamentals"), manifest.skills());
         assertFalse(manifest.profiles().isEmpty());
         assertEquals(15L, manifest.excludedQuestions().get(0).id());
+    }
+
+    private void stubExport(List<Challenge> challenges) {
+        when(challengeRepository.findExportIds(eq(Set.of("DEVOPS_CLOUD")), eq(ContentStatus.VALIDATED), any(Pageable.class)))
+                .thenAnswer(invocation -> {
+                    Pageable pageable = invocation.getArgument(2);
+                    List<Long> ids = challenges.stream().map(Challenge::getId).toList();
+                    int from = (int) Math.min(pageable.getOffset(), ids.size());
+                    int to = Math.min(from + pageable.getPageSize(), ids.size());
+                    return new PageImpl<>(ids.subList(from, to), pageable, ids.size());
+                });
+        lenient().when(challengeRepository.findAllById(any())).thenAnswer(invocation -> {
+            Set<Long> wanted = new java.util.HashSet<>();
+            ((Iterable<Long>) invocation.getArgument(0)).forEach(wanted::add);
+            return challenges.stream().filter(challenge -> wanted.contains(challenge.getId())).toList();
+        });
     }
 
     private ChallengeExportManifest manifestWith(List<Challenge> challenges) {
