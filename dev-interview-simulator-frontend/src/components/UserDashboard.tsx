@@ -8,7 +8,7 @@ import { profileApi } from '../api/profileApi';
 import type { ProfileLevel } from '../api/profileApi';
 import type { DifficultyLevel, UserLevelProgress } from '../types';
 import { ProfileSwitcher } from './ProfileSwitcher';
-import { UserDashboardVerdict } from './UserDashboardVerdict';
+import { UserDashboardDailyChallenge } from './UserDashboardDailyChallenge';
 import { UserDashboardLevel } from './UserDashboardLevel';
 import { UserDashboardProfile } from './UserDashboardProfile';
 import { UserDashboardSkills } from './UserDashboardSkills';
@@ -182,7 +182,7 @@ export const UserDashboard = ({
         <UserDashboardSkeleton />
       ) : (
         <>
-          {isMobile && <UserDashboardVerdict compact />}
+          {isMobile && <UserDashboardDailyChallenge compact />}
 
           <div className="grid gap-5 md:grid-cols-5 md:gap-6">
             <div className="md:col-span-3">
@@ -198,7 +198,7 @@ export const UserDashboard = ({
             </div>
             {!isMobile && (
               <div className="md:col-span-2">
-                <UserDashboardVerdict compact={false} />
+                <UserDashboardDailyChallenge compact={false} />
               </div>
             )}
           </div>
