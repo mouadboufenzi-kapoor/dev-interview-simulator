@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { adminUserApi } from '../api/adminApi';
 import type { AdminUser } from '../api/adminApi';
@@ -7,6 +7,7 @@ import { Badge } from './common/Badge';
 import { Pagination } from './common/Pagination';
 import { formatDate } from '../utils/format';
 import { SkeletonTableRows } from './common/Skeleton';
+import { takeLastSeenId } from '../utils/adminSeen';
 
 const PAGE_SIZE = 10;
 
@@ -19,6 +20,8 @@ export const AdminUsersPanel = () => {
   const [totalElements, setTotalElements] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [state, setState] = useState<LoadState>('loading');
+  const [lastSeenId, setLastSeenId] = useState<number | null>(null);
+  const seenChecked = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -27,7 +30,12 @@ export const AdminUsersPanel = () => {
       .search({ search: search.trim() || undefined, page, size: PAGE_SIZE })
       .then((result) => {
         if (!active) return;
-        setUsers(result.content ?? []);
+        const content = result.content ?? [];
+        setUsers(content);
+        if (!seenChecked.current && page === 0 && !search.trim() && content.length > 0) {
+          seenChecked.current = true;
+          setLastSeenId(takeLastSeenId('users', Math.max(...content.map((user) => user.id))));
+        }
         setTotalElements(result.totalElements ?? 0);
         setTotalPages(result.totalPages ?? 0);
         setState('ready');
@@ -97,6 +105,11 @@ export const AdminUsersPanel = () => {
                   <td className="px-4 py-3 sm:px-6">
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-ink">{user.username}</span>
+                      {lastSeenId != null && user.id > lastSeenId && (
+                        <span className="rounded bg-success-soft px-1.5 py-px font-mono text-[10px] font-bold uppercase text-success">
+                          Nouveau
+                        </span>
+                      )}
                       {!user.enabled && <Badge variant="danger" size="sm">Désactivé</Badge>}
                     </div>
                   </td>

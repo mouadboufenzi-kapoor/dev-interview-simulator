@@ -9,6 +9,8 @@ import { emptyState } from '../styles/ui';
 import { SkeletonLines } from './common/Skeleton';
 import { ProfileStatsTable } from './AdminStatsPanel';
 import { AdminAssistantMessages } from './AdminAssistantMessages';
+import { DeltaBadge } from './common/DeltaBadge';
+import { profileDeltaValues, takeDeltas, type Deltas } from '../utils/adminSeen';
 
 const nf = new Intl.NumberFormat('fr-FR');
 
@@ -18,17 +20,25 @@ interface TileProps {
   label: string;
   value: string;
   hint: string;
+  delta?: number;
+  hintDelta?: number;
   onClick?: () => void;
 }
 
-const Tile = ({ label, value, hint, onClick }: TileProps) => {
+const Tile = ({ label, value, hint, delta, hintDelta, onClick }: TileProps) => {
   const className =
     'bg-surface rounded-2xl border-[0.5px] border-card-border shadow-panel p-4 space-y-0.5 text-left w-full sm:p-5';
   const content = (
     <>
       <p className="text-[11px] uppercase tracking-wider text-ink-muted font-semibold">{label}</p>
-      <p className="font-serif text-2xl font-bold text-navy-900 sm:text-3xl">{value}</p>
-      <p className="text-xs text-ink-secondary">{hint}</p>
+      <p className="flex flex-wrap items-center gap-1.5 font-serif text-2xl font-bold text-navy-900 sm:text-3xl">
+        {value}
+        <DeltaBadge value={delta} />
+      </p>
+      <p className="flex flex-wrap items-center gap-1 text-xs text-ink-secondary">
+        {hint}
+        <DeltaBadge value={hintDelta} />
+      </p>
     </>
   );
   if (!onClick) return <div className={className}>{content}</div>;
@@ -49,6 +59,7 @@ export const AdminOverviewPanel = ({ onOpenSimulations, onOpenUsers, onOpenAssis
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [assistant, setAssistant] = useState<AssistantStats | null>(null);
   const [error, setError] = useState(false);
+  const [deltas, setDeltas] = useState<Deltas>({});
 
   useEffect(() => {
     let active = true;
@@ -57,6 +68,14 @@ export const AdminOverviewPanel = ({ onOpenSimulations, onOpenUsers, onOpenAssis
         if (!active) return;
         setStats(general);
         setAssistant(labobo);
+        setDeltas(
+          takeDeltas('overview', {
+            completed: general.completedSimulations,
+            launched: general.totalSimulations,
+            users: general.totalUsers,
+            ...profileDeltaValues(general.byProfile),
+          })
+        );
       })
       .catch(() => {
         if (active) setError(true);
@@ -92,12 +111,15 @@ export const AdminOverviewPanel = ({ onOpenSimulations, onOpenUsers, onOpenAssis
           label="Simulations terminées"
           value={nf.format(stats.completedSimulations)}
           hint={`sur ${nf.format(stats.totalSimulations)} lancées`}
+          delta={deltas.completed}
+          hintDelta={deltas.launched}
           onClick={onOpenSimulations}
         />
         <Tile
           label="Utilisateurs"
           value={nf.format(stats.totalUsers)}
           hint={`+${nf.format(stats.newUsersLast7Days)} sur 7 jours`}
+          delta={deltas.users}
           onClick={onOpenUsers}
         />
         <Tile
@@ -114,7 +136,7 @@ export const AdminOverviewPanel = ({ onOpenSimulations, onOpenUsers, onOpenAssis
         />
       </div>
 
-      <ProfileStatsTable rows={stats.byProfile} />
+      <ProfileStatsTable rows={stats.byProfile} deltas={deltas} />
 
       <AdminAssistantMessages limit={100} pageSize={10} />
     </div>
