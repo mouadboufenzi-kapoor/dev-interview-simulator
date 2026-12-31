@@ -1,4 +1,4 @@
-import type { DebriefNextStep, UserLevelProgress } from '../types';
+import type { UserLevelProgress } from '../types';
 import { apiClient } from './client';
 
 export interface UserStatEntry {
@@ -75,20 +75,4 @@ export const userStatsApi = {
     const { data } = await apiClient.get<UserLevelProgress>('/user/level');
     return data;
   },
-  getLaboboVerdict: async (): Promise<LaboboVerdict> => {
-    const { data } = await apiClient.get<LaboboVerdict>('/assistant/verdict');
-    return data;
-  },
 };
-
-export type LaboboVerdictStamp = 'NEW' | 'REJECTED' | 'ON_THE_FENCE' | 'HIRED';
-
-export interface LaboboVerdict {
-  stamp: LaboboVerdictStamp;
-  stampLabel: string;
-  sentence: string;
-  strong: string | null;
-  weak: string | null;
-  completedSimulations: number;
-  nextStep: DebriefNextStep | null;
-}

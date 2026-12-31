@@ -34,6 +34,8 @@ export type AnalyticsEventName =
   | 'debrief_guest_limit_reached'
   | 'debrief_signup_clicked'
   | 'labobo_next_step_clicked'
+  | 'daily_challenge_answered'
+  | 'daily_challenge_revise_clicked'
   | 'chat_guest_limit_reached';
 
 export interface AnalyticsEventProperties {
