@@ -1,16 +1,9 @@
-import {
-  ArrowRight,
-  Bot,
-  ChevronRight,
-  ClipboardList,
-  Cloud,
-  Database,
-  ShieldCheck,
-} from 'lucide-react';
+import { ArrowRight, ChevronRight } from 'lucide-react';
 import { isTopLevelProfile, type Profile } from '../api/profileApi';
 import { useChooseProfile } from '../hooks/useChooseProfile';
 import { BackButton } from './common/BackButton';
 import { LaboboAvatar } from './LaboboAvatar';
+import { ProfileIcon } from './common/ProfileIcon';
 
 export type ProfilePickerMode = 'placement' | 'add-profile';
 
@@ -41,46 +34,8 @@ const COPY: Record<
   },
 };
 
-const DEVELOPER_ICON = (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="3" y="7" width="18" height="13" rx="2" />
-    <path d="M9 7V4h6v3" />
-  </svg>
-);
-
-const GENERIC_ICON = (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M12 3l9 5-9 5-9-5z" />
-    <path d="M3 13l9 5 9-5" />
-  </svg>
-);
-
-const getProfileIcon = (code: string) => {
-  switch (code) {
-    case 'DEVELOPER':
-      return DEVELOPER_ICON;
-    case 'DEVOPS_CLOUD':
-      return <Cloud size={22} strokeWidth={2} aria-hidden="true" />;
-    case 'CYBERSECURITY':
-      return <ShieldCheck size={22} strokeWidth={2} aria-hidden="true" />;
-    case 'DATA_SCIENCE':
-      return <Database size={22} strokeWidth={2} aria-hidden="true" />;
-    case 'IT_PROJECT_MANAGER':
-      return <ClipboardList size={22} strokeWidth={2} aria-hidden="true" />;
-    case 'AI_ENGINEER':
-      return <Bot size={22} strokeWidth={2} aria-hidden="true" />;
-    default:
-      return GENERIC_ICON;
-  }
-};
-
 const ProfileIconBox = ({ code }: { code: string }) => (
-  <span
-    aria-hidden="true"
-    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-selected text-brand dark:text-text"
-  >
-    {getProfileIcon(code)}
-  </span>
+  <ProfileIcon code={code} size={40} className="shrink-0 text-brand dark:text-text md:h-12 md:w-12" />
 );
 
 const CARD_CLASS =
@@ -139,12 +94,19 @@ export const PlacementProfilesPage = ({
                   aria-label={`${profile.name}, ${copy.action.toLowerCase()}`}
                   className={CARD_CLASS}
                 >
-                  <ProfileIconBox code={profile.code} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[16px] font-semibold leading-tight text-text md:text-[19px]">
-                      {profile.name}
+                  <span className="flex min-w-0 flex-1 flex-col md:w-full md:flex-none md:gap-3">
+                    <span className="flex min-w-0 items-center gap-3.5">
+                      <ProfileIconBox code={profile.code} />
+                      <span className="min-w-0">
+                        <span className="block text-[16px] font-semibold leading-tight text-text md:text-[22px] md:font-bold">
+                          {profile.name}
+                        </span>
+                        <span className="mt-1 line-clamp-1 text-[13px] leading-[1.4] text-muted md:hidden">
+                          {profile.description}
+                        </span>
+                      </span>
                     </span>
-                    <span className="mt-1 line-clamp-1 block text-[13px] leading-[1.4] text-muted md:line-clamp-2">
+                    <span className="hidden text-[14px] leading-[1.45] text-muted md:line-clamp-2">
                       {profile.description}
                     </span>
                   </span>
@@ -166,12 +128,14 @@ export const PlacementProfilesPage = ({
                   aria-disabled="true"
                   className="flex h-full w-full items-center gap-3.5 rounded-2xl border border-dashed border-border/25 bg-card/60 p-4 opacity-70 md:flex-col md:items-start md:p-6"
                 >
-                  <ProfileIconBox code={profile.code} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[16px] font-semibold leading-tight text-text md:text-[19px]">
-                      {profile.name}
+                  <span className="flex min-w-0 flex-1 items-center gap-3.5">
+                    <ProfileIconBox code={profile.code} />
+                    <span className="min-w-0">
+                      <span className="block text-[16px] font-semibold leading-tight text-text md:text-[22px] md:font-bold">
+                        {profile.name}
+                      </span>
+                      <span className="mt-1 block text-[12px] font-medium text-muted">Bientôt</span>
                     </span>
-                    <span className="mt-1 block text-[12px] font-medium text-muted">Bientôt</span>
                   </span>
                 </div>
               )}

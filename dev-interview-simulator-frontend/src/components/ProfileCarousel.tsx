@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { KeyboardEvent } from 'react';
 import { isTopLevelProfile, type Profile } from '../api/profileApi';
 import { useChooseProfile } from '../hooks/useChooseProfile';
 import {
@@ -9,6 +9,7 @@ import {
 } from '../api/activeProfile';
 import { useHasCompletedGuestTest } from '../hooks/useHasCompletedGuestTest';
 import { DEVELOPER_PROFILE_DESCRIPTION } from '../content/landing';
+import { ProfileIcon } from './common/ProfileIcon';
 
 interface Props {
   profiles: Profile[];
@@ -27,22 +28,6 @@ const COPY = {
   },
 };
 
-const PROFILE_ICONS: Record<string, ReactNode> = {
-  DEVELOPER: (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0a2342" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="7" width="18" height="13" rx="2" />
-      <path d="M9 7V4h6v3" />
-    </svg>
-  ),
-};
-
-const GENERIC_ICON: ReactNode = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0a2342" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M12 3l9 5-9 5-9-5z" />
-    <path d="M3 13l9 5 9-5" />
-  </svg>
-);
-
 interface CardProps {
   profile: ActiveProfile;
   onPrimary: (profile: ActiveProfile) => void;
@@ -59,9 +44,7 @@ const ProfileCard = ({ profile, onPrimary, onSecondary }: CardProps) => {
   return (
     <section className="box-border w-full max-w-full rounded-none border-2 border-[#0a2342] bg-white p-4 text-left shadow-[6px_6px_0_#ff5a2f] dark:border-border dark:bg-card dark:shadow-[6px_6px_0_var(--color-shadow)] md:mx-auto md:max-w-[460px] md:p-7">
       <div className="flex items-center gap-3">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-none border-2 border-[#0a2342] bg-[#eaeef5] text-[#0a2342] md:h-9 md:w-9">
-          {PROFILE_ICONS[profile.code] ?? GENERIC_ICON}
-        </div>
+        <ProfileIcon code={profile.code} size={34} className="shrink-0 text-brand dark:text-text md:h-10 md:w-10" />
         <h2 className="min-w-0 flex-1 truncate font-serif text-[24px] font-bold leading-[1.12] tracking-[-0.02em] text-brand md:text-[28px]">
           {profile.name}
         </h2>

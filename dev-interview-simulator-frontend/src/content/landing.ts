@@ -7,7 +7,43 @@ export interface HowItWorksStep {
   id: string;
   title: string;
   description: string;
+  labobo?: boolean;
 }
+
+export interface LaboboRecruiterTrait {
+  id: string;
+  icon: string;
+  title: string;
+  summary: string;
+  detail: string;
+}
+
+export const LABOBO_RECRUITER_TRAITS: readonly LaboboRecruiterTrait[] = [
+  {
+    id: 'tech-lead',
+    icon: 'TL',
+    title: 'Un tech lead de ton domaine',
+    summary: 'Java, DevOps, cyber… il parle ta stack.',
+    detail:
+      "Labobo juge tes réponses avec le regard d'un tech lead du profil que tu as choisi, pas avec un avis générique.",
+  },
+  {
+    id: 'franc',
+    icon: '!?',
+    title: 'Un avis franc, pas juste un score',
+    summary: 'Dur sur ton travail, jamais sur toi.',
+    detail:
+      "À la fin de chaque simulation, il te dit ce qu'un recruteur penserait : ce qui tient, ce qui te ferait tomber, et pourquoi.",
+  },
+  {
+    id: 'relance',
+    icon: '→',
+    title: 'Il te relance au bon niveau',
+    summary: 'Simulation ciblée, défi du jour, progression.',
+    detail:
+      'Il te propose la simulation suivante sur ton point faible, à ton niveau. Avec un compte gratuit, il te prépare aussi un défi par jour.',
+  },
+];
 
 export interface Testimonial {
   id: string;
@@ -121,7 +157,7 @@ export const ASSISTANT_REPLIES: readonly AssistantReply[] = [
     id: 'fonctionnement',
     question: 'Comment ça marche ?',
     answer:
-      "Tu choisis un profil, tu fais un test de 6 questions sans inscription, puis tu t'entraînes sur une base de plus de 18 000 questions et mises en situation, enrichie chaque jour.",
+      "Tu choisis un profil, tu fais un test de 6 questions sans inscription, puis je te débriefe franchement et je te propose la suite à ton niveau, sur une base de plus de 18 000 questions.",
   },
   {
     id: 'contenu',
@@ -151,13 +187,19 @@ export const HOW_IT_WORKS_STEPS: readonly HowItWorksStep[] = [
   },
   {
     id: 'test',
-    title: 'Teste ton niveau',
+    title: 'Passe le test',
     description: '6 questions, 4 minutes, sans inscription.',
   },
   {
-    id: 'progression',
-    title: 'Progresse',
-    description:
-      'Corrige tes points faibles et suis ta progression avec un compte gratuit.',
+    id: 'verdict',
+    title: 'Labobo te juge',
+    description: 'Un verdict franc et tes points faibles, expliqués.',
+    labobo: true,
+  },
+  {
+    id: 'relance',
+    title: 'Il te relance',
+    description: 'Une simulation ciblée à ton niveau. Avec un compte, tu suis ta progression.',
+    labobo: true,
   },
 ];
