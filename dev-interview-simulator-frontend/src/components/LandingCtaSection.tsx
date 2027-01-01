@@ -1,5 +1,6 @@
 import { isTopLevelProfile, type Profile } from '../api/profileApi';
 import type { ActiveProfile } from '../api/activeProfile';
+import { LaboboAvatar } from './LaboboAvatar';
 
 interface Props {
   profiles: Profile[];
@@ -36,16 +37,19 @@ export const LandingCtaSection = ({
       className="scroll-mt-20 block pb-10 md:pb-14"
     >
       <div className="flex flex-col items-stretch gap-5 rounded-[6px] bg-brand p-6 text-card shadow-[6px_6px_0_var(--color-accent)] md:flex-row md:items-center md:justify-between md:gap-8 md:p-9">
-        <div>
-          <h2
-            id="landing-cta-title"
-            className="text-[20px] font-bold leading-tight text-card md:text-[24px]"
-          >
-            Prêt à tester ton niveau ?
-          </h2>
-          <p className="mt-2 text-[13px] leading-[1.5] text-card opacity-85 md:text-[14px]">
-            6 questions, 4 minutes, sans inscription.
-          </p>
+        <div className="flex flex-col items-center gap-3 text-center md:flex-row md:gap-6 md:text-left">
+          <LaboboAvatar size={64} className="shrink-0" />
+          <div>
+            <h2
+              id="landing-cta-title"
+              className="text-[20px] font-bold leading-tight text-card md:text-[24px]"
+            >
+              Prêt à passer devant Labobo&nbsp;?
+            </h2>
+            <p className="mt-2 text-[13px] leading-[1.5] text-card opacity-85 md:text-[14px]">
+              6 questions, sans inscription. Labobo te dit la vérité à la fin.
+            </p>
+          </div>
         </div>
         <button
           type="button"

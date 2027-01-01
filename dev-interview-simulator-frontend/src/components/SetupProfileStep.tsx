@@ -4,6 +4,7 @@ import { StatTiles, type StatItem } from './common/StatTiles';
 import { ProgramSection } from './ProgramSection';
 import { ProfileCarousel } from './ProfileCarousel';
 import { HowItWorksSection } from './HowItWorksSection';
+import { LaboboRecruiterSection } from './LaboboRecruiterSection';
 import { TestimonialsSection } from './TestimonialsSection';
 import { FaqSection } from './FaqSection';
 import { LandingCtaSection } from './LandingCtaSection';
@@ -146,6 +147,7 @@ export const SetupProfileStep = ({
         </div>
       </div>
       <ProgramSection />
+      <LaboboRecruiterSection />
       <HowItWorksSection />
       <TestimonialsSection />
       <FaqSection />
