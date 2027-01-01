@@ -119,7 +119,7 @@ export const UserDashboardLevel = ({ level, loading, error, stats, statsLoading,
   const hasAnyAnswer = !!stats && stats.totalAnswers > 0;
 
   return (
-    <div className={`${panelCard} p-4 sm:p-6`}>
+    <div className={`${panelCard} flex h-full flex-col p-4 sm:p-6`}>
       <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="shrink-0 whitespace-nowrap font-serif text-base font-bold text-ink sm:text-xl">
@@ -195,7 +195,7 @@ export const UserDashboardLevel = ({ level, loading, error, stats, statsLoading,
       </div>
 
       {level && nextLabel && !loading && (
-        <div className="mt-4 sm:flex sm:justify-end">
+        <div className="mt-4 sm:mt-auto sm:flex sm:justify-end sm:pt-4">
           <Button
             type="button"
             variant="primary"

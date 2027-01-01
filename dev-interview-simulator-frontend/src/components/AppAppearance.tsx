@@ -29,7 +29,7 @@ export const AppAppearance = () => {
       <div className="space-y-1">
         <h2 className="font-serif text-lg sm:text-xl font-bold text-text">Apparence</h2>
         <p className="text-xs text-muted">
-          Choisissez votre couleur. Le mode clair ou nuit suit automatiquement votre système.
+          Choisis ta couleur. Le mode clair ou nuit suit automatiquement ton système.
         </p>
       </div>
 

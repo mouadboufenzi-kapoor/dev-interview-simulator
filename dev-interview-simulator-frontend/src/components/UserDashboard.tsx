@@ -184,8 +184,8 @@ export const UserDashboard = ({
         <>
           {isMobile && <UserDashboardDailyChallenge compact />}
 
-          <div className="grid gap-5 md:grid-cols-5 md:gap-6">
-            <div className="md:col-span-3">
+          <div className="grid gap-5 md:grid-cols-2 md:items-stretch md:gap-6">
+            <div className="md:h-full">
               <UserDashboardLevel
                 level={level}
                 loading={levelLoading}
@@ -197,7 +197,7 @@ export const UserDashboard = ({
               />
             </div>
             {!isMobile && (
-              <div className="md:col-span-2">
+              <div className="md:h-full">
                 <UserDashboardDailyChallenge compact={false} />
               </div>
             )}
