@@ -929,7 +929,7 @@ export default function App() {
           )}
 
           {screen === 'SETTINGS' && user && (
-            <SettingsScreen user={user} />
+            <SettingsScreen user={user} onAccountDeleted={handleLogout} />
           )}
 
           {screen === 'PRIVACY' && <PrivacyPolicy onBack={handleHome} />}
