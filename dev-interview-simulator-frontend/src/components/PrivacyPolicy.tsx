@@ -26,7 +26,7 @@ const SECTIONS: readonly { title: string; body: string }[] = [
   {
     title: "Ce qu'on ne fait jamais",
     body:
-      "Aucune revente de données, aucun partage avec des annonceurs, aucune revente de profil. On ne demande pas ton numéro de téléphone et on ne lit pas tes conversations : l'assistant de la page d'accueil répond avec un modèle d'IA hébergé par InterviewLab. Tes messages servent uniquement à te répondre : ils sont conservés 24 heures pour suivre la conversation, puis supprimés. N'y écris pas d'informations personnelles.",
+      "Aucune revente de données, aucun partage avec des annonceurs, aucune revente de profil. On ne demande pas ton numéro de téléphone. L'assistant de la page d'accueil répond avec un modèle d'IA hébergé par InterviewLab. Tes messages servent à te répondre : ils sont conservés 24 heures pour suivre la conversation, puis supprimés. Pendant ce temps, ils peuvent être relus de façon anonyme, sans ton pseudo ni ton e-mail, pour améliorer l'assistant. N'y écris pas d'informations personnelles.",
   },
   {
     title: 'Sans compte',
@@ -36,12 +36,12 @@ const SECTIONS: readonly { title: string; body: string }[] = [
   {
     title: 'Combien de temps',
     body:
-      "Tes résultats sont conservés tant que ton compte existe, pour que ta progression reste lisible. Tu peux demander la suppression de ton compte et de tes résultats à tout moment.",
+      "Tes résultats sont conservés tant que ton compte existe, pour que ta progression reste lisible. Tu peux supprimer ton compte toi-même, à tout moment, depuis la page Mon profil : ton compte, tes simulations, tes débriefs, tes niveaux et tes défis sont effacés immédiatement et définitivement.",
   },
   {
     title: 'Tes droits',
     body:
-      "Tu peux demander à voir, corriger ou supprimer tes données, et t'opposer à leur traitement. Une seule adresse suffit, on traite la demande manuellement.",
+      "Tu peux demander à voir, corriger ou supprimer tes données, et t'opposer à leur traitement. Pour tout effacer, le plus rapide est le bouton « Supprimer mon compte » de la page Mon profil. Pour le reste, une seule adresse suffit, on traite la demande manuellement.",
   },
 ];
 
@@ -54,7 +54,7 @@ export const PrivacyPolicy = ({ onBack }: Props) => (
       </PageTitle>
     </div>
     <p className="mt-3 text-[15px] leading-[1.6] text-muted">
-      Dernière mise à jour : décembre 2026.
+      Dernière mise à jour : janvier 2027.
     </p>
 
     <div className="mt-8 flex flex-col gap-6">

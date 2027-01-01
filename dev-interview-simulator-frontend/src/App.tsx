@@ -623,12 +623,12 @@ export default function App() {
   // Page Paramètres (profil + apparence) — accessible depuis le menu utilisateur.
   const handleOpenPrivacy = () => {
     setScreen('PRIVACY');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopAfterRender();
   };
 
   const handleOpenSettings = () => {
     setScreen('SETTINGS');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopAfterRender();
   };
 
   // Page dédiée au choix du profil pour le test de niveau : remplace la
